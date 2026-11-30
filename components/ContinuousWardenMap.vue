@@ -327,11 +327,12 @@
         :caption-offsets="objectCaptionLayout.offsets"
         :layout="workspace.layout"
         :viewport="viewport"
+        :viewport-rect="svgViewport"
         :svg-pixel-scale="svgPixelScale"
         :selected-object-id="inspectedTarget?.kind === 'route-object' ? inspectedTarget.objectId : undefined"
         :dimmed-object-ids="dimmedObjectIds"
         :search-locator-object-id="searchLocatorTarget?.ownerId === id ? searchLocatorTarget.objectId : undefined"
-        :hidden-branch="routeMovePreview?.routeId === id ? routeMovePreview.branch : undefined"
+        :hidden-branch="routeDragPreviewRouteId === id ? routeDragPreviewBranch : undefined"
       />
       <WardenRouteObjectLayer
         v-if="routeLandingPreview"
@@ -641,7 +642,7 @@ const ROUTE_FAN_OUT_LIMIT_PIXELS = 96
 const ORBIT_STROKE_CLIP_RADIUS_PIXELS = 256
 const ORBIT_STROKE_CLIP_OVERSCAN_PIXELS = 16
 const VIEWPORT_FEEDBACK_INTERVAL_MS = 120
-const WHEEL_ZOOM_DURATION_MS = 160
+const WHEEL_ZOOM_DURATION_MS = 100
 const WHEEL_ZOOM_SETTLE_SCALE_EPSILON = 0.0005
 const WHEEL_ZOOM_SETTLE_TRANSLATION_EPSILON = 0.05
 const PRECISE_WHEEL_DELTA_THRESHOLD = 32
@@ -1018,6 +1019,9 @@ const transferBranchPreview = computed(() => {
 })
 const landingBranchPreview = computed(() => draggedBranchPreview.value ?? transferBranchPreview.value)
 const sceneCluster = computed(() => props.presentation?.cluster ?? props.cluster)
+const routeDragPreviewRouteId = computed(() => routeMovePreview.value?.routeId)
+const routeDragPreviewBranch = computed(() => routeMovePreview.value?.branch)
+const routeDragPreviewObjectIds = computed(() => new Set(routeDragPreviewBranch.value?.objectIds))
 const showRouteDetail = computed(() => wardenRouteBranchShowsDetail(viewport.value.k, svgPixelScale.value, props.detailZoomPercent))
 const displayedRouteBranches = computed(() => (routeLayer.value?.displayedMarks ?? []).flatMap(({ id, geometry }) => {
   const contents = routeContentsFor(sceneCluster.value, id)
@@ -1759,7 +1763,7 @@ const objectCaptionLayout = computed(() => {
     }
   }
   for (const { id, contents, geometry, projected } of displayedRouteBranches.value) {
-    const hidden = routeMovePreview.value?.routeId === id ? new Set(routeMovePreview.value.branch.objectIds) : undefined
+    const hidden = routeDragPreviewRouteId.value === id ? routeDragPreviewObjectIds.value : undefined
     for (const object of contents.objects) {
       if (hidden?.has(object.id)) continue
       const scenePoint = projected?.positions.get(object.id)
@@ -2029,7 +2033,7 @@ function sameViewport(left: MapViewport, right: MapViewport): boolean {
     && Math.abs(left.k - right.k) < WHEEL_ZOOM_SETTLE_SCALE_EPSILON
 }
 
-function animateWheelZoom(frameTime: number): void {
+function animateWheelZoom(): void {
   wheelZoomFrame = undefined
   const pending = pendingWheelZoom
   if (!pending) return
@@ -2041,7 +2045,7 @@ function animateWheelZoom(frameTime: number): void {
     return
   }
 
-  const elapsed = Math.max(0, frameTime - pending.startedAt)
+  const elapsed = window.performance.now() - pending.startedAt
   const progress = pending.durationMs === 0 ? 1 : Math.min(1, elapsed / pending.durationMs)
   const easedProgress = 1 - (1 - progress) ** 3
   const target = pending.target
