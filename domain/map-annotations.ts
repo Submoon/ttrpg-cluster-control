@@ -28,6 +28,10 @@ export type AnnotationGeometry =
 
 export type AnnotationKind = AnnotationGeometry['kind']
 
+export function annotationKindName(kind: AnnotationKind): string {
+  return kind.charAt(0).toUpperCase() + kind.slice(1)
+}
+
 export type MapAnnotation = {
   id: string
   geometry: AnnotationGeometry
@@ -55,6 +59,21 @@ export function annotationGeometryPoints(geometry: AnnotationGeometry): readonly
     case 'circle': return [geometry.center, geometry.radiusPoint]
     case 'line': return geometry.endpoints
     case 'polygon': return geometry.vertices
+  }
+}
+
+/** Copies only the defining coordinates and their order for an independent annotation. */
+export function cloneAnnotationGeometry(geometry: AnnotationGeometry): AnnotationGeometry {
+  const copyPoint = ({ x, y }: Point): Point => ({ x, y })
+  switch (geometry.kind) {
+    case 'rectangle':
+      return { kind: 'rectangle', corners: [copyPoint(geometry.corners[0]), copyPoint(geometry.corners[1])] }
+    case 'circle':
+      return { kind: 'circle', center: copyPoint(geometry.center), radiusPoint: copyPoint(geometry.radiusPoint) }
+    case 'line':
+      return { kind: 'line', endpoints: [copyPoint(geometry.endpoints[0]), copyPoint(geometry.endpoints[1])] }
+    case 'polygon':
+      return { kind: 'polygon', vertices: geometry.vertices.map(copyPoint) }
   }
 }
 

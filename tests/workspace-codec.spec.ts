@@ -45,7 +45,7 @@ test('an initial and added Zone begin empty and can host catalogue entries and r
   })).toMatchObject({ fromSystemId: first.id, toSystemId: second.id })
 })
 
-test('a complete Cluster backup restores private rectangle coordinates and a plain-text label @pure', () => {
+test('a complete Cluster backup and workspace restore keep annotations in both owners @pure', () => {
   const workspace = createLocalWorkspace('Kestrel Reach', 'Vesper')
   const rectangle: MapAnnotation = {
     id: 'quarantine-mark',
@@ -54,14 +54,34 @@ test('a complete Cluster backup restores private rectangle coordinates and a pla
     color: '#b45309',
     playerShared: false,
   }
-  const annotated = { ...workspace, cluster: { ...workspace.cluster, annotations: [rectangle] } }
+  const zone = workspace.cluster.systems[0]!
+  const local: MapAnnotation = {
+    ...rectangle,
+    id: 'local-quarantine',
+    geometry: { kind: 'rectangle', corners: [{ x: 480, y: 280 }, { x: 1170, y: -30 }] },
+    color: '#146376',
+    playerShared: true,
+  }
+  const annotated = {
+    ...workspace,
+    cluster: { ...workspace.cluster, annotations: [rectangle], systems: [{ ...zone, annotations: [local] }] },
+  }
 
   const backup = exportJumpCluster(annotated)
   const restored = restoreJumpClusterBackup(JSON.parse(JSON.stringify(backup)))
 
-  expect(backup.version).toBe(8)
   expect(restored.cluster.annotations).toEqual([rectangle])
-  expect(restoreLocalWorkspace(JSON.parse(JSON.stringify(annotated)))?.cluster.annotations).toEqual([rectangle])
+  expect(restored.cluster.systems[0]?.annotations).toEqual([local])
+  const reopened = restoreLocalWorkspace(JSON.parse(JSON.stringify(annotated)))
+  expect(reopened?.cluster.annotations).toEqual([rectangle])
+  expect(reopened?.cluster.systems[0]?.annotations).toEqual([local])
+
+  const invalidCluster = {
+    ...annotated.cluster,
+    systems: [{ ...zone, annotations: [{ ...local, id: rectangle.id }] }],
+  }
+  expect(restoreLocalWorkspace({ ...annotated, cluster: invalidCluster })).toBeNull()
+  expect(() => restoreJumpClusterBackup({ ...backup, cluster: invalidCluster })).toThrow(/valid/i)
 })
 
 test('private workspaces and complete backups retain circle, line, and polygon geometry @pure', () => {
@@ -105,6 +125,28 @@ test('previous workspaces and complete backups start with an empty annotation co
   expect(annotations).toEqual([])
   expect(restoreLocalWorkspace(legacyWorkspace)?.cluster.annotations).toEqual([])
   expect(restoreJumpClusterBackup(legacyBackup).cluster.annotations).toEqual([])
+})
+
+test('version 8 workspace and backup migrations retain Cluster rectangles and initialize Zone annotations @pure', () => {
+  const workspace = createLocalWorkspace('Kestrel Reach', 'Vesper')
+  const { id, name, publication, objects, orbits } = workspace.cluster.systems[0]!
+  const zone = { id, name, publication, objects, orbits }
+  const rectangle: MapAnnotation = {
+    id: 'cluster-perimeter',
+    geometry: { kind: 'rectangle', corners: [{ x: 500, y: 400 }, { x: 820, y: 200 }] },
+    label: 'Cluster perimeter',
+    color: '#146376',
+    playerShared: true,
+  }
+  const cluster = { ...workspace.cluster, systems: [zone], annotations: [rectangle] }
+  const restored = [
+    restoreLocalWorkspace({ ...workspace, version: 8, cluster }),
+    restoreJumpClusterBackup({ ...exportJumpCluster(workspace), version: 8, cluster }),
+  ]
+  for (const map of restored) {
+    expect(map?.cluster.annotations).toEqual([rectangle])
+    expect(map?.cluster.systems[0]?.annotations).toEqual([])
+  }
 })
 
 test('current workspaces and complete backups reject malformed annotation data @pure', () => {
@@ -236,6 +278,7 @@ function workspaceForPortableExports(): LocalWorkspace {
     placement: { kind: 'orbit', orbitId: betaOrbit.id },
   } as const
   const second: StarSystem = {
+    annotations: [],
     id: 'portable-beta-system',
     name: 'Harrow',
     publication: 'known-type',
@@ -307,7 +350,7 @@ test('Cluster JSON export contains the complete portable campaign projection @pu
 
   expect(exported).toEqual({
     format: 'ttrpg-cluster-control-map',
-    version: 8,
+    version: 9,
     type: 'cluster',
     cluster: workspace.cluster,
     objectFieldSettings: workspace.objectFieldSettings,
@@ -447,7 +490,7 @@ test('standalone JSON export carries shared definitions and only its system layo
 
   expect(exported).toEqual({
     format: 'ttrpg-cluster-control-map',
-    version: 5,
+    version: 6,
     type: 'system',
     system,
     objectFieldSettings: workspace.objectFieldSettings,
@@ -532,7 +575,7 @@ test('complete backups preserve hosted route branches and keep standalone Zone f
   expect(restored.cluster.systems.map(system => system.objects)).toEqual([[], []])
 
   const standalone = exportStarSystem(restored, route.fromSystemId)
-  expect(standalone.version).toBe(5)
+  expect(standalone.version).toBe(6)
   expect(standalone.layout.orbitRadii).toEqual({})
   expect(JSON.stringify(standalone)).not.toContain(root.id)
 })

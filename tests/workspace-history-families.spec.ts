@@ -2,6 +2,7 @@ import { expect, test } from './fixtures'
 import { addZoneWithPrimaryStar, createWorkspaceWithPrimaryStar } from './support/primary-star-fixture'
 import { workspaceWithRouteObjects } from './support/route-objects-fixture'
 import { computed, ref } from 'vue'
+import type { MapAnnotation } from '../domain/map-annotations'
 import {
   addStarSystem,
   createJumpRoute,
@@ -142,6 +143,72 @@ test('a canceled rectangle leaves history intact and saving or deleting one rect
     expect(annotations.saved.value).toEqual(beforeDeletion)
     await harness.history.redo()
     expect(annotations.saved.value).toEqual(beforeDeletion.slice(1))
+  } finally {
+    harness.history.dispose()
+  }
+})
+
+test('the first corner fixes a Zone rectangle owner through a later point outside detail @pure', async () => {
+  const initial = createLocalWorkspace('Kestrel Reach', 'Vesper')
+  const zone = initial.cluster.systems[0]!
+  const harness = makeFileActions(initial)
+  const annotations = useMapAnnotations(harness.workspace, harness.history, () => true)
+  const firstLocal = { x: 480, y: 280 }
+  const outsideLocal = { x: 1520, y: -80 }
+
+  try {
+    annotations.start('rectangle')
+    annotations.placePoint({ x: 170, y: 190 }, zone.id, firstLocal)
+    expect(annotations.ownerName.value).toContain(zone.name)
+    annotations.placePoint({ x: 378, y: 118 }, undefined, outsideLocal)
+    annotations.setLabel('Relay belt')
+    await annotations.save()
+
+    expect(harness.workspace.value!.cluster.annotations).toEqual([])
+    expect(harness.workspace.value!.cluster.systems[0]?.annotations).toEqual([
+      expect.objectContaining({
+        label: 'Relay belt',
+        geometry: { kind: 'rectangle', corners: [firstLocal, outsideLocal] },
+      }),
+    ])
+    expect(harness.history.getStatus().undoDepth).toBe(1)
+  } finally {
+    harness.history.dispose()
+  }
+})
+
+test('editing a Zone annotation keeps its owner and uses local corners in overview @pure', async () => {
+  const initial = createLocalWorkspace('Kestrel Reach', 'Vesper')
+  const zone = initial.cluster.systems[0]!
+  const original: MapAnnotation = {
+    id: 'survey-perimeter',
+    geometry: { kind: 'rectangle', corners: [{ x: 480, y: 280 }, { x: 900, y: 620 }] },
+    label: 'Survey perimeter',
+    color: '#b45309',
+    playerShared: true,
+  }
+  zone.annotations.push(original)
+  const harness = makeFileActions(initial)
+  const annotations = useMapAnnotations(harness.workspace, harness.history, () => true)
+
+  try {
+    annotations.selectedId.value = original.id
+    annotations.editSelected()
+    expect(annotations.ownerName.value).toBe('Zone · Vesper')
+    annotations.movePoint(1)
+    annotations.placePoint({ x: 600, y: 400 }, undefined, { x: 1200, y: -80 })
+    annotations.setLabel('Revised perimeter')
+    await annotations.save()
+
+    expect(harness.workspace.value!.cluster.annotations).toEqual([])
+    expect(harness.workspace.value!.cluster.systems[0]?.annotations).toEqual([{
+      ...original,
+      geometry: { kind: 'rectangle', corners: [{ x: 480, y: 280 }, { x: 1200, y: -80 }] },
+      label: 'Revised perimeter',
+    }])
+    expect(harness.history.getStatus().undoDepth).toBe(1)
+    await harness.history.undo()
+    expect(harness.workspace.value!.cluster.systems[0]?.annotations).toEqual([original])
   } finally {
     harness.history.dispose()
   }
@@ -309,9 +376,10 @@ test('legacy standalone placement reviews and applies the selected anchor with i
   }
   const legacyExport = JSON.parse(JSON.stringify(exportStarSystem(sourceWithGeometry, standaloneSystem.id))) as {
     version: number
-    system: { objects: Array<Record<string, unknown>> }
+    system: { objects: Array<Record<string, unknown>>; annotations?: unknown }
   }
   legacyExport.version = 3
+  delete legacyExport.system.annotations
   for (const object of legacyExport.system.objects) {
     delete object.playerText
     delete object.playerFieldMasks
@@ -325,6 +393,7 @@ test('legacy standalone placement reviews and applies the selected anchor with i
     const placement = harness.files.standaloneImportPlacement.value
     if (!placement) throw new Error('The legacy system should be available for placement.')
     expect(placement.system.id).not.toBe(standaloneSystem.id)
+    expect(placement.system.annotations).toEqual([])
     const projectionSystem = JSON.parse(JSON.stringify(placement.system)) as StarSystem
     const projectionAnchor = { ...placement.anchor }
     const projectionGeometry = JSON.parse(JSON.stringify(placement.geometry)) as Parameters<typeof projectWardenSystem>[2]
@@ -353,6 +422,40 @@ test('legacy standalone placement reviews and applies the selected anchor with i
     expect(importedOrbit && reopened?.layout.orbitRotations[importedOrbit.id]).toBe(31)
     expect(importedOrbit && reopened?.layout.orbitRadii[importedOrbit.id])
       .toEqual({ horizontal: 4200, vertical: 1900 })
+  } finally {
+    input.restore()
+    harness.history.dispose()
+  }
+})
+
+test('reviewed Zone import copies its annotations with new identities @pure', async () => {
+  const initial = createLocalWorkspace('Kestrel Reach', 'Vesper')
+  const zone = initial.cluster.systems[0]!
+  const annotation: MapAnnotation = {
+    id: 'relay-belt',
+    geometry: { kind: 'polygon', vertices: [{ x: 480, y: 280 }, { x: -120, y: 910 }, { x: 950, y: 910 }] },
+    label: 'Relay belt',
+    color: '#146376',
+    playerShared: true,
+  }
+  zone.annotations = [annotation]
+  const exported = exportStarSystem(initial, zone.id)
+  expect(exported.system.annotations).toEqual([annotation])
+
+  const harness = makeFileActions(initial)
+  const input = fakeImportInput(JSON.stringify(exported))
+  try {
+    await harness.files.importJsonFile(input.event)
+    harness.files.reviewStandaloneImportPlacement()
+    expect(harness.files.importReview.value.open).toBe(true)
+    await harness.files.confirmJsonImport()
+
+    const [original, copied] = harness.workspace.value!.cluster.systems
+    expect(original?.annotations).toEqual([annotation])
+    expect(copied?.id).not.toBe(zone.id)
+    expect(copied?.annotations).toEqual([{ ...annotation, id: expect.any(String) }])
+    expect(copied?.annotations[0]?.id).not.toBe(annotation.id)
+    expect(harness.history.getStatus().undoDepth).toBe(1)
   } finally {
     input.restore()
     harness.history.dispose()
@@ -622,6 +725,15 @@ for (const kind of ['route', 'system'] as const) {
       subtype: occupant.subtype,
       placement: { kind: 'route', progression: 1 } as const,
     }
+    const annotation: MapAnnotation = {
+      id: 'relief-area',
+      geometry: { kind: 'rectangle', corners: [{ x: 220, y: 180 }, { x: 620, y: 350 }] },
+      label: 'Relief area',
+      color: '#146376',
+      playerShared: false,
+    }
+    withNeighbor.cluster.systems.find(system => system.id === route.fromSystemId)!.annotations = [annotation]
+    withNeighbor.cluster.annotations = [{ ...annotation, id: 'cluster-relief-area' }]
     withNeighbor.cluster.routes.push(unaffected)
     withNeighbor.cluster.routeContents[unaffected.id] = { objects: [hazard], orbits: [] }
     const before = createWorkspaceSnapshot(withNeighbor)
@@ -638,6 +750,7 @@ for (const kind of ['route', 'system'] as const) {
         'Captured echo (Anomaly, AN-01)',
       ]))
       expect(plan.affectedEntities).not.toContain('Frontier debris (Anomaly, AN-02)')
+      expect(plan.affectedEntities.includes('1 map annotation')).toBe(kind === 'system')
       expect(plan.removedRouteIds).toEqual([route.id])
       expect(plan.removedObjectIds).toEqual([root.id, occupant.id])
       expect(plan.removedOrbitIds).toEqual([orbit.id])
@@ -652,6 +765,10 @@ for (const kind of ['route', 'system'] as const) {
       const deleted = harness.current
       expect(isLocalWorkspace(deleted)).toBe(true)
       expect(deleted.cluster.routes).toEqual([unaffected])
+      expect(deleted.cluster.annotations).toEqual(before.cluster.annotations)
+      const survivingOwner = deleted.cluster.systems.find(system => system.id === route.fromSystemId)
+      if (kind === 'system') expect(survivingOwner).toBeUndefined()
+      else expect(survivingOwner?.annotations).toEqual([annotation])
       expect(deleted.cluster.routeContents).toEqual({
         [unaffected.id]: { objects: [hazard], orbits: [] },
       })
