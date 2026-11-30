@@ -398,7 +398,7 @@ export interface MapNavigationHandle extends MapImageExporter {
 }
 
 /** Session-only selection saved for one map visit. */
-export type MapInteractionMode = 'navigate' | 'select' | 'move'
+export type MapInteractionMode = 'navigate' | 'select' | 'move' | 'annotate'
 /** Ownership of the pointer gesture that admitted an object drop in Select mode. */
 export interface SelectMapObjectDragContext {
   readonly selectedObjectIds: readonly string[]

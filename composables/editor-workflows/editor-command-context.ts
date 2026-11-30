@@ -49,7 +49,7 @@ export interface EditorCommandContext {
     cancelOrbitDrag(): void
   }
   map: {
-    changeMode(mode: 'select' | 'move', isCurrent?: () => boolean): void
+    changeMode(mode: Exclude<MapInteractionMode, 'navigate'>, isCurrent?: () => boolean): void
   }
   move: {
     beginSelectedObjectDrag(

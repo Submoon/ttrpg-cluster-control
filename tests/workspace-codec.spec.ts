@@ -3,6 +3,7 @@ import { createWorkspaceWithPrimaryStar } from './support/primary-star-fixture'
 import { projectRouteObjects } from '../utils/route-object-geometry'
 import { projectPlayerCluster } from '../domain/player-projection'
 import { workspaceWithRouteObjects } from './support/route-objects-fixture'
+import type { MapAnnotation } from '../domain/map-annotations'
 import {
   addStarSystem,
   createJumpRoute,
@@ -42,6 +43,62 @@ test('an initial and added Zone begin empty and can host catalogue entries and r
     toSystemId: second.id,
     toPointId: null,
   })).toMatchObject({ fromSystemId: first.id, toSystemId: second.id })
+})
+
+test('a complete Cluster backup restores private rectangle coordinates and a plain-text label @pure', () => {
+  const workspace = createLocalWorkspace('Kestrel Reach', 'Vesper')
+  const rectangle: MapAnnotation = {
+    id: 'quarantine-mark',
+    geometry: { kind: 'rectangle', corners: [{ x: 510, y: 385 }, { x: 280, y: 605 }] },
+    label: 'Quarantine <Sector 4>',
+    color: '#b45309',
+    playerShared: false,
+  }
+  const annotated = { ...workspace, cluster: { ...workspace.cluster, annotations: [rectangle] } }
+
+  const backup = exportJumpCluster(annotated)
+  const restored = restoreJumpClusterBackup(JSON.parse(JSON.stringify(backup)))
+
+  expect(backup.version).toBe(8)
+  expect(restored.cluster.annotations).toEqual([rectangle])
+  expect(restoreLocalWorkspace(JSON.parse(JSON.stringify(annotated)))?.cluster.annotations).toEqual([rectangle])
+})
+
+test('previous workspaces and complete backups start with an empty annotation collection @pure', () => {
+  const workspace = createLocalWorkspace('Kestrel Reach', 'Vesper')
+  const { annotations, ...legacyCluster } = workspace.cluster
+  const legacyWorkspace = { ...workspace, version: 7, cluster: legacyCluster }
+  const legacyBackup = { ...exportJumpCluster(workspace), version: 7, cluster: legacyCluster }
+
+  expect(annotations).toEqual([])
+  expect(restoreLocalWorkspace(legacyWorkspace)?.cluster.annotations).toEqual([])
+  expect(restoreJumpClusterBackup(legacyBackup).cluster.annotations).toEqual([])
+})
+
+test('current workspaces and complete backups reject malformed annotation data @pure', () => {
+  const workspace = createLocalWorkspace('Kestrel Reach', 'Vesper')
+  const rectangle = {
+    id: 'quarantine-mark',
+    geometry: { kind: 'rectangle', corners: [{ x: 510, y: 385 }, { x: 280, y: 605 }] },
+    label: '',
+    color: '#b45309',
+    playerShared: false,
+  }
+  const invalidCollections = [
+    undefined,
+    new Array<unknown>(1),
+    [rectangle, rectangle],
+    [{ ...rectangle, id: workspace.cluster.systems[0]!.id }],
+    [{ ...rectangle, playerShared: 'false' }],
+    [{ ...rectangle, color: 'red' }],
+    [{ ...rectangle, geometry: { kind: 'rectangle', corners: [{ x: 510, y: 385 }, { x: 510, y: 605 }] } }],
+  ]
+
+  for (const annotations of invalidCollections) {
+    const cluster = { ...workspace.cluster, annotations }
+    expect(restoreLocalWorkspace({ ...workspace, cluster })).toBeNull()
+    expect(() => restoreJumpClusterBackup({ ...exportJumpCluster(workspace), cluster })).toThrow(/valid/i)
+  }
 })
 
 function workspaceForPortableExports(): LocalWorkspace {
@@ -215,7 +272,7 @@ test('Cluster JSON export contains the complete portable campaign projection @pu
 
   expect(exported).toEqual({
     format: 'ttrpg-cluster-control-map',
-    version: 7,
+    version: 8,
     type: 'cluster',
     cluster: workspace.cluster,
     objectFieldSettings: workspace.objectFieldSettings,

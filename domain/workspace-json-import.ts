@@ -38,14 +38,14 @@ import {
 import { minimumOrbitRadius, normalizeOrbitRadii, normalizeOrbitRotations, orbitRadiiMeetMinimum } from './workspace-orbits'
 import { isObjectFieldSettings, isPoint, isRecord, objectFieldValidationError } from './workspace-validation'
 
-const invalidMapMessage = 'Choose a valid version 1 through 7 Jump Cluster or version 1 through 5 Zone JSON export.'
+const invalidMapMessage = 'Choose a valid version 1 through 8 Jump Cluster or version 1 through 5 Zone JSON export.'
 
 type ImportableMap =
-  | (Omit<JumpClusterExport, 'version'> & { version: 7 })
+  | JumpClusterExport
   | (Omit<StarSystemExport, 'version'> & { version: 1 | 2 | 3 | 4 | 5 })
 
 /**
- * Validates a supported version 1 through 7 Cluster or version 1 through 5 standalone-system export.
+ * Validates a migrated Cluster or version 1 through 5 standalone-system export.
  * @param value Unknown parsed JSON value.
  * @returns True only when the export and every saved map-specific value satisfy current domain rules.
  */
@@ -55,7 +55,7 @@ function isImportedMap(value: unknown): value is ImportableMap {
   const layout = value.layout
   if (
     value.format !== 'ttrpg-cluster-control-map'
-    || (value.version !== 1 && value.version !== 2 && value.version !== 3 && value.version !== 4 && value.version !== 5 && value.version !== 7)
+    || (value.version !== 1 && value.version !== 2 && value.version !== 3 && value.version !== 4 && value.version !== 5 && value.version !== 8)
     || !isObjectFieldSettings(settings)
     || !isRecord(layout)
     || layout.version !== 1
@@ -64,12 +64,12 @@ function isImportedMap(value: unknown): value is ImportableMap {
   }
 
   if (value.type === 'cluster') {
-    if (value.version !== 7) return false
+    if (value.version !== 8) return false
     const cluster = value.cluster
     if (!isRecord(cluster)) return false
 
     const candidate = {
-      version: 7,
+      version: 8,
       id: clusterValidationId(cluster, settings),
       cluster,
       objectFieldSettings: settings,
@@ -91,7 +91,7 @@ function isImportedMap(value: unknown): value is ImportableMap {
   }
 
   const system = value.system
-  if (value.type !== 'system' || value.version === 7 || Object.hasOwn(value, 'routeContents') || layout.systemFrames !== undefined || !isStarSystem(system)) return false
+  if (value.type !== 'system' || value.version === 8 || Object.hasOwn(value, 'routeContents') || layout.systemFrames !== undefined || !isStarSystem(system)) return false
   if (system.objects.some(object => Object.hasOwn(object, 'legacyZonePlacement'))) return false
   if (!validLocationKeyAssignments(system.objects)
     || (value.version !== 5 && system.objects.some(object => Object.hasOwn(object, 'legacyLocationKey')))) return false
@@ -142,6 +142,9 @@ function clusterValidationId(cluster: Record<string, unknown>, settings: ObjectF
   }
   for (const route of Array.isArray(cluster.routes) ? cluster.routes : []) {
     if (isRecord(route) && typeof route.id === 'string') validationIds.add(route.id)
+  }
+  for (const annotation of Array.isArray(cluster.annotations) ? cluster.annotations : []) {
+    if (isRecord(annotation) && typeof annotation.id === 'string') validationIds.add(annotation.id)
   }
   for (const field of settings.customFields) validationIds.add(field.id)
   let validationId = crypto.randomUUID()
@@ -235,12 +238,13 @@ function prepareImportedMap(value: unknown): unknown {
       normalized = remapLegacyReservedCustomFieldIds(normalized, 'system-export')
     }
   }
-  if (!isRecord(normalized) || normalized.type !== 'cluster' || (normalized.version !== 5 && normalized.version !== 6)) return normalized
+  if (!isRecord(normalized) || normalized.type !== 'cluster'
+    || (normalized.version !== 5 && normalized.version !== 6 && normalized.version !== 7)) return normalized
   const layout = normalized.layout
   const cluster = normalized.cluster
   const settings = normalized.objectFieldSettings
   if (!isRecord(layout) || !isRecord(cluster) || !isObjectFieldSettings(settings)) return null
-  if (normalized.version === 6 && !hasCurrentOrbitLayout(layout)) return null
+  if (normalized.version !== 5 && !hasCurrentOrbitLayout(layout)) return null
   const orbitRadii = normalizeOrbitRadii(layout.orbitRadii ?? {}, layout.orbitEllipseRadii ?? {})
   const orbitRotations = normalizeOrbitRotations(layout.orbitRotations ?? {})
   if (!orbitRadii || !orbitRotations) return null
@@ -265,6 +269,9 @@ function workspaceEntityNames(workspace: LocalWorkspace): Map<string, string> {
     [workspace.id, 'Local workspace'],
     [workspace.cluster.id, `Jump Cluster "${workspace.cluster.name}"`],
   ])
+  for (const annotation of workspace.cluster.annotations) {
+    entities.set(annotation.id, 'Map annotation')
+  }
   for (const system of workspace.cluster.systems) {
     entities.set(system.id, `Zone "${system.name}"`)
     for (const object of system.objects) {
@@ -397,11 +404,12 @@ function remapImportedSystem(
 export function restoreJumpClusterBackup(value: unknown): LocalWorkspace {
   const map = prepareImportedMap(value)
   if (!isImportedMap(map) || map.type !== 'cluster') {
-    throw new Error('Choose a valid version 1 through 7 Jump Cluster JSON backup.')
+    throw new Error('Choose a valid version 1 through 8 Jump Cluster JSON backup.')
   }
 
   const entityIds = new Set<string>([
     map.cluster.id,
+    ...map.cluster.annotations.map(annotation => annotation.id),
     ...map.cluster.systems.flatMap(system => [
       system.id,
       ...system.objects.map(object => object.id),
@@ -418,7 +426,7 @@ export function restoreJumpClusterBackup(value: unknown): LocalWorkspace {
   while (entityIds.has(localId)) localId = crypto.randomUUID()
 
   const workspace: LocalWorkspace = {
-    version: 7,
+    version: 8,
     id: localId,
     cluster: map.cluster,
     objectFieldSettings: map.objectFieldSettings,
@@ -460,6 +468,9 @@ export function prepareJsonImport(
 
   if (map.type === 'cluster' && Object.keys(map.cluster.routeContents).length > 0) {
     throw new Error('Open this complete Jump Cluster as a backup to retain its Route Objects.')
+  }
+  if (map.type === 'cluster' && map.cluster.annotations.length > 0) {
+    throw new Error('Open this complete Jump Cluster as a backup to retain its map annotations.')
   }
 
   const sourceSystems = map.type === 'cluster' ? map.cluster.systems : [map.system]

@@ -55,6 +55,8 @@
       :selected-route-id="props.selectedRouteId"
       :route-object-editing-id="props.routeObjectEditingId"
       :mode="props.mode"
+      :annotation-draft="props.annotationDraft"
+      :selected-annotation-id="props.selectedAnnotationId"
       :creation-type="props.creationType ?? null"
       :orbit-creation-preview="props.orbitCreationPreview"
       :creation-other-type="props.creationOtherType ?? null"
@@ -72,6 +74,7 @@
       :get-usable-client-rect="measureUnobstructedClientRect"
       :initial-viewport="props.initialViewport"
       touch-navigation
+      @annotation-point="emit('annotation-point', $event)"
       @activate-system="handleSystemActivation"
       @select-object="(systemId, objectId) => emit('select-continuous-object', systemId, objectId, props.mode !== 'move')"
       @select-route-object="(routeId, objectId) => emit('select-route-object', routeId, objectId)"
@@ -194,6 +197,7 @@
 <script setup lang="ts">
 import { routeObjectTargetAt } from './maps/route-object-target'
 import type { RouteObjectPlacementRequest } from '../composables/editor-workflows/useRouteObjectPlacement'
+import type { RectangleAnnotationDraft } from '../composables/editor-workflows/useMapAnnotations'
 /** Owns pointer arbitration around one stable map surface and forwards validated renderer commands. */
 import { computed, onBeforeUnmount, onMounted, nextTick, shallowRef, watch } from 'vue'
 import type {
@@ -273,6 +277,8 @@ const props = defineProps<{
   selectedRouteId: string | null
   routeObjectEditingId?: string
   mode: MapInteractionMode
+  annotationDraft?: RectangleAnnotationDraft | null
+  selectedAnnotationId?: string
   isObjectMoveBlocked?: (objectId: string) => boolean
   isEntityCommandBlocked?: (command: EntityCommand) => boolean
   feedbackElement?: HTMLElement | null
@@ -344,6 +350,7 @@ const emit = defineEmits<{
   'move-system': [id: string, position: Point]
   'move-unresolved-exit': [id: string, position: Point]
   'move-target': [point: Point]
+  'annotation-point': [point: Point]
   'move-nudge': [delta: Point]
   'cancel-map-move': []
   'cluster-target': [point: Point, systemIds: string[]]
@@ -1547,7 +1554,7 @@ function onContextMenuCapture(event: MouseEvent): void {
 }
 
 function publicationTargetAt(target: EventTarget | null): { target: EntityContextTarget; mark: SVGElement } | null {
-  if (props.moveTargeting || props.clusterChooserOpen
+  if (props.mode === 'annotate' || props.moveTargeting || props.clusterChooserOpen
     || props.clusterMoveTargeting
     || (props.activeView === 'cluster' && props.clusterAddType != null)
     || (props.activeView === 'cluster' && props.continuousMap && props.creationType != null)
