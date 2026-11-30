@@ -562,7 +562,7 @@ import { continuousOrbitKeyboardChange } from '../utils/continuous-orbit-interac
 import type { EntityCommand, MapHistoryTarget, MapInteractionMode, OrbitCenterMoveCandidate, OrbitCreationMapPreview, SelectMapObjectDragContext, SystemCreationCandidate, SystemCreationType, SystemObjectMoveTarget } from '../composables/editor-workflows/types'
 import type { OrbitAdjustmentInput, OrbitAdjustmentPreview } from '../composables/editor-workflows/continuous-orbit-adjustments'
 import type { StandaloneImportPlacementView } from '../composables/useWorkspaceFiles'
-import type { RectangleAnnotationDraft } from '../composables/editor-workflows/useMapAnnotations'
+import type { AnnotationDraft } from '../composables/editor-workflows/useMapAnnotations'
 import type { InspectedMapTarget } from '../stores/editor-ui'
 import type { SystemObjectTransferDrop, SystemObjectTransferMapPreview } from '../composables/editor-workflows/system-object-transfer-types'
 import { initialClusterSystemPosition } from '../domain/workspace-cluster'
@@ -691,7 +691,7 @@ const props = defineProps<{
   routeObjectEditingId?: string
   inspectedTarget: InspectedMapTarget | null
   mode: MapInteractionMode
-  annotationDraft?: RectangleAnnotationDraft | null
+  annotationDraft?: AnnotationDraft | null
   selectedAnnotationId?: string
   creationType: SystemCreationType | null
   orbitCreationPreview?: OrbitCreationMapPreview | null
@@ -4208,7 +4208,7 @@ function startSystemNameDrag(event: PointerEvent, element: SVGSVGElement, system
 function onPointerMoveCapture(event: PointerEvent): void {
   if (props.mode === 'annotate') {
     const drawing = props.annotationDraft
-    const previewPoint = drawing?.firstCorner && (!drawing.oppositeCorner || drawing.movingCorner !== null)
+    const previewPoint = drawing?.points.length && (!drawing.finished || drawing.movingPoint !== null)
     annotationCursor.value = previewPoint && event.pointerType !== 'touch' && !event.buttons ? cameraPoint(event) : null
     return
   }

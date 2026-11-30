@@ -1,4 +1,5 @@
 import { routeContentsFor, type LocalWorkspace } from '../../domain/workspace'
+import { annotationKindName } from '../../domain/map-annotations'
 import { withoutChangedLegacyZonePlacements } from '../../domain/workspace-zone-placement-compatibility'
 import { createWorkspaceSnapshot } from '../../utils/workspace-storage'
 import {
@@ -375,7 +376,7 @@ function targetContextLabel(target: WorkspaceMutationTarget | undefined, workspa
   if (target.kind === 'annotation') {
     for (const owner of [cluster, ...cluster.systems]) {
       const annotation = owner.annotations.find(candidate => candidate.id === target.id)
-      if (annotation) return `${annotation.label || 'Rectangle'} · ${owner.name}`
+      if (annotation) return `${annotation.label || annotationKindName(annotation.geometry.kind)} · ${owner.name}`
     }
     return null
   }

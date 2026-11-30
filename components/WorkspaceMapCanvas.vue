@@ -197,7 +197,7 @@
 <script setup lang="ts">
 import { routeObjectTargetAt } from './maps/route-object-target'
 import type { RouteObjectPlacementRequest } from '../composables/editor-workflows/useRouteObjectPlacement'
-import type { RectangleAnnotationDraft } from '../composables/editor-workflows/useMapAnnotations'
+import type { AnnotationDraft } from '../composables/editor-workflows/useMapAnnotations'
 /** Owns pointer arbitration around one stable map surface and forwards validated renderer commands. */
 import { computed, onBeforeUnmount, onMounted, nextTick, shallowRef, watch } from 'vue'
 import type {
@@ -277,7 +277,7 @@ const props = defineProps<{
   selectedRouteId: string | null
   routeObjectEditingId?: string
   mode: MapInteractionMode
-  annotationDraft?: RectangleAnnotationDraft | null
+  annotationDraft?: AnnotationDraft | null
   selectedAnnotationId?: string
   isObjectMoveBlocked?: (objectId: string) => boolean
   isEntityCommandBlocked?: (command: EntityCommand) => boolean
