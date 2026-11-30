@@ -271,8 +271,9 @@ test('editing rectangle geometry and text previews in place, cancels cleanly and
   }
 })
 
-test('finishing and editing a polygon each create one history entry @pure', async () => {
+test('finishing and editing a Zone polygon each create one history entry under its first owner @pure', async () => {
   const initial = createLocalWorkspace('Kestrel Reach', 'Vesper')
+  const zoneId = initial.cluster.systems[0]!.id
   const harness = makeFileActions(initial)
   const annotations = useMapAnnotations(harness.workspace, harness.history, () => true)
   const first = { x: 210, y: 280 }
@@ -291,19 +292,24 @@ test('finishing and editing a polygon each create one history entry @pure', asyn
     expect(harness.history.getStatus().undoDepth).toBe(0)
 
     annotations.start('polygon')
-    for (const vertex of [first, second, third]) annotations.placePoint(vertex)
+    annotations.placePoint({ x: 170, y: 190 }, zoneId, first)
+    annotations.placePoint({ x: 370, y: 220 }, undefined, second)
+    annotations.placePoint({ x: 600, y: 200 }, undefined, third)
     annotations.finish()
     await annotations.save()
     const [saved] = annotations.saved.value
     expect(saved?.geometry).toEqual({ kind: 'polygon', vertices: [first, second, third] })
+    expect(harness.workspace.value?.cluster.annotations).toEqual([])
+    expect(harness.workspace.value?.cluster.systems[0]?.annotations).toEqual([saved])
     expect(harness.history.getStatus().undoDepth).toBe(1)
 
     annotations.editSelected()
     annotations.movePoint(2)
-    annotations.placePoint(revised)
+    annotations.placePoint({ x: 400, y: 240 }, undefined, revised)
     await annotations.save()
     const [updated] = annotations.saved.value
     expect(updated).toEqual({ ...saved, geometry: { kind: 'polygon', vertices: [first, second, revised] } })
+    expect(harness.workspace.value?.cluster.systems[0]?.annotations).toEqual([updated])
     expect(harness.history.getStatus().undoDepth).toBe(2)
     await harness.history.undo()
     expect(annotations.saved.value).toEqual([saved])
