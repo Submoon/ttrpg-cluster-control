@@ -38,14 +38,14 @@ import {
 import { minimumOrbitRadius, normalizeOrbitRadii, normalizeOrbitRotations, orbitRadiiMeetMinimum } from './workspace-orbits'
 import { isObjectFieldSettings, isPoint, isRecord, objectFieldValidationError } from './workspace-validation'
 
-const invalidMapMessage = 'Choose a valid version 1 through 8 Jump Cluster or version 1 through 5 Zone JSON export.'
+const invalidMapMessage = 'Choose a valid version 1 through 9 Jump Cluster or version 1 through 6 Zone JSON export.'
 
 type ImportableMap =
   | JumpClusterExport
-  | (Omit<StarSystemExport, 'version'> & { version: 1 | 2 | 3 | 4 | 5 })
+  | (Omit<StarSystemExport, 'version'> & { version: 1 | 2 | 3 | 4 | 5 | 6 })
 
 /**
- * Validates a migrated Cluster or version 1 through 5 standalone-system export.
+ * Validates a migrated Cluster or version 1 through 6 standalone-system export.
  * @param value Unknown parsed JSON value.
  * @returns True only when the export and every saved map-specific value satisfy current domain rules.
  */
@@ -55,7 +55,7 @@ function isImportedMap(value: unknown): value is ImportableMap {
   const layout = value.layout
   if (
     value.format !== 'ttrpg-cluster-control-map'
-    || (value.version !== 1 && value.version !== 2 && value.version !== 3 && value.version !== 4 && value.version !== 5 && value.version !== 8)
+    || (value.version !== 1 && value.version !== 2 && value.version !== 3 && value.version !== 4 && value.version !== 5 && value.version !== 6 && value.version !== 9)
     || !isObjectFieldSettings(settings)
     || !isRecord(layout)
     || layout.version !== 1
@@ -64,12 +64,12 @@ function isImportedMap(value: unknown): value is ImportableMap {
   }
 
   if (value.type === 'cluster') {
-    if (value.version !== 8) return false
+    if (value.version !== 9) return false
     const cluster = value.cluster
     if (!isRecord(cluster)) return false
 
     const candidate = {
-      version: 8,
+      version: 9,
       id: clusterValidationId(cluster, settings),
       cluster,
       objectFieldSettings: settings,
@@ -91,12 +91,22 @@ function isImportedMap(value: unknown): value is ImportableMap {
   }
 
   const system = value.system
-  if (value.type !== 'system' || value.version === 8 || Object.hasOwn(value, 'routeContents') || layout.systemFrames !== undefined || !isStarSystem(system)) return false
+  if (value.type !== 'system' || value.version === 9 || Object.hasOwn(value, 'routeContents') || layout.systemFrames !== undefined || !isStarSystem(system)) return false
+  const entityIds = new Set([
+    system.id,
+    ...system.objects.map(object => object.id),
+    ...system.orbits.map(orbit => orbit.id),
+    ...settings.customFields.map(field => field.id),
+  ])
+  for (const annotation of system.annotations) {
+    if (entityIds.has(annotation.id)) return false
+    entityIds.add(annotation.id)
+  }
   if (system.objects.some(object => Object.hasOwn(object, 'legacyZonePlacement'))) return false
   if (!validLocationKeyAssignments(system.objects)
-    || (value.version !== 5 && system.objects.some(object => Object.hasOwn(object, 'legacyLocationKey')))) return false
+    || (value.version < 5 && system.objects.some(object => Object.hasOwn(object, 'legacyLocationKey')))) return false
   if (!isRecord(layout.orbitRadii) || !isRecord(layout.objectAngles)
-    || (value.version === 5 && !hasCurrentOrbitLayout(layout))) return false
+    || (value.version >= 5 && !hasCurrentOrbitLayout(layout))) return false
 
   const orbitIds = new Set(system.orbits.map(orbit => orbit.id))
   const orbitRadii = normalizeOrbitRadii(layout.orbitRadii, layout.orbitEllipseRadii ?? {})
@@ -123,8 +133,9 @@ function isImportedMap(value: unknown): value is ImportableMap {
 function clusterValidationId(cluster: Record<string, unknown>, settings: ObjectFieldSettings): string {
   const validationIds = new Set<string>()
   if (typeof cluster.id === 'string') validationIds.add(cluster.id)
+  const systems: unknown[] = Array.isArray(cluster.systems) ? cluster.systems : []
   const branches = [
-    ...(Array.isArray(cluster.systems) ? cluster.systems : []),
+    ...systems,
     ...(isRecord(cluster.routeContents) ? Object.values(cluster.routeContents) : []),
   ]
   for (const system of branches) {
@@ -143,8 +154,11 @@ function clusterValidationId(cluster: Record<string, unknown>, settings: ObjectF
   for (const route of Array.isArray(cluster.routes) ? cluster.routes : []) {
     if (isRecord(route) && typeof route.id === 'string') validationIds.add(route.id)
   }
-  for (const annotation of Array.isArray(cluster.annotations) ? cluster.annotations : []) {
-    if (isRecord(annotation) && typeof annotation.id === 'string') validationIds.add(annotation.id)
+  for (const owner of [cluster, ...systems]) {
+    if (!isRecord(owner) || !Array.isArray(owner.annotations)) continue
+    for (const annotation of owner.annotations) {
+      if (isRecord(annotation) && typeof annotation.id === 'string') validationIds.add(annotation.id)
+    }
   }
   for (const field of settings.customFields) validationIds.add(field.id)
   let validationId = crypto.randomUUID()
@@ -238,8 +252,14 @@ function prepareImportedMap(value: unknown): unknown {
       normalized = remapLegacyReservedCustomFieldIds(normalized, 'system-export')
     }
   }
-  if (!isRecord(normalized) || normalized.type !== 'cluster'
-    || (normalized.version !== 5 && normalized.version !== 6 && normalized.version !== 7)) return normalized
+  if (!isRecord(normalized)) return normalized
+  if (normalized.type === 'system'
+    && (sourceVersion === 1 || sourceVersion === 2 || sourceVersion === 3 || sourceVersion === 4 || sourceVersion === 5)
+    && isRecord(normalized.system)) {
+    return { ...normalized, system: { ...normalized.system, annotations: [] } }
+  }
+  if (normalized.type !== 'cluster'
+    || (normalized.version !== 5 && normalized.version !== 6 && normalized.version !== 7 && normalized.version !== 8)) return normalized
   const layout = normalized.layout
   const cluster = normalized.cluster
   const settings = normalized.objectFieldSettings
@@ -274,6 +294,9 @@ function workspaceEntityNames(workspace: LocalWorkspace): Map<string, string> {
   }
   for (const system of workspace.cluster.systems) {
     entities.set(system.id, `Zone "${system.name}"`)
+    for (const annotation of system.annotations) {
+      entities.set(annotation.id, `Map annotation in "${system.name}"`)
+    }
     for (const object of system.objects) {
       entities.set(object.id, `${object.subtype} "${object.name}" in "${system.name}"`)
     }
@@ -352,6 +375,14 @@ function remapImportedSystem(
   return {
     ...system,
     id: ids.get(system.id)!,
+    annotations: system.annotations.map(annotation => {
+      const [first, opposite] = annotation.geometry.corners
+      return {
+        ...annotation,
+        id: ids.get(annotation.id)!,
+        geometry: { ...annotation.geometry, corners: [{ ...first }, { ...opposite }] },
+      }
+    }),
     objects: system.objects.map(object => {
       const copy: SystemObject = {
         ...object,
@@ -404,7 +435,7 @@ function remapImportedSystem(
 export function restoreJumpClusterBackup(value: unknown): LocalWorkspace {
   const map = prepareImportedMap(value)
   if (!isImportedMap(map) || map.type !== 'cluster') {
-    throw new Error('Choose a valid version 1 through 8 Jump Cluster JSON backup.')
+    throw new Error('Choose a valid version 1 through 9 Jump Cluster JSON backup.')
   }
 
   const entityIds = new Set<string>([
@@ -414,6 +445,7 @@ export function restoreJumpClusterBackup(value: unknown): LocalWorkspace {
       system.id,
       ...system.objects.map(object => object.id),
       ...system.orbits.map(orbit => orbit.id),
+      ...system.annotations.map(annotation => annotation.id),
     ]),
     ...map.cluster.routes.map(route => route.id),
     ...Object.values(map.cluster.routeContents).flatMap(contents => [
@@ -426,7 +458,7 @@ export function restoreJumpClusterBackup(value: unknown): LocalWorkspace {
   while (entityIds.has(localId)) localId = crypto.randomUUID()
 
   const workspace: LocalWorkspace = {
-    version: 8,
+    version: 9,
     id: localId,
     cluster: map.cluster,
     objectFieldSettings: map.objectFieldSettings,
@@ -486,6 +518,7 @@ export function prepareJsonImport(
   const sourceEntities = [
     ...sourceSystems.flatMap(system => [
       { id: system.id, entity: 'Zone', name: system.name },
+      ...system.annotations.map(annotation => ({ id: annotation.id, entity: 'Map annotation', name: annotation.label || 'Rectangle' })),
       ...system.objects.map(object => ({ id: object.id, entity: object.subtype, name: object.name })),
       ...system.orbits.map(orbit => ({ id: orbit.id, entity: 'Orbit', name: `Orbit ${orbit.order}` })),
     ]),
@@ -564,7 +597,7 @@ export function prepareJsonImport(
     possibleMatches,
   }
 
-  const usedIds = new Set(existingNames.keys())
+  const usedIds = new Set([...existingNames.keys(), ...sourceEntities.map(entity => entity.id)])
   const allocateId = (): string => {
     let id = crypto.randomUUID()
     while (usedIds.has(id)) id = crypto.randomUUID()
@@ -574,6 +607,7 @@ export function prepareJsonImport(
   const ids = new Map<string, string>()
   for (const system of sourceSystems) {
     ids.set(system.id, allocateId())
+    for (const annotation of system.annotations) ids.set(annotation.id, allocateId())
     for (const object of system.objects) ids.set(object.id, allocateId())
     for (const orbit of system.orbits) ids.set(orbit.id, allocateId())
   }
