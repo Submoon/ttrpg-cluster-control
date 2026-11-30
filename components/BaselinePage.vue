@@ -140,6 +140,7 @@
                 />
                 <WorkspaceMapHelp
                   v-model:open="helpOpen"
+                  :is-compact-viewport="isCompactViewport"
                   :external-opener="mobileHelpOpener"
                   :focus-fallback="focusMobileWorkspaceMenu"
                   @active-change="onHelpActiveChange"
