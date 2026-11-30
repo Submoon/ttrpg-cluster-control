@@ -118,6 +118,7 @@ test('the default player reader opens shared links and files with one camera and
   document.systems.push({
     id: 'system-3',
     position: { x: 780, y: 470 },
+    annotations: [],
     disclosure: 'revealed',
     type: 'star-system',
     label: 'Remote System',
@@ -444,11 +445,23 @@ test('the default player reader opens shared links and files with one camera and
   await deferredSearch.getByRole('combobox').fill('Remote Echo')
   await deferredSearch.getByRole('option', { name: /Remote Echo/ }).click()
   await expect(page.getByRole('dialog', { name: 'Player details', exact: true })).toBeVisible()
-  const replacementDocument = { ...document, title: 'Replacement Reach' }
+  const replacementDocument = {
+    ...document,
+    title: 'Replacement Reach',
+    systems: [],
+    routes: [],
+    annotations: [{
+      id: 'annotation-1',
+      geometry: { kind: 'text' as const, anchor: { x: -98_000, y: 123_000 } },
+      label: 'Remote survey anchor',
+      color: '#157c9e',
+    }],
+  }
   await uploadPlayerJson(input, 'replacement-player.json', serializePlayerJson(replacementDocument))
   await expect(page.getByRole('heading', { name: 'Replacement Reach', exact: true })).toBeVisible()
   await expect(page.locator('[data-map-search-locator]')).toHaveCount(0)
   await expect(scene).toHaveCount(1)
+  await expect(system.getByText('Remote survey anchor', { exact: true })).toBeInViewport()
   await expect(system.locator('[aria-pressed="true"]')).toHaveCount(0)
   await expect(page.getByRole('dialog', { name: 'Player details', exact: true })).toBeHidden()
   await expect(system.getByRole('button', { name: 'Center selection', exact: true })).toBeDisabled()

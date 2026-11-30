@@ -92,7 +92,8 @@ function validPlayerDocument(): PlayerClusterDocument {
 
   return {
     format: 'ttrpg-cluster-control-player',
-    version: 3,
+    version: 4,
+    annotations: [],
     routeBranches: [],
     title: 'Pilgrim Reach',
     systems: [
@@ -107,6 +108,7 @@ function validPlayerDocument(): PlayerClusterDocument {
       {
         id: 'system-3',
         position: { x: 360, y: 260 },
+        annotations: [],
         disclosure: 'revealed',
         type: 'star-system',
         label: 'Revealed Haven',
@@ -124,6 +126,7 @@ function validPlayerDocument(): PlayerClusterDocument {
       {
         id: 'system-4',
         position: { x: 480, y: 340 },
+        annotations: [],
         disclosure: 'revealed',
         type: 'star-system',
         label: 'Empty Haven',
@@ -224,7 +227,7 @@ test('player file admission removes resolved same-system loops after validating 
   }
 
   const parsedLegacy = parsePlayerJson(JSON.stringify(legacyDocument))
-  expect(parsedLegacy.version).toBe(3)
+  expect(parsedLegacy.version).toBe(4)
   expect(parsedLegacy.routes).toEqual(document.routes)
   expectPlayerDocumentError(
     () => parsePlayerJson(JSON.stringify({ ...legacyDocument, routes: [...legacyDocument.routes, { ...loop, jumpLevel: 0 }] })),
@@ -240,6 +243,7 @@ function playerDocumentWithPublishedRouteAttachments(): PlayerClusterDocument {
     ? {
         id: system.id,
         position: system.position,
+        annotations: [],
         disclosure: 'revealed' as const,
         type: 'star-system' as const,
         label: 'Distant Haven',
@@ -276,7 +280,8 @@ test('player JSON round-trips only attached Revealed Jump Points @pure', () => {
   const serialized = serializePlayerJson(document)
 
   expect(JSON.parse(serialized)).toMatchObject({
-    version: 3,
+    version: 4,
+    annotations: [],
     routeBranches: [],
     routes: [
       { fromPointId: 'object-3', destination: { pointId: 'object-1' } },
@@ -451,7 +456,7 @@ test('player JSON rejects malformed, unsupported, and unsafe data with fixed err
     privateMarker,
   )
   expectPlayerDocumentError(
-    () => restorePlayerDocument({ ...document, version: 4 }),
+    () => restorePlayerDocument({ ...document, version: 5 }),
     'unsupported-version',
   )
   expectPlayerDocumentError(
@@ -470,6 +475,7 @@ test('player JSON rejects malformed, unsupported, and unsafe data with fixed err
     format: document.format,
     version: document.version,
     routeBranches: [],
+    annotations: [],
     title: document.title,
     systems: Array.from({ length: 257 }, () => null),
     routes: [],
@@ -712,13 +718,14 @@ test('player JSON byte accounting includes the optional marker color property @p
     playerText: '',
     fields: [],
   }))
-  const legacyDocument: Omit<PlayerClusterDocument, 'version' | 'routeBranches'> & { version: 1 } = {
+  const legacyDocument: Omit<PlayerClusterDocument, 'version' | 'routeBranches' | 'annotations'> & { version: 1 } = {
     format: 'ttrpg-cluster-control-player',
     version: 1,
     title: 'Public Reach',
     systems: [{
       id: 'system-1',
       position: { x: 0, y: 0 },
+      annotations: [],
       disclosure: 'revealed',
       type: 'star-system',
       label: 'Aster',
@@ -758,6 +765,21 @@ test('current player files require valid route branch anchors and complete hoste
   }
   const current = { ...document, routeBranches: [sharedBranch] }
   expect(restorePlayerDocument(current)).toEqual(current)
+  for (const version of [1, 2, 3]) {
+    const older = {
+      ...current,
+      version,
+      annotations: undefined,
+      systems: current.systems.map(system => system.disclosure === 'revealed'
+        ? { ...system, annotations: undefined }
+        : system),
+      routeBranches: version === 3 ? current.routeBranches : undefined,
+    }
+    expect(parsePlayerJson(JSON.stringify(older))).toEqual({
+      ...current,
+      routeBranches: version === 3 ? current.routeBranches : [],
+    })
+  }
   for (const malformed of [
     { ...current, routeBranches: undefined },
     { ...current, version: 2 },
@@ -770,4 +792,57 @@ test('current player files require valid route branch anchors and complete hoste
   ]) {
     expectPlayerDocumentError(() => restorePlayerDocument(malformed), 'invalid-document')
   }
+})
+
+test('player JSON admits only valid bounded public annotations in the Cluster and Revealed Zones @pure', () => {
+  const document = validPlayerDocument()
+  const publicText = {
+    id: 'annotation-1',
+    geometry: { kind: 'text' as const, anchor: { x: 10, y: 20 } },
+    label: 'Assembly point',
+    color: '#157c9e',
+  }
+  const extended = {
+    ...publicText,
+    playerShared: true,
+    sourceId: 'PRIVATE source annotation ID',
+    geometry: { ...publicText.geometry, anchor: { ...publicText.geometry.anchor, sourceId: 'PRIVATE point owner' } },
+  }
+  const withExtensions = {
+    ...document,
+    annotations: [extended],
+    systems: document.systems.map(system => system.disclosure === 'revealed' ? system : { ...system, annotations: [extended] }),
+  }
+  const serialized = serializePlayerJson(withExtensions)
+  expect(serialized).not.toMatch(/PRIVATE|playerShared|sourceId/)
+  expect(parsePlayerJson(serialized)).toEqual({ ...document, annotations: [publicText] })
+
+  for (const annotations of [
+    undefined,
+    [{ ...publicText, id: 'source-private-id' }],
+    [{ ...publicText, label: '   ' }],
+    [{ ...publicText, color: 'var(--private)' }],
+    [{ ...publicText, geometry: { kind: 'line', endpoints: [{ x: 1, y: 1 }, { x: 1, y: 1 }] } }],
+    [{ ...publicText, geometry: { kind: 'circle', center: { x: 1, y: 2 }, radiusPoint: { x: Infinity, y: 2 } } }],
+  ]) {
+    expectPlayerDocumentError(() => restorePlayerDocument({ ...document, annotations }), 'invalid-document')
+  }
+  const duplicate = {
+    ...document,
+    annotations: [publicText],
+    systems: document.systems.map(system => system.disclosure === 'revealed'
+      ? { ...system, annotations: [publicText] }
+      : system),
+  }
+  expectPlayerDocumentError(() => restorePlayerDocument(duplicate), 'invalid-document')
+  const largeEscapedLabel = '\u0000'.repeat(160)
+  const oversized = {
+    ...document,
+    annotations: Array.from({ length: 4300 }, (_, index) => ({
+      ...publicText,
+      id: `annotation-${index + 1}`,
+      label: largeEscapedLabel,
+    })),
+  }
+  expectPlayerDocumentError(() => serializePlayerJson(oversized), 'too-large')
 })

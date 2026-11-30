@@ -28,6 +28,12 @@ import { isMarkerColor } from './marker-color'
 import { routeContentsFor } from './workspace-route-objects'
 import { buildContinuousMapRouteGeometries } from '../utils/continuous-map-route-geometry'
 import { pointOnRoute, projectRouteObjects } from '../utils/route-object-geometry'
+import { cloneAnnotationGeometry, type MapAnnotation } from './map-annotations'
+
+export const PLAYER_DOCUMENT_VERSION = 4
+
+/** Public map content with identity local to the snapshot. */
+export type PlayerAnnotation = Pick<MapAnnotation, 'id' | 'geometry' | 'label' | 'color'>
 
 export type PlayerSystemMarker = {
   id: string
@@ -35,7 +41,7 @@ export type PlayerSystemMarker = {
 } & (
   | { disclosure: 'unknown'; label: 'Unknown presence' }
   | { disclosure: 'known-type'; type: 'star-system'; label: 'Zone' }
-  | { disclosure: 'revealed'; type: 'star-system'; label: string; map: PlayerSystemDocument }
+  | { disclosure: 'revealed'; type: 'star-system'; label: string; map: PlayerSystemDocument; annotations: PlayerAnnotation[] }
 )
 
 /** Scene geometry and the references needed to navigate one published system. */
@@ -92,11 +98,12 @@ export interface PlayerOrbit {
 /** Public Cluster document. Its shape is intentionally independent from the full source workspace. */
 export interface PlayerClusterDocument {
   format: 'ttrpg-cluster-control-player'
-  version: 3
+  version: typeof PLAYER_DOCUMENT_VERSION
   title: string
   systems: PlayerSystemMarker[]
   routes: PlayerRoute[]
   routeBranches: PlayerRouteBranch[]
+  annotations: PlayerAnnotation[]
 }
 
 /** One allowed branch, with geometry relative to its own anchor and identities local to the branch. */
@@ -132,6 +139,9 @@ export interface PlayerRoute {
  */
 export function projectPlayerCluster(workspace: LocalWorkspace): PlayerClusterDocument {
   const systems: PlayerSystemMarker[] = []
+  let annotationCount = 0
+  const nextAnnotationId = () => `annotation-${++annotationCount}`
+  const annotations = projectAnnotations(workspace.cluster.annotations, nextAnnotationId)
   const publicSystemIds = new Map<string, string>()
   const revealedJumpPointIdsBySystem = new Map<string, Map<string, string>>()
   for (const system of workspace.cluster.systems) {
@@ -160,6 +170,7 @@ export function projectPlayerCluster(workspace: LocalWorkspace): PlayerClusterDo
         type: 'star-system',
         label: system.name,
         map: projected.document,
+        annotations: projectAnnotations(system.annotations, nextAnnotationId),
       })
       revealedJumpPointIdsBySystem.set(system.id, projected.revealedJumpPointIds)
     }
@@ -168,12 +179,23 @@ export function projectPlayerCluster(workspace: LocalWorkspace): PlayerClusterDo
   const publicRoutes = projectPlayerRoutes(workspace, publicSystemIds, revealedJumpPointIdsBySystem)
   return {
     format: 'ttrpg-cluster-control-player',
-    version: 3,
+    version: PLAYER_DOCUMENT_VERSION,
     title: workspace.cluster.playerTitle,
     systems,
     routes: [...publicRoutes.values()].map(({ route }) => route),
     routeBranches: projectRouteBranches(workspace, publicRoutes),
+    annotations,
   }
+}
+
+function projectAnnotations(annotations: readonly MapAnnotation[], nextId: () => string): PlayerAnnotation[] {
+  return annotations.filter(annotation => annotation.playerShared)
+    .map(({ geometry, label, color }) => ({
+      id: nextId(),
+      geometry: cloneAnnotationGeometry(geometry),
+      label,
+      color,
+    }))
 }
 
 interface RoutePublication {
