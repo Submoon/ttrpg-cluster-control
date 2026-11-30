@@ -399,7 +399,10 @@
                   :busy="annotations.busy.value"
                   :error="annotations.error.value"
                   @start-rectangle="startAnnotationRectangle"
+                  @edit="annotations.editSelected"
+                  @move-corner="moveAnnotationCorner"
                   @label="annotations.setLabel"
+                  @color="annotations.setColor"
                   @select="annotations.selectedId.value = $event"
                   @save="annotations.save"
                   @remove="annotations.removeSelected"
@@ -792,7 +795,7 @@ import { provideEditorCommands } from '../composables/editor-workflows/editor-co
 import type { EntityContextTarget, PublicationMenuRequest } from '../composables/editor-workflows/publication-types'
 import { orbitBranchObjects } from '../utils/map-hierarchy'
 import { useEditorWorkflows } from '../composables/useEditorWorkflows'
-import { useMapAnnotations } from '../composables/editor-workflows/useMapAnnotations'
+import { useMapAnnotations, type RectangleCorner } from '../composables/editor-workflows/useMapAnnotations'
 import { useLocalWorkspace } from '../composables/useLocalWorkspace'
 import { useWorkspaceFiles } from '../composables/useWorkspaceFiles'
 import { useWorkspaceRestore } from '../composables/useWorkspaceRestore'
@@ -2296,20 +2299,24 @@ function startAnnotationRectangle(): void {
   mapControls.focusActiveMap()
 }
 
+function moveAnnotationCorner(corner: RectangleCorner): void {
+  annotations.moveCorner(corner)
+  mapControls.focusActiveMap()
+}
+
 async function handleAddEscape(event: KeyboardEvent): Promise<void> {
-  if (event.key === 'Escape' && !event.defaultPrevented && !mapKeyboardOverlayOpen.value
-    && annotations.draft.value && !annotations.busy.value) {
+  if (event.key !== 'Escape' || event.defaultPrevented
+    || document.querySelector('[role="listbox"][data-state="open"]')) return
+  if (!mapKeyboardOverlayOpen.value && annotations.draft.value && !annotations.busy.value) {
     event.preventDefault()
     annotations.cancel()
     return
   }
   const hasMovePreview = clusterSystemMovePreview.value !== null
-  if (helpOpen.value || event.key !== 'Escape' || event.defaultPrevented
-    || (!creationSession.value && !clusterAddType.value && !continuousObjectAddType.value && !orbitAddArmed.value
+  if (helpOpen.value || (!creationSession.value && !clusterAddType.value && !continuousObjectAddType.value && !orbitAddArmed.value
       && !hasMovePreview && !systemObjectMovePreview.value && !mapMoveTargeting.value)
     || creationChooserOpen.value) return
   if (document.querySelector('[role="dialog"][aria-modal="true"]')) return
-  if (document.querySelector('[role="listbox"][data-state="open"]')) return
   if (mapMoveTargeting.value) {
     event.preventDefault()
     cancelMapMove()
