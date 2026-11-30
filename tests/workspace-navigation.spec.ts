@@ -45,13 +45,27 @@ test('one Warden camera retains selection and focus through semantic zoom, Fit, 
   const dock = workspaceNavigation(page)
   await modeGroup.getByRole('button', { name: 'Annotate map' }).click()
   await dock.getByRole('button', { name: 'Draw rectangle', exact: true }).click()
+  const frame = map.locator(`.continuous-warden-system[data-system-id="${systemId}"] .continuous-warden-system-envelope`)
+  await expect(frame).toHaveClass(/is-detailed/)
+  // Measure the click against the settled detail frame after the Center animation.
+  await expect.poll(() => frame.evaluate(async (element) => {
+    if (!(element instanceof SVGRectElement)) return false
+    const before = element.getScreenCTM()?.toString()
+    await new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve())))
+    return before !== undefined && before === element.getScreenCTM()?.toString()
+  })).toBe(true)
   await expect.poll(() => exposedContinuousObjectHitPoint(star)).not.toBeNull()
   const coveredPoint = await exposedContinuousObjectHitPoint(star)
   if (!coveredPoint) throw new Error('The primary Star must expose a pointer target before it is covered.')
-  const frame = map.locator(`.continuous-warden-system[data-system-id="${systemId}"] .continuous-warden-system-envelope`)
   const frameBefore = await frame.boundingBox()
   if (!frameBefore) throw new Error('The Zone frame must be visible for cross-frame drawing.')
-  await page.mouse.click(coveredPoint.x - 30, coveredPoint.y - 24)
+  const firstPoint = { x: coveredPoint.x - 30, y: coveredPoint.y - 24 }
+  expect(await frame.evaluate((element, point) => {
+    if (!(element instanceof SVGRectElement)) return false
+    const matrix = element.getScreenCTM()
+    return !!matrix && element.isPointInFill(new DOMPoint(point.x, point.y).matrixTransform(matrix.inverse()))
+  }, firstPoint)).toBe(true)
+  await page.mouse.click(firstPoint.x, firstPoint.y)
   await expect(dock.getByRole('status')).toHaveText(new RegExp(`Zone.*${systemName}.*Place the opposite corner`))
   const outsideX = frameBefore.x + frameBefore.width + 24
   await page.mouse.click(outsideX, coveredPoint.y + 24)
