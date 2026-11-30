@@ -4,6 +4,7 @@ import {
   isMapAnnotation,
   type MapAnnotation,
 } from '../../domain/map-annotations'
+import { annotationOwner, updateOwnerAnnotations, type AnnotationOwner } from '../../domain/map-annotation-owners'
 import type { LocalWorkspace, Point } from '../../domain/workspace'
 import { isSafeClusterScenePoint } from '../../utils/cluster-map-geometry'
 import type { WorkspaceMutationExecutor, WorkspaceMutationRequest } from './workspace-mutations'
@@ -12,6 +13,7 @@ export interface RectangleAnnotationDraft {
   firstCorner: Point | null
   oppositeCorner: Point | null
   label: string
+  owner: AnnotationOwner | null
 }
 
 /** Owns the transient drawing. Only accepted completion and deletion reach workspace history. */
@@ -24,8 +26,20 @@ export function useMapAnnotations(
   const selectedId = ref<string>()
   const error = ref('')
   const busy = ref(false)
-  const ownerName = computed(() => workspace.value?.cluster.name ?? '')
-  const saved = computed(() => workspace.value?.cluster.annotations ?? [])
+  const ownerName = computed(() => {
+    const cluster = workspace.value?.cluster
+    if (!cluster) return ''
+    const owner = draft.value?.owner
+    if (owner?.kind === 'system') {
+      const system = cluster.systems.find(candidate => candidate.id === owner.id)
+      return system ? `Zone · ${system.name}` : 'Zone'
+    }
+    return `Jump Cluster · ${cluster.name}`
+  })
+  const saved = computed(() => {
+    const cluster = workspace.value?.cluster
+    return cluster ? [...cluster.annotations, ...cluster.systems.flatMap(system => system.annotations)] : []
+  })
   let contextGeneration = 0
 
   watch([() => workspace.value?.id, () => workspace.value?.cluster.id, isActive], () => {
@@ -42,17 +56,20 @@ export function useMapAnnotations(
   function startRectangle(): void {
     if (!isActive() || !workspace.value || busy.value) return
     error.value = ''
-    draft.value = { firstCorner: null, oppositeCorner: null, label: '' }
+    draft.value = { firstCorner: null, oppositeCorner: null, label: '', owner: null }
   }
 
-  function placePoint(point: Point): void {
+  function placePoint(point: Point, zoneAtPointId?: string, ownerLocalPoint?: Point): void {
     const drawing = draft.value
     if (!isActive() || !drawing || drawing.oppositeCorner !== null || !isSafeClusterScenePoint(point)) return
+    const owner: AnnotationOwner = drawing.owner ?? (zoneAtPointId ? { kind: 'system', id: zoneAtPointId } : { kind: 'cluster' })
+    const corner = owner.kind === 'system' ? ownerLocalPoint : point
+    if (!corner || !isSafeClusterScenePoint(corner)) return
     error.value = ''
     if (drawing.firstCorner === null) {
-      draft.value = { ...drawing, firstCorner: point }
-    } else if (drawing.firstCorner.x !== point.x && drawing.firstCorner.y !== point.y) {
-      draft.value = { ...drawing, oppositeCorner: point }
+      draft.value = { ...drawing, owner, firstCorner: corner }
+    } else if (drawing.firstCorner.x !== corner.x && drawing.firstCorner.y !== corner.y) {
+      draft.value = { ...drawing, oppositeCorner: corner }
     } else {
       error.value = 'Choose a corner with a different horizontal and vertical position.'
     }
@@ -91,7 +108,8 @@ export function useMapAnnotations(
   async function save(): Promise<void> {
     const current = workspace.value
     const drawing = draft.value
-    if (!isActive() || !current || !drawing?.firstCorner || !drawing.oppositeCorner || busy.value) return
+    const owner = drawing?.owner
+    if (!isActive() || !current || !drawing || !owner || !drawing.firstCorner || !drawing.oppositeCorner || busy.value) return
     const annotation: MapAnnotation = {
       id: crypto.randomUUID(),
       geometry: { kind: 'rectangle', corners: [drawing.firstCorner, drawing.oppositeCorner] },
@@ -108,12 +126,9 @@ export function useMapAnnotations(
         kind: 'create',
         label: 'Create rectangle annotation',
         target: { kind: 'annotation', id: annotation.id },
-        parent: { kind: 'cluster', id: current.cluster.id },
+        parent: owner.kind === 'system' ? owner : { kind: 'cluster', id: current.cluster.id },
       },
-      prepare: next => ({
-        ...next,
-        cluster: { ...next.cluster, annotations: [...next.cluster.annotations, annotation] },
-      }),
+      prepare: next => updateOwnerAnnotations(next, owner, annotations => [...annotations, annotation]),
     })
     if (applied && draft.value === drawing) {
       draft.value = null
@@ -125,17 +140,16 @@ export function useMapAnnotations(
     const current = workspace.value
     const id = selectedId.value
     if (!isActive() || !current || !id || draft.value || busy.value) return
+    const owner = annotationOwner(current, id)
+    if (!owner) return
     await commit({
       action: {
         kind: 'delete',
         label: 'Delete rectangle annotation',
         target: { kind: 'annotation', id },
-        parent: { kind: 'cluster', id: current.cluster.id },
+        parent: owner.kind === 'system' ? owner : { kind: 'cluster', id: current.cluster.id },
       },
-      prepare: next => ({
-        ...next,
-        cluster: { ...next.cluster, annotations: next.cluster.annotations.filter(annotation => annotation.id !== id) },
-      }),
+      prepare: next => updateOwnerAnnotations(next, owner, annotations => annotations.filter(annotation => annotation.id !== id)),
     })
   }
 
