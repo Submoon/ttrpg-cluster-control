@@ -1,6 +1,6 @@
 ---
 title: Edit annotation geometry, labels, and color
-status: in-progress
+status: closed
 assignee: Codex
 type: implementation
 specification: ../spec.md
@@ -22,10 +22,10 @@ Select a saved rectangle in the annotation tool, correct its shape or label, and
 
 ## Acceptance criteria
 
-- [ ] The annotation tool can select a saved rectangle and change its defining geometry, add, change, or remove its label, and choose a palette color or the default style.
-- [ ] While editing, changes are visible as a draft. Cancelling restores the saved annotation without an additional history entry. Applying creates one Undo/Redo action and preserves the annotation's identity and owner.
-- [ ] The chosen geometry, plain-text label, and palette setting survive reopening and a complete private backup round trip. Labels and marks remain readable with the editor's light and dark palettes.
-- [ ] Selection and editing are confined to the annotation tool. A saved rectangle and its label remain passive during ordinary navigation.
+- [x] The annotation tool can select a saved rectangle and change its defining geometry, add, change, or remove its label, and choose a palette color or the default style.
+- [x] While editing, changes are visible as a draft. Cancelling restores the saved annotation without an additional history entry. Applying creates one Undo/Redo action and preserves the annotation's identity and owner.
+- [x] The chosen geometry, plain-text label, and palette setting survive reopening and a complete private backup round trip. Labels and marks remain readable with the editor's light and dark palettes.
+- [x] Selection and editing are confined to the annotation tool. A saved rectangle and its label remain passive during ordinary navigation.
 
 ## Blocked by
 
@@ -34,3 +34,7 @@ Select a saved rectangle in the annotation tool, correct its shape or label, and
 ## Verification
 
 Use the existing editor save, cancellation, and history seams to check committed and cancelled changes. Reuse a maintained desktop or compact editor journey for reaching and using the editing controls, and verify saved appearance through the existing private codec.
+
+## Resolution
+
+Implemented in 65864a08 and merged at 52f45a16. The controller, history and codec checks passed 33 targeted cases. ESLint, Nuxt type checking and the Chrome navigation journey passed. The browser edit workflow confirmed geometry, label and color in the saved map after reopening. The full integrated suite will repeat the maintained journey.
