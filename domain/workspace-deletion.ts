@@ -147,6 +147,7 @@ export function planMapEntityDeletion(
   const branch = system ?? routeBranch
 
   const removedSystemIds = new Set<string>()
+  const removedAnnotationIds: string[] = []
   const removedObjectIds = new Set<string>()
   const removedOrbitIds = new Set<string>()
   const removedRouteIds = new Set<string>()
@@ -220,6 +221,9 @@ export function planMapEntityDeletion(
     const selectedSystem = requireSystem()
     entityLabel = `${selectedSystem.name} Zone`
     removedSystemIds.add(selectedSystem.id)
+    for (const annotation of selectedSystem.annotations) removedAnnotationIds.push(annotation.id)
+    if (removedAnnotationIds.length === 1) addEffect('1 map annotation')
+    if (removedAnnotationIds.length > 1) addEffect(`${removedAnnotationIds.length} map annotations`)
     for (const object of selectedSystem.objects) {
       removedObjectIds.add(object.id)
       addEffect(mapObjectLabel(object))
@@ -336,6 +340,7 @@ export function planMapEntityDeletion(
 
   const removedIds = {
     systems: [...removedSystemIds].sort(),
+    annotations: removedAnnotationIds.sort(),
     objects: [...removedObjectIds].sort(),
     orbits: [...removedOrbitIds].sort(),
     routes: [...removedRouteIds].sort(),

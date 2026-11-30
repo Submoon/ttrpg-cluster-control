@@ -6,7 +6,7 @@
       </p>
       <UButton
         v-if="draft.kind === 'polygon' && !draft.finished"
-        size="xs"
+        size="sm"
         color="primary"
         :disabled="!canFinish || busy"
         @click="emit('finish')"
@@ -139,6 +139,7 @@ import { computed, nextTick, ref, watch, type ComponentPublicInstance } from 'vu
 import {
   ANNOTATION_COLOR_PALETTE,
   MAX_ANNOTATION_LABEL_LENGTH,
+  annotationKindName,
   isAnnotationLabel,
   type AnnotationKind,
   type MapAnnotation,
@@ -191,11 +192,12 @@ const canSave = computed(() => {
 const instruction = computed(() => {
   const draft = props.draft
   if (!draft) return ''
-  const owner = draft.points.length > 0 ? `Jump Cluster · ${props.ownerName}` : ''
+  const owner = draft.owner ? props.ownerName : ''
   if (draft.kind === 'polygon') {
     if (draft.movingPoint !== null) return `${owner} · Place vertex ${draft.movingPoint + 1}.`
     if (draft.finished) return owner
     if (!owner) return 'Place the first vertex.'
+    if (draft.points.length >= 3 && !props.canFinish) return `${owner} · Place a vertex away from the current line.`
     const next = `Place vertex ${draft.points.length + 1}${props.canFinish ? ' or finish the polygon' : ''}.`
     return `${owner} · ${next}`
   }
@@ -212,7 +214,7 @@ const vertexChoices = computed(() => props.draft?.points.map((_, index) => ({
 
 const choices = computed(() => props.annotations.map((annotation, index) => ({
   value: annotation.id,
-  label: annotation.label || `${annotation.geometry.kind[0]?.toUpperCase()}${annotation.geometry.kind.slice(1)} ${index + 1}`,
+  label: annotation.label || `${annotationKindName(annotation.geometry.kind)} ${index + 1}`,
 })))
 const colors = computed(() => {
   const color = props.draft?.color

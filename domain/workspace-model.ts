@@ -170,6 +170,7 @@ export interface StarSystem {
   publication: PublicationMode
   objects: SystemObject[]
   orbits: Orbit[]
+  annotations: MapAnnotation[]
 }
 
 /** Controls the name and type information available in the Warden's player-facing preview. */
@@ -218,7 +219,7 @@ export interface JumpPointReference {
  * Durable local campaign map; temporary view/zoom state is intentionally kept outside this shape.
  */
 export interface LocalWorkspace {
-  version: 8
+  version: 9
   id: string
   cluster: JumpCluster
   layout: {
@@ -253,7 +254,7 @@ export interface ExportedLayout {
 
 export type JumpClusterExport = {
   format: 'ttrpg-cluster-control-map'
-  version: 8
+  version: 9
   type: 'cluster'
   cluster: JumpCluster
   objectFieldSettings: ObjectFieldSettings
@@ -262,7 +263,7 @@ export type JumpClusterExport = {
 
 export type StarSystemExport = {
   format: 'ttrpg-cluster-control-map'
-  version: 5
+  version: 6
   type: 'system'
   system: StarSystem
   objectFieldSettings: ObjectFieldSettings
