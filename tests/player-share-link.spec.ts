@@ -2,6 +2,7 @@ import { gzipSync } from 'node:zlib'
 import { expect, test } from './fixtures'
 import { MAX_PLAYER_JSON_BYTES, serializePlayerJson } from '../domain/player-codec'
 import type { PlayerClusterDocument } from '../domain/player-projection'
+import { createLocalWorkspace, projectPlayerCluster, updateChartDetails } from '../domain/workspace'
 import {
   MAX_PLAYER_SHARE_URL_BYTES,
   createPlayerShareUrl,
@@ -10,7 +11,8 @@ import {
 
 const publicDocument: PlayerClusterDocument = {
   format: 'ttrpg-cluster-control-player',
-  version: 3,
+  version: 4,
+  annotations: [],
   routeBranches: [],
   title: 'Pilgrim Reach',
   systems: [
@@ -76,6 +78,34 @@ test('compressed player links round-trip canonical public data without extension
   expect(JSON.stringify(decoded)).not.toContain(privateCanary)
 })
 
+test('an annotation-only link keeps its public snapshot after the Warden unpublishes the mark @pure', async () => {
+  const source = createLocalWorkspace('Private Reach', 'Hidden Zone')
+  const system = source.cluster.systems[0]!
+  const workspace = updateChartDetails(source, system.id, {
+    clusterName: source.cluster.name,
+    systemName: system.name,
+    playerTitle: 'Survey Reach',
+    publication: 'hidden',
+  })
+  workspace.cluster.annotations = [
+    { id: 'PRIVATE-SOURCE-ID', geometry: { kind: 'text', anchor: { x: 10, y: 20 } }, label: 'Safe point', color: '#157c9e', playerShared: true },
+    { id: 'PRIVATE-MARK-ID', geometry: { kind: 'text', anchor: { x: -110001, y: 765432 } }, label: 'Private point', color: '#c14062', playerShared: false },
+  ]
+  const document = projectPlayerCluster(workspace)
+  const url = await createPlayerShareUrl(document, 'https://reader.example.test/player')
+  workspace.cluster.annotations[0]!.playerShared = false
+  const updated = projectPlayerCluster(workspace)
+  await expectErrorCode(
+    () => createPlayerShareUrl(updated, 'https://reader.example.test/player'),
+    'PlayerDocumentError',
+    'empty-document',
+  )
+  const snapshot = await decodePlayerShareFragment(new URL(url).hash)
+  expect(snapshot).toEqual(document)
+  expect(snapshot.annotations.map(annotation => annotation.label)).toEqual(['Safe point'])
+  expect(JSON.stringify(snapshot)).not.toMatch(/PRIVATE|Private point|110001|765432/)
+})
+
 test('legacy player links drop resolved same-system loops while retaining anonymous routes @pure', async () => {
   const legacyDocument = {
     ...publicDocument,
@@ -110,7 +140,7 @@ test('legacy player links drop resolved same-system loops while retaining anonym
 
   const decoded = await decodePlayerShareFragment(originalFragment)
 
-  expect(decoded.version).toBe(3)
+  expect(decoded.version).toBe(4)
   expect(decoded.routes).toEqual([legacyDocument.routes[1]])
   expect(originalFragment).toContain('player=1.gzip.')
   expect(decoded.systems).toEqual(legacyDocument.systems)
@@ -119,12 +149,14 @@ test('legacy player links drop resolved same-system loops while retaining anonym
 test('compressed player links preserve per-object marker colors through the JSON codec @pure', async () => {
   const document: PlayerClusterDocument = {
     format: 'ttrpg-cluster-control-player',
-    version: 3,
+    version: 4,
+    annotations: [],
     routeBranches: [],
     title: 'Pilgrim Reach',
     systems: [{
       id: 'system-1',
       position: { x: 120, y: 100 },
+      annotations: [],
       disclosure: 'revealed',
       type: 'star-system',
       label: 'Pilgrim',

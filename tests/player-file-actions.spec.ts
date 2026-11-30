@@ -25,7 +25,8 @@ function deferred<T>() {
 function playerDocument(marker: PlayerSystemMarker | null = revealedSystem()): PlayerClusterDocument {
   return {
     format: 'ttrpg-cluster-control-player',
-    version: 3,
+    version: 4,
+    annotations: [],
     routeBranches: [],
     title: 'Pilgrim Reach',
     systems: marker ? [marker] : [],
@@ -37,6 +38,7 @@ function revealedSystem(objects: NonNullable<Extract<PlayerSystemMarker, { discl
   return {
     id: 'system-1',
     position: { x: 0, y: 0 },
+    annotations: [],
     disclosure: 'revealed',
     type: 'star-system',
     label: 'Vesper',
@@ -226,6 +228,7 @@ test('empty and ineligible image scenes are refused while an empty Revealed syst
         kind: 'star-system',
         document: emptyRevealedSystem.map,
         label: 'Vesper',
+        annotations: [],
       },
       isCurrent: () => true,
     }),
