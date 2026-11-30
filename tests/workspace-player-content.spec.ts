@@ -70,6 +70,8 @@ test('published player content opens in a separate browser context and survives 
   await waitForWorkspaceSaved(page)
 
   const preview = await openPlayerPreview(page)
+  const closePreview = preview.getByRole('button', { name: 'Close player preview', exact: true })
+  await expect(closePreview).toBeFocused()
   const previewMap = preview.getByRole('region', { name: 'Player-visible continuous map', exact: true })
   await expect(previewMap.locator('[data-gm-publication-admin]')).toHaveCount(0)
   await expect(previewMap.getByRole('button', { name: /Jump Level 1 from/ })).toBeVisible()
@@ -84,7 +86,7 @@ test('published player content opens in a separate browser context and survives 
   await expect(publicInspector).toContainText(root.playerText)
   await expect(preview.getByRole('region', { name: 'Public Jump Route association', exact: true }))
     .toContainText('25% from the public origin')
-  await preview.getByRole('button', { name: 'Close player preview', exact: true }).click()
+  await closePreview.click()
 
   const share = await openMapFilesSection(page, 'Share with players')
   const pending = page.waitForEvent('download')

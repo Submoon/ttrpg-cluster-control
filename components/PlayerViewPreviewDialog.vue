@@ -3,7 +3,7 @@
     :open="props.open"
     title="Player view preview"
     description="Preview committed player-visible locations and Revealed Zone maps."
-    :content="{ onOpenAutoFocus: captureOpener, onCloseAutoFocus: restoreFocus }"
+    :content="{ onOpenAutoFocus: focusPreview, onCloseAutoFocus: restoreFocus }"
     :ui="{
       content: 'player-view-preview-content w-[min(96vw,72rem)] max-w-none max-h-[calc(100dvh-2rem)] overflow-hidden max-[760px]:h-[calc(100dvh-1rem)] max-[760px]:max-h-none max-[760px]:w-[calc(100vw-1rem)]',
       body: 'min-h-0 overflow-y-auto',
@@ -21,7 +21,7 @@
     </template>
 
     <template #footer>
-      <div class="flex w-full justify-end">
+      <div ref="footer" class="flex w-full justify-end">
         <UButton color="primary" aria-label="Close player preview" @click="emit('update:open', false)">Close</UButton>
       </div>
     </template>
@@ -31,6 +31,7 @@
 <script setup lang="ts">
 /** Read-only Warden consultation; receives only committed allowlisted player documents. */
 import type { PlayerClusterDocument } from '../domain/workspace'
+import { useTemplateRef } from 'vue'
 import PlayerDocumentView from './PlayerDocumentView.vue'
 
 const props = defineProps<{ open: boolean; document: PlayerClusterDocument }>()
@@ -39,6 +40,7 @@ const emit = defineEmits<{ 'update:open': [open: boolean] }>()
 type FocusTarget = HTMLElement | SVGElement
 
 let opener: FocusTarget | null = null
+const footer = useTemplateRef<HTMLDivElement>('footer')
 
 function focusableElement(active: Element | null): FocusTarget | null {
   if (active instanceof HTMLElement) return active
@@ -54,8 +56,13 @@ function isVisible(element: FocusTarget): boolean {
     && element.getClientRects().length > 0 && getComputedStyle(element).visibility !== 'hidden'
 }
 
-function captureOpener(): void {
+function focusPreview(event: Event): void {
   if (!opener) opener = focusableElement(document.activeElement)
+  const closeButton = footer.value?.querySelector('button')
+  if (!closeButton) return
+  // Skip the default focus traversal across every interactive mark on the SVG map.
+  event.preventDefault()
+  closeButton.focus({ preventScroll: true })
 }
 
 function restoreFocus(event: Event): void {

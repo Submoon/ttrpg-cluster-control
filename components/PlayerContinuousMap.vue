@@ -50,7 +50,7 @@
         :viewport="camera"
         :viewport-rect="nameViewport"
         :svg-pixel-scale="svgPixelScale"
-        :label-obstacles="objectCaptionLayout.obstacles"
+        :label-clearance="objectCaptionLayout.clearance"
         destinations-in-foreground
       />
       <g :transform="sceneTransform">

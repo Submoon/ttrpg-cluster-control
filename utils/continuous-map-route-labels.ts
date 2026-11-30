@@ -2,7 +2,7 @@ import { clusterRoutePresentationLabel } from './cluster-route-presentation'
 import type { ContinuousMapRouteGeometry } from './continuous-map-route-geometry'
 import type { MapViewport, SvgViewportRect } from './map-zoom'
 import type { Point } from '../domain/workspace'
-import { continuousMapLabelSpace } from './continuous-map-caption-layout'
+import { continuousMapLabelSpace, type ContinuousMapLabelClearance } from './continuous-map-caption-layout'
 import { pointOnRoute } from './route-object-geometry'
 
 interface LabelCandidate {
@@ -19,6 +19,7 @@ interface RouteLabelOptions {
   svgPixelScale: number
   /** Occupied rectangles in the SVG viewport's coordinate system. */
   obstacles?: readonly SvgViewportRect[]
+  labelClearance?: ContinuousMapLabelClearance
 }
 
 export interface ContinuousMapRouteLabel {
@@ -38,6 +39,7 @@ export function placeContinuousMapRouteLabels({
   viewportRect,
   svgPixelScale,
   obstacles = [],
+  labelClearance,
 }: RouteLabelOptions): ReadonlyMap<string, ContinuousMapRouteLabel> {
   const labels = new Map<string, ContinuousMapRouteLabel>()
   const space = continuousMapLabelSpace(viewportRect, svgPixelScale)
@@ -61,7 +63,7 @@ export function placeContinuousMapRouteLabels({
         width: width + 2 * clearance,
         height: height + 2 * clearance,
       }
-      if (!space.fits(bounds)) continue
+      if (!space.fits(bounds) || (labelClearance && !labelClearance.fits(bounds))) continue
       space.reserve(bounds)
       labels.set(id, { text, widthPixels, position })
       break
