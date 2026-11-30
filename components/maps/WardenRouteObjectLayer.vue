@@ -73,7 +73,7 @@ import { catalogueObjectLabel } from '../../utils/catalogue-labels'
 import { objectMark } from '../../utils/catalogue-marks'
 import type { ContinuousMapRouteGeometry } from '../../utils/continuous-map-route-geometry'
 import { continuousMapObjectCaptionId } from '../../utils/continuous-map-caption-layout'
-import type { MapViewport } from '../../utils/map-zoom'
+import type { MapViewport, SvgViewportRect } from '../../utils/map-zoom'
 import {
   projectRouteObjects,
   wardenRouteBranchShowsDetail,
@@ -90,6 +90,7 @@ const props = defineProps<{
   geometry: ContinuousMapRouteGeometry
   layout: SystemMapGeometry
   viewport: MapViewport
+  viewportRect?: SvgViewportRect
   svgPixelScale: number
   detailZoomPercent?: number
   compactLabels?: boolean
@@ -107,6 +108,24 @@ const props = defineProps<{
 const focusedObjectId = ref<string>()
 const pixelsPerSceneUnit = computed(() => props.viewport.k * props.svgPixelScale)
 const markerScale = computed(() => 1 / Math.max(pixelsPerSceneUnit.value, Number.EPSILON))
+const sceneClip = computed(() => {
+  const rect = props.viewportRect
+  if (!rect || rect.width <= 0 || rect.height <= 0) return null
+  const { x, y, k } = props.viewport
+  const overscan = 64 * markerScale.value
+  return {
+    left: (rect.x - x) / k - overscan,
+    top: (rect.y - y) / k - overscan,
+    right: (rect.x + rect.width - x) / k + overscan,
+    bottom: (rect.y + rect.height - y) / k + overscan,
+  }
+})
+
+function intersectsSceneClip(point: Point, radius = 0): boolean {
+  const clip = sceneClip.value
+  return !clip || (point.x + radius >= clip.left && point.x - radius <= clip.right
+    && point.y + radius >= clip.top && point.y - radius <= clip.bottom)
+}
 
 function captionTransform(id: string): string {
   const offset = props.captionOffsets?.get(continuousMapObjectCaptionId(props.routeId, id))
@@ -132,13 +151,15 @@ const visibleObjects = computed(() => props.visibleBranch && new Set(props.visib
 const branchOrbits = computed(() => props.visibleBranch && new Set(props.visibleBranch.orbitIds))
 const visibleOrbits = computed(() => showOrbits.value
   ? projection.value.orbits.filter(orbit => !hiddenOrbits.value.has(orbit.id)
-    && (!branchOrbits.value || branchOrbits.value.has(orbit.id))) : [])
+    && (!branchOrbits.value || branchOrbits.value.has(orbit.id))
+    && intersectsSceneClip(orbit.center, Math.max(orbit.horizontal, orbit.vertical))) : [])
 const marks = computed(() => renderedContents.value.objects.flatMap(object => {
   const point = projection.value.positions.get(object.id)
   const showObject = routeObjectIsVisible(object, showOrbits.value, props.selectedObjectId)
     || object.id === focusedObjectId.value
   return point && showObject && !hiddenObjects.value.has(object.id)
     && (!visibleObjects.value || visibleObjects.value.has(object.id))
+    && (intersectsSceneClip(point) || object.id === props.selectedObjectId || object.id === focusedObjectId.value)
     ? [{ object, point }]
     : []
 }))
