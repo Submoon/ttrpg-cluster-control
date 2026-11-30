@@ -2,6 +2,7 @@
  * Validate workspace structure and normalize supported legacy layouts and field formats on restore.
  */
 import { defaultObjectFieldSettings, nativePlayerFieldIds } from './workspace-model'
+import { isMapAnnotationCollection } from './map-annotations'
 import type { CatalogueObject, RouteContents, Orbit, JumpCluster, JumpRoute, LocalWorkspace, ObjectFieldSettings, Point, StarSystem, SystemFrameInsets } from './workspace-model'
 import {
   isArrayOf,
@@ -335,7 +336,7 @@ function isStoredLocalWorkspace(
 ): value is StoredLocalWorkspace {
   if (
     !isRecord(value)
-    || value.version !== 7
+    || value.version !== 8
     || typeof value.id !== 'string'
     || !value.id
     || (!allowLegacyLayout && value.objectFieldSettings === undefined)
@@ -350,6 +351,7 @@ function isStoredLocalWorkspace(
   const playerTitle = cluster.playerTitle
   const systems = cluster.systems
   const routes = cluster.routes
+  const annotations = cluster.annotations
   const routeContents = cluster.routeContents
   const layout = value.layout
   const systemPositionsValue = isRecord(layout) ? layout.systemPositions : undefined
@@ -369,6 +371,7 @@ function isStoredLocalWorkspace(
     || !isArrayOf(systems, isStarSystem)
     || systems.length === 0
     || !isArrayOf(routes, isJumpRoute)
+    || !isMapAnnotationCollection(annotations)
     || !isRouteContentsRecord(routeContents)
     || !isRecord(layout)
     || (!allowLegacyLayout && !hasCurrentOrbitLayout(layout))
@@ -450,6 +453,10 @@ function isStoredLocalWorkspace(
       entityIds.add(entity.id)
     }
   }
+  for (const annotation of annotations) {
+    if (entityIds.has(annotation.id)) return false
+    entityIds.add(annotation.id)
+  }
 
   const positions = systemPositionsValue
   const unresolvedExitPositions = unresolvedExitPositionsValue ?? {}
@@ -460,6 +467,7 @@ function isStoredLocalWorkspace(
     playerTitle,
     systems,
     routes,
+    annotations,
     routeContents,
   }
   if (!validLocationKeyAssignments(clusterObjects(validatedCluster))) return false
@@ -846,7 +854,7 @@ export function restoreLocalWorkspace(value: unknown): LocalWorkspace | null {
           : system),
       },
     }
-  } else if (!isVersionThree && version !== 4 && version !== 5 && version !== 6 && version !== 7) {
+  } else if (!isVersionThree && version !== 4 && version !== 5 && version !== 6 && version !== 7 && version !== 8) {
     return null
   }
 
@@ -857,17 +865,19 @@ export function restoreLocalWorkspace(value: unknown): LocalWorkspace | null {
   const restored = isUnversionedLegacy
     ? withDefaultJumpLevels(withoutLegacyObjectApplicabilityTargets(currentValue))
     : currentValue
-  const routeShape = version === 5 || version === 6 || version === 7
+  const routeShape = version === 5 || version === 6 || version === 7 || version === 8
     ? restored : migrateLegacyWorkspaceRouteShape(restored)
-  const keyShape = version === 6 || version === 7 ? routeShape : migrateLegacyWorkspaceLocationKeys(routeShape)
-  const current = version === 7 ? keyShape : addLegacyRouteContents(keyShape)
+  const keyShape = version === 6 || version === 7 || version === 8
+    ? routeShape : migrateLegacyWorkspaceLocationKeys(routeShape)
+  const contentsShape = version === 7 || version === 8 ? keyShape : addLegacyRouteContents(keyShape)
+  const current = version === 8 ? contentsShape : addLegacyAnnotations(contentsShape)
   if (!current || !isStoredLocalWorkspace(current, isUnversionedLegacy)) {
     return null
   }
 
   const workspace = normalizedWorkspaceLayout(current)
   if (!workspace) return null
-  if (version === 6 || version === 7) return hasValidZonePlacements(workspace) ? workspace : null
+  if (version === 6 || version === 7 || version === 8) return hasValidZonePlacements(workspace) ? workspace : null
   if (clusterObjects(workspace.cluster).some(object => Object.hasOwn(object, 'legacyZonePlacement'))) return null
   const migrated = retainLegacyZonePlacements(workspace)
   return hasValidZonePlacements(migrated) ? migrated : null
@@ -878,6 +888,11 @@ function addLegacyRouteContents(value: unknown): unknown {
   const contents = value.cluster.routeContents
   if (contents !== undefined && (!isRecord(contents) || Object.keys(contents).length > 0)) return null
   return { ...value, version: 7, cluster: { ...value.cluster, routeContents: {} } }
+}
+
+function addLegacyAnnotations(value: unknown): unknown {
+  if (!isRecord(value) || !isRecord(value.cluster)) return null
+  return { ...value, version: 8, cluster: { ...value.cluster, annotations: [] } }
 }
 
 function normalizedWorkspaceLayout(current: StoredLocalWorkspace): LocalWorkspace | null {

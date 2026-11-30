@@ -1,8 +1,8 @@
-
-
 /**
  * Domain contracts separate stable entity identity and placement from durable schematic layout.
  */
+import type { MapAnnotation } from './map-annotations'
+
 export interface Point {
   x: number
   y: number
@@ -204,6 +204,7 @@ export interface JumpCluster {
   playerTitle: string
   systems: StarSystem[]
   routes: JumpRoute[]
+  annotations: MapAnnotation[]
   /** Sparse contents indexed by Jump Route ID. */
   routeContents: Record<string, RouteContents>
 }
@@ -217,7 +218,7 @@ export interface JumpPointReference {
  * Durable local campaign map; temporary view/zoom state is intentionally kept outside this shape.
  */
 export interface LocalWorkspace {
-  version: 7
+  version: 8
   id: string
   cluster: JumpCluster
   layout: {
@@ -252,7 +253,7 @@ export interface ExportedLayout {
 
 export type JumpClusterExport = {
   format: 'ttrpg-cluster-control-map'
-  version: 7
+  version: 8
   type: 'cluster'
   cluster: JumpCluster
   objectFieldSettings: ObjectFieldSettings

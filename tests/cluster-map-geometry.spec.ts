@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test'
 import type { JumpCluster, JumpPointReference, JumpRoute, StarSystem } from '../domain/workspace'
+import { annotationRectangleBounds } from '../domain/map-annotations'
 import {
   CLUSTER_SCENE_COORDINATE_LIMIT,
   clusterRouteGeometry,
@@ -20,6 +21,7 @@ function clusterForRoutes(
     playerTitle: 'Player Jump Cluster',
     systems,
     routes: [...routes],
+    annotations: [],
     routeContents: {},
   }
 }
@@ -356,6 +358,7 @@ test('scene geometry accepts distant points but rejects renderer-clamped coordin
     playerTitle: 'Player Jump Cluster',
     systems: [fromSystem],
     routes: [firstRoute, secondRoute],
+    annotations: [],
     routeContents: {},
   }
   const systemPositions = { [fromSystem.id]: { x: 0.5, y: 0.5 } }
@@ -369,4 +372,9 @@ test('scene geometry accepts distant points but rejects renderer-clamped coordin
   expect(isSafeClusterScenePoint({ x: 20_000_000, y: 0 })).toBe(false)
   expect(hasSafeClusterSceneBounds(cluster, systemPositions, oneDistantExit)).toBe(true)
   expect(hasSafeClusterSceneBounds(cluster, systemPositions, oppositeDistantExits)).toBe(false)
+})
+
+test('opposite rectangle corners can be placed in either diagonal direction @pure', () => {
+  expect(annotationRectangleBounds({ x: 510, y: 385 }, { x: 280, y: 605 }))
+    .toEqual({ x: 280, y: 385, width: 230, height: 220 })
 })

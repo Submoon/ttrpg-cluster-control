@@ -12,6 +12,7 @@
       tabindex="0"
       @pointerdown.capture="onPointerDownCapture"
       @pointermove.capture="onPointerMoveCapture"
+      @pointerleave="annotationCursor = null"
       @pointerup.capture="onPointerEndCapture"
       @pointercancel.capture="onPointerEndCapture"
       @lostpointercapture.capture="onLostPointerCapture"
@@ -361,6 +362,13 @@
         />
       </template>
       <g class="cluster-map-content" :transform="cameraTransform">
+        <MapAnnotationLayer
+          :annotations="props.cluster.annotations"
+          :draft="props.annotationDraft"
+          :cursor="annotationCursor"
+          :selected-id="props.selectedAnnotationId"
+          :screen-scale="svgPixelScale * viewport.k"
+        />
         <g class="cluster-map-items">
           <g
             v-if="landingBranchPreview"
@@ -544,6 +552,7 @@ import { continuousOrbitKeyboardChange } from '../utils/continuous-orbit-interac
 import type { EntityCommand, MapHistoryTarget, MapInteractionMode, OrbitCenterMoveCandidate, OrbitCreationMapPreview, SelectMapObjectDragContext, SystemCreationCandidate, SystemCreationType, SystemObjectMoveTarget } from '../composables/editor-workflows/types'
 import type { OrbitAdjustmentInput, OrbitAdjustmentPreview } from '../composables/editor-workflows/continuous-orbit-adjustments'
 import type { StandaloneImportPlacementView } from '../composables/useWorkspaceFiles'
+import type { RectangleAnnotationDraft } from '../composables/editor-workflows/useMapAnnotations'
 import type { InspectedMapTarget } from '../stores/editor-ui'
 import type { SystemObjectTransferDrop, SystemObjectTransferMapPreview } from '../composables/editor-workflows/system-object-transfer-types'
 import { initialClusterSystemPosition } from '../domain/workspace-cluster'
@@ -632,6 +641,7 @@ import type { CatalogueObjectTransferRequest, CatalogueObjectTransferReview, Rou
 import type { RouteObjectPlacementRequest } from '../composables/editor-workflows/useRouteObjectPlacement'
 import ContinuousWardenOrbitLayer from './maps/ContinuousWardenOrbitLayer.vue'
 import WardenObjectPublicationBadge from './maps/WardenObjectPublicationBadge.vue'
+import MapAnnotationLayer from './maps/MapAnnotationLayer.vue'
 
 const EMPTY_ORBIT_PAINT_MARKS = [] as const
 const SEARCH_LOCATOR_LOCAL_RADIUS = 25
@@ -671,6 +681,8 @@ const props = defineProps<{
   routeObjectEditingId?: string
   inspectedTarget: InspectedMapTarget | null
   mode: MapInteractionMode
+  annotationDraft?: RectangleAnnotationDraft | null
+  selectedAnnotationId?: string
   creationType: SystemCreationType | null
   orbitCreationPreview?: OrbitCreationMapPreview | null
   creationOtherType: string | null
@@ -718,12 +730,14 @@ const emit = defineEmits<{
   'move-system': [id: string, position: Point]
   'move-unresolved-exit': [routeId: string, position: Point]
   'move-target': [point: Point]
+  'annotation-point': [point: Point]
   'standalone-import-placement-anchor': [anchor: Point]
   'editing-gesture-change': [active: boolean]
   'viewport-change': [viewport: MapViewport]
 }>()
 
 const svgElement = ref<SVGSVGElement | null>(null)
+const annotationCursor = shallowRef<Point | null>(null)
 const mapDom = useWardenMapDom({
   getRoot: () => svgElement.value,
   getUsableClientRect: () => props.getUsableClientRect?.(),
@@ -2904,7 +2918,7 @@ function onOrbitAdjustmentKeydown(event: KeyboardEvent): boolean {
 
 function onWheelCapture(event: WheelEvent): void {
   touchCameraNavigation.clearDoubleTap()
-  if (!props.standaloneImportPlacementEnabled && event.ctrlKey && event.deltaY !== 0
+  if (props.mode !== 'annotate' && !props.standaloneImportPlacementEnabled && event.ctrlKey && event.deltaY !== 0
     && props.creationType == null && props.clusterAddType == null && !props.clusterChooserOpen
     && !props.moveTargeting && !props.clusterMoveTargeting) {
     const hit = orbitTargetAtTarget(event.target)
@@ -4056,6 +4070,7 @@ function onPointerDownCapture(event: PointerEvent): void {
   clearOwnedGestureClickSuppression()
   takePendingMapClickTarget()
   routeDragGeneration += 1
+  if (props.mode === 'annotate') return
   const routeObject = routeObjectTargetAt(event.target)
   const element = svgElement.value
   if (routeObject) {
@@ -4152,6 +4167,11 @@ function startSystemNameDrag(event: PointerEvent, element: SVGSVGElement, system
 }
 
 function onPointerMoveCapture(event: PointerEvent): void {
+  if (props.mode === 'annotate') {
+    annotationCursor.value = props.annotationDraft?.firstCorner && !props.annotationDraft.oppositeCorner
+      && event.pointerType !== 'touch' && !event.buttons ? cameraPoint(event) : null
+    return
+  }
   if (activeRouteObjectDrag?.pointerId === event.pointerId) {
     updateRouteObjectDrag(activeRouteObjectDrag, event)
     return
@@ -4375,6 +4395,16 @@ function onClickCapture(event: MouseEvent): void {
     }
     return
   }
+  if (props.mode === 'annotate') {
+    event.preventDefault()
+    event.stopImmediatePropagation()
+    if (props.keyboardOwnedOverlayOpen || !props.annotationDraft
+      || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return
+    const point = cameraPoint(event)
+    annotationCursor.value = null
+    if (point) emit('annotation-point', point)
+    return
+  }
   if (props.moveTargeting || props.clusterMoveTargeting) {
     const point = cameraPoint(event)
     if (point) {
@@ -4449,6 +4479,20 @@ function onClickCapture(event: MouseEvent): void {
 
 function onKeydownCapture(event: KeyboardEvent): void {
   if (event.defaultPrevented) return
+  if (props.mode === 'annotate') {
+    if (event.key === 'Enter' || event.key === ' ') {
+      event.preventDefault()
+      event.stopImmediatePropagation()
+      if (event.repeat || props.keyboardOwnedOverlayOpen || !props.annotationDraft) return
+      const { x, y, k } = viewport.value
+      const view = svgViewport.value
+      emit('annotation-point', {
+        x: (view.x + view.width / 2 - x) / k,
+        y: (view.y + view.height / 2 - y) / k,
+      })
+    }
+    return
+  }
   if (event.key === 'Escape' && editingPointerId() !== undefined) {
     event.preventDefault()
     event.stopPropagation()

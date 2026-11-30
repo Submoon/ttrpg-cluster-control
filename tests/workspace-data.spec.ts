@@ -217,7 +217,7 @@ test('version 4 route restoration infers systems and preserves route identity an
   const restored = restoreLocalWorkspace(legacy)
 
   expect(restored).toMatchObject({
-    version: 7,
+    version: 8,
     cluster: {
       routes: [
         {

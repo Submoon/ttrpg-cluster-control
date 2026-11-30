@@ -839,7 +839,7 @@ export function useEditorNavigation(options: {
       && (action.target.kind === 'object' || action.target.kind === 'route-object') && workspaceAtSelection
       ? resolveCatalogueObjectHistoryTarget(workspaceAtSelection, action.target.id) ?? action.target
       : action.target
-    if (action.target.kind === 'field') {
+    if (action.target.kind === 'field' || action.target.kind === 'annotation') {
       const acceptedContextStamp = navigationContextStamp()
       await nextTick()
       if (workspace.value !== workspaceAtSelection || navigationContextStamp() !== acceptedContextStamp) return

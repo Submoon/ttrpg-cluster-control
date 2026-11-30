@@ -389,6 +389,23 @@
                   </div>
                 </section>
               </template>
+              <template #annotations>
+                <AnnotationToolControls
+                  v-if="mapMode === 'annotate'"
+                  :annotations="annotations.saved.value"
+                  :draft="annotations.draft.value"
+                  :owner-name="annotations.ownerName.value"
+                  :selected-id="annotations.selectedId.value"
+                  :busy="annotations.busy.value"
+                  :error="annotations.error.value"
+                  @start-rectangle="startAnnotationRectangle"
+                  @label="annotations.setLabel"
+                  @select="annotations.selectedId.value = $event"
+                  @save="annotations.save"
+                  @remove="annotations.removeSelected"
+                  @cancel="annotations.cancel"
+                />
+              </template>
               <template #placement>
                 <div
                   v-if="standaloneImportPlacementEnabled"
@@ -468,6 +485,8 @@
                     :selected-orbit-id="selectedOrbitId"
                     :selected-route-id="selectedRouteId"
                     :mode="mapMode"
+                    :annotation-draft="annotations.draft.value"
+                    :selected-annotation-id="annotations.selectedId.value"
                     :route-object-editing-id="routeObjectSession?.targetId"
                     :creation-type="standaloneImportPlacementEnabled ? null : mapCreationType"
                     :orbit-creation-preview="orbitCreationPreview"
@@ -484,6 +503,7 @@
                     :system-object-transfer-preview="transferMapPreview"
                     :system-object-transfer-map-lease="transferMapPlacementLease"
                     :feedback-element="workspaceFeedbackRef"
+                    @annotation-point="annotations.placePoint"
                     @select-cluster-system="selectClusterSystem"
                     @move-select-cluster-system="selectClusterSystem($event, false)"
                     @select-continuous-object="(systemId: string, objectId: string, openInspector?: boolean) => inspectContinuousTarget({ kind: 'object', systemId, objectId }, openInspector)"
@@ -772,6 +792,7 @@ import { provideEditorCommands } from '../composables/editor-workflows/editor-co
 import type { EntityContextTarget, PublicationMenuRequest } from '../composables/editor-workflows/publication-types'
 import { orbitBranchObjects } from '../utils/map-hierarchy'
 import { useEditorWorkflows } from '../composables/useEditorWorkflows'
+import { useMapAnnotations } from '../composables/editor-workflows/useMapAnnotations'
 import { useLocalWorkspace } from '../composables/useLocalWorkspace'
 import { useWorkspaceFiles } from '../composables/useWorkspaceFiles'
 import { useWorkspaceRestore } from '../composables/useWorkspaceRestore'
@@ -802,6 +823,7 @@ import DropboxRestoreDialog from './DropboxRestoreDialog.vue'
 import GoogleDriveBackupButton from './GoogleDriveBackupButton.vue'
 import GoogleDriveRestoreButton from './GoogleDriveRestoreButton.vue'
 import WorkspaceMapHelp from './WorkspaceMapHelp.vue'
+import AnnotationToolControls from './AnnotationToolControls.vue'
 
 const {
   workspace,
@@ -917,6 +939,7 @@ const {
   mutations, status: historyStatus, entries: historyEntries, capacityRequest: historyCapacityRequest, traversalError: historyTraversalError,
   resolveCapacity: resolveHistoryCapacity, undo: undoWorkspace, redo: redoWorkspace,
 } = history
+const annotations = useMapAnnotations(workspace, mutations, () => editorUi.mapMode === 'annotate')
 const chartNamesDialog = ref<InstanceType<typeof ChartNamesDialog> | null>(null)
 const chartDetailsEditor = ref<InstanceType<typeof ChartDetailsEditor> | null>(null)
 const workspaceMapChrome = ref<InstanceType<typeof WorkspaceMapChrome> | null>(null)
@@ -1836,7 +1859,9 @@ watch(
   },
 )
 watch([creationSession, clusterAddType, continuousObjectAddType, orbitAddArmed], ([creationIntent, clusterIntent, objectIntent, orbitIntent]) => {
-  if (creationIntent || clusterIntent || objectIntent || orbitIntent) cancelMapMove()
+  if (!creationIntent && !clusterIntent && !objectIntent && !orbitIntent) return
+  if (mapMode.value === 'annotate') editorUi.setMode('select')
+  cancelMapMove()
 }, { flush: 'sync' })
 watch(() => workspace.value, current => {
   if (continuousObjectPinnedOwnerId.value) continuousObjectPinnedOwnerId.value = null
@@ -2256,16 +2281,28 @@ async function handleClusterSystemMove(systemId: string, position: Point): Promi
   }
 }
 
-async function changeMapMode(mode: 'select' | 'move', isCurrent: () => boolean = () => true): Promise<void> {
+async function changeMapMode(mode: 'select' | 'move' | 'annotate', isCurrent: () => boolean = () => true): Promise<void> {
   if (!await beforeWorkspaceOperation()) return
   if (!isCurrent()) return
+  if (mode === 'annotate' && standaloneImportPlacementEnabled.value) return
   if ((creationSession.value || clusterAddType.value || continuousObjectAddType.value || orbitAddArmed.value)
     && !await quitSystemAdd()) return
   if (!isCurrent()) return
   await setMapMode(mode, isCurrent)
 }
 
+function startAnnotationRectangle(): void {
+  annotations.startRectangle()
+  mapControls.focusActiveMap()
+}
+
 async function handleAddEscape(event: KeyboardEvent): Promise<void> {
+  if (event.key === 'Escape' && !event.defaultPrevented && !mapKeyboardOverlayOpen.value
+    && annotations.draft.value && !annotations.busy.value) {
+    event.preventDefault()
+    annotations.cancel()
+    return
+  }
   const hasMovePreview = clusterSystemMovePreview.value !== null
   if (helpOpen.value || event.key !== 'Escape' || event.defaultPrevented
     || (!creationSession.value && !clusterAddType.value && !continuousObjectAddType.value && !orbitAddArmed.value
@@ -2727,6 +2764,10 @@ const {
   resumeImportReview,
 } = workspaceFiles
 
+watch(standaloneImportPlacementEnabled, enabled => {
+  if (enabled && mapMode.value === 'annotate') editorUi.setMode('select')
+}, { flush: 'sync' })
+
 async function handleWorkspaceJsonImport(event: Event): Promise<void> {
   await importJsonFile(event)
   if (!standaloneImportPlacementEnabled.value) return
@@ -2815,6 +2856,7 @@ function openPlayerPreview(focusMapFiles: () => void): void {
 }
 
 readEditorHistoryBlockReason = () => {
+  if (annotations.draft.value) return 'Save or cancel the annotation before using Undo or Redo.'
   if (standaloneImportPlacement.value) return 'Finish or cancel standalone system placement before using Undo or Redo.'
   if (historyOpen.value) return 'Close History before using Undo or Redo.'
   if (catalogueTransferForm.value) return 'Finish or cancel the current transfer before using Undo or Redo.'
