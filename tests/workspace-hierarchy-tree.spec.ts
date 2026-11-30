@@ -1,11 +1,14 @@
 import { readFile } from 'node:fs/promises'
 import { expect, test as freshTest, type Locator } from './fixtures'
+import { buildMapHierarchy } from '../utils/map-hierarchy'
+import { workspaceWithRouteObjects } from './support/route-objects-fixture'
 import {
-  createSingleSystemWorkspace,
+  createSingleSystemWorkspaceWithPrimaryStar,
   type DownloadWindow,
   editMapObject,
   exposedContinuousObjectHitPoint,
   type ExportedMap,
+  fitWorkspaceMap,
   hideWorkspaceInspector,
   openMapFilesSection,
   openWorkspaceHierarchy,
@@ -23,17 +26,27 @@ import {
   workspaceZoomControls,
 } from './helpers'
 
+freshTest('a route branch preserves hierarchy levels from hosted Orbit through its occupant @pure', () => {
+  const { branch, root, orbit, occupant } = workspaceWithRouteObjects()
+  const rows = buildMapHierarchy(branch)
+  expect(rows).toMatchObject([
+    { kind: 'object', object: { id: root.id }, depth: 0 },
+    { kind: 'orbit', orbit: { id: orbit.id }, host: { id: root.id }, childCount: 1, depth: 1 },
+    { kind: 'object', object: { id: occupant.id }, depth: 2 },
+  ])
+})
+
 async function renderedObjectPosition(mark: Locator): Promise<{ x: number; y: number }> {
   return wardenObjectLocalPosition(mark)
 }
 
 async function downloadJsonFromFile(
   page: import('@playwright/test').Page,
-  buttonName: 'Export Jump Cluster JSON' | 'Export star system JSON',
+  buttonName: 'Export Jump Cluster JSON' | 'Export Zone JSON',
 ): Promise<ExportedMap> {
   const itemName = buttonName === 'Export Jump Cluster JSON'
     ? 'Download private Jump Cluster JSON'
-    : 'Download private Star System JSON'
+    : 'Download private Zone JSON'
   const downloads = await openMapFilesSection(page, 'Download or back up')
   try {
     const downloadPromise = page.waitForEvent('download')
@@ -48,7 +61,7 @@ async function downloadJsonFromFile(
 }
 
 freshTest('Select distinguishes a single object drag from a selection click', async ({ page }) => {
-  const { systemId, primaryObjectId } = await createSingleSystemWorkspace(page, {
+  const { systemId, primaryObjectId } = await createSingleSystemWorkspaceWithPrimaryStar(page, {
     viewport: { width: 1440, height: 900 },
   })
   const star = wardenObjectMark(page, systemId, primaryObjectId)
@@ -108,8 +121,10 @@ freshTest('Select distinguishes a single object drag from a selection click', as
 })
 
 freshTest('a Warden edits an object and moves a group onto an Orbit in Select', async ({ page }) => {
-  freshTest.setTimeout(60_000)
+  freshTest.setTimeout(90_000)
   await page.setViewportSize({ width: 1440, height: 900 })
+  // Give the camera room to show details in both Zones at once.
+  await page.addInitScript(() => localStorage.setItem('ttrpg-cluster-control:warden-display', JSON.stringify({ detailZoom: 25 })))
   await page.goto('/')
   const fixture = JSON.parse(await readFile(new URL('./fixtures/workspace-data-campaign-baseline.json', import.meta.url), 'utf8')) as ExportedMap
   const [sourceOwner, otherOwner] = fixture.cluster?.systems ?? []
@@ -118,9 +133,10 @@ freshTest('a Warden edits an object and moves a group onto an Orbit in Select', 
   if (!sourceOwner || !sourceObject || !otherOwner || !otherOwnerObject || !fixture.cluster) {
     throw new Error('The continuous group fixture needs an exposed object in each owner.')
   }
+  // Leave room for Iria's hosted Orbit to follow the shared move without crossing the other Zone.
   fixture.layout.systemPositions = {
-    [sourceOwner.id]: { x: .44, y: .5 },
-    [otherOwner.id]: { x: .53, y: .5 },
+    [sourceOwner.id]: { x: .42, y: .5 },
+    [otherOwner.id]: { x: .56, y: .5 },
   }
   otherOwnerObject.placement = { kind: 'system', x: .63, y: .59 }
   const destinationOrbitId = 'group-arrival-destination-orbit'
@@ -139,18 +155,18 @@ freshTest('a Warden edits an object and moves a group onto an Orbit in Select', 
   await review.getByRole('button', { name: 'Open Jump Cluster', exact: true }).click()
   await waitForWorkspaceStartup(page)
   await setWorkspaceMapMode(page, 'Select')
+  await page.getByRole('button', { name: 'Hierarchy', exact: true, expanded: true }).click()
+  await hideWorkspaceInspector(page)
+  await fitWorkspaceMap(page)
   const sourceMark = wardenObjectMark(page, sourceOwner.id, sourceObject.id)
   const otherMark = wardenObjectMark(page, otherOwner.id, otherOwnerObject.id)
   const zoomIn = workspaceZoomControls(page).getByRole('button', { name: 'Zoom in', exact: true })
-  let sourcePoint = null
-  let otherPoint = null
-  for (let step = 0; step < 12; step += 1) {
-    sourcePoint = await sourceMark.count() ? await exposedContinuousObjectHitPoint(sourceMark) : null
-    otherPoint = await otherMark.count() ? await exposedContinuousObjectHitPoint(otherMark) : null
-    if (sourcePoint && otherPoint) break
+  for (let step = 0; step < 12 && await zoomIn.isEnabled(); step += 1) {
+    if (await sourceMark.count() && await otherMark.count()) break
     await zoomIn.click()
   }
-  if (!sourcePoint || !otherPoint) throw new Error('The two owners need visible, hittable objects.')
+  await expect(sourceMark).toBeInViewport()
+  await expect(otherMark).toBeInViewport()
   await sourceMark.press('Enter')
   await editMapObject(page)
   const notes = page.getByRole('region', { name: 'Object inspector', exact: true }).getByLabel('GM notes', { exact: true })
@@ -161,6 +177,9 @@ freshTest('a Warden edits an object and moves a group onto an Orbit in Select', 
   const clusterBeforeGroupMove = await downloadJsonFromFile(page, 'Export Jump Cluster JSON')
   expect(clusterBeforeGroupMove.cluster?.systems.find(system => system.id === sourceOwner.id)
     ?.objects.find(object => object.id === sourceObject.id)?.description).toBe('Surveyed before the move.')
+  const sourcePoint = await exposedContinuousObjectHitPoint(sourceMark)
+  const otherPoint = await exposedContinuousObjectHitPoint(otherMark)
+  if (!sourcePoint || !otherPoint) throw new Error('The two owners need visible, hittable objects.')
   await page.mouse.click(sourcePoint.x, sourcePoint.y)
   await page.keyboard.down('Shift')
   try {
