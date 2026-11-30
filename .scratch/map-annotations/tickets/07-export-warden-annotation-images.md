@@ -1,6 +1,7 @@
 ---
 title: Export Warden PNG and SVG with annotations
-status: open
+status: in-progress
+assignee: Codex
 type: implementation
 specification: ../spec.md
 baseline: ef176ef570b436c07d518077fb90a212a884694d
