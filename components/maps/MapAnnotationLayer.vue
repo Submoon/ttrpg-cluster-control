@@ -6,22 +6,26 @@
       :data-annotation-id="mark.id"
       :class="{ 'annotation-draft': mark.draft, 'annotation-selected': mark.id === selectedId }"
     >
-      <component :is="mark.shape.tag" class="annotation-outline" v-bind="mark.shape.attributes" vector-effect="non-scaling-stroke" />
-      <component
-        :is="mark.shape.tag"
-        class="annotation-stroke"
-        :class="mark.shape.paintClass"
-        v-bind="mark.shape.attributes"
-        :stroke="mark.color"
-        :fill="mark.shape.closed ? mark.color : 'none'"
-        vector-effect="non-scaling-stroke"
-      />
+      <template v-if="mark.shape.tag !== null">
+        <component :is="mark.shape.tag" class="annotation-outline" v-bind="mark.shape.attributes" vector-effect="non-scaling-stroke" />
+        <component
+          :is="mark.shape.tag"
+          class="annotation-stroke"
+          :class="mark.shape.paintClass"
+          v-bind="mark.shape.attributes"
+          :stroke="mark.color"
+          :fill="mark.shape.closed ? mark.color : 'none'"
+          vector-effect="non-scaling-stroke"
+        />
+      </template>
       <text
-        v-if="mark.label"
+        v-if="mark.label.trim()"
         class="annotation-label"
+        :class="{ 'annotation-standalone-text': mark.shape.tag === null }"
+        :style="mark.shape.tag === null ? { '--annotation-text-color': mark.color } : undefined"
         :transform="`translate(${mark.shape.label.x} ${mark.shape.label.y}) scale(${1 / screenScale})`"
         y="-6"
-        text-anchor="middle"
+        :text-anchor="mark.shape.tag === null ? 'start' : 'middle'"
       >{{ mark.label }}</text>
     </g>
     <g
@@ -78,7 +82,10 @@ const previewPoints = computed(() => {
   return draft.finished || !draft.points.length ? draft.points : [...draft.points, cursor]
 })
 const editPoints = computed(() => props.draft?.editingId ? previewPoints.value : [])
-const placedPoints = computed(() => props.draft && !props.draft.finished ? props.draft.points : [])
+const placedPoints = computed(() => {
+  const draft = props.draft
+  return draft && (!draft.finished || (draft.kind === 'text' && !draft.label.trim())) ? draft.points : []
+})
 
 const marks = computed(() => {
   const draft = props.draft
@@ -102,7 +109,9 @@ const marks = computed(() => {
 
 function renderedShape(kind: AnnotationKind, points: readonly Point[], finished: boolean) {
   const [first, second] = points
-  if (!first || !second) return null
+  if (!first) return null
+  if (kind === 'text') return { tag: null, label: first }
+  if (!second) return null
   switch (kind) {
     case 'rectangle': {
       const bounds = annotationRectangleBounds(first, second)
@@ -172,6 +181,14 @@ function renderedShape(kind: AnnotationKind, points: readonly Point[], finished:
   paint-order: stroke fill;
   font-size: 14px;
   font-weight: 600;
+}
+
+.annotation-standalone-text {
+  fill: color-mix(in srgb, var(--annotation-text-color) 80%, var(--map-text));
+}
+
+.annotation-selected .annotation-standalone-text {
+  font-weight: 700;
 }
 
 .annotation-edit-handle circle {

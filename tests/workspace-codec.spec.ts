@@ -84,7 +84,7 @@ test('a complete Cluster backup and workspace restore keep annotations in both o
   expect(() => restoreJumpClusterBackup({ ...backup, cluster: invalidCluster })).toThrow(/valid/i)
 })
 
-test('private workspaces and complete backups retain circle, line, and polygon geometry @pure', () => {
+test('private workspaces and complete backups retain circle, line, polygon, and text geometry @pure', () => {
   const workspace = createLocalWorkspace('Kestrel Reach', 'Vesper')
   const annotations: MapAnnotation[] = [
     {
@@ -107,6 +107,13 @@ test('private workspaces and complete backups retain circle, line, and polygon g
       label: 'Survey <Area 4>',
       color: '#287c56',
       playerShared: false,
+    },
+    {
+      id: 'survey-note',
+      geometry: { kind: 'text', anchor: { x: 540, y: 410 } },
+      label: 'Survey note <Alpha>',
+      color: '#287c56',
+      playerShared: true,
     },
   ]
   const annotated = { ...workspace, cluster: { ...workspace.cluster, annotations } }
@@ -169,6 +176,8 @@ test('current workspaces and complete backups reject malformed annotation data @
     [{ ...rectangle, geometry: { kind: 'circle', center: { x: 50, y: 60 } } }],
     [{ ...rectangle, geometry: { kind: 'line', endpoints: [{ x: 20, y: 30 }, { x: null, y: 90 }] } }],
     [{ ...rectangle, geometry: { kind: 'polygon', vertices: [{ x: 30, y: 40 }, null, { x: 80, y: 90 }] } }],
+    [{ ...rectangle, geometry: { kind: 'text', anchor: { x: 510, y: 385 } }, label: '  ' }],
+    [{ ...rectangle, geometry: { kind: 'text', anchor: { x: Infinity, y: 385 } }, label: 'Survey note' }],
   ]
 
   for (const annotations of invalidCollections) {

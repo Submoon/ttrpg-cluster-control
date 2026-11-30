@@ -101,11 +101,38 @@ test('the product root creates and resumes a saved local workspace @preview-smok
   await expect(editedLabel).toBeVisible()
   await waitForWorkspaceSaved(page)
 
+  await dock.getByRole('button', { name: 'Place text', exact: true }).click()
+  await expect(instructions).toHaveText('Place the text anchor.')
+  await map.click({ position: { x: bounds.width * 0.41, y: bounds.height * 0.71 } })
+  const textInput = dock.getByRole('textbox', { name: 'Annotation text' })
+  const saveNote = dock.getByRole('button', { name: 'Save annotation' })
+  await expect(textInput).toBeVisible()
+  await expect(saveNote).toBeDisabled()
+  await textInput.fill('Survey note <Alpha>')
+  const note = map.getByText('Survey note <Alpha>', { exact: true })
+  await expect(note).toBeVisible()
+  const defaultFill = await note.evaluate(element => getComputedStyle(element).fill)
+  await colorMenu.click()
+  await page.getByRole('option', { name: 'Green' }).click()
+  await expect(note).not.toHaveCSS('fill', defaultFill)
+  await saveNote.click()
+  const savedFill = await note.evaluate(element => getComputedStyle(element).fill)
+  const readNoteAnchor = () => note.evaluate(element => {
+    const { e: x, f: y } = (element as SVGTextElement).transform.baseVal.getItem(0).matrix
+    return { x, y }
+  })
+  const anchor = await readNoteAnchor()
+  await waitForWorkspaceSaved(page)
+
   await page.reload()
 
   await waitForWorkspaceStartup(page)
   await expectOpenedWorkspace(page, 'Halcyon Spur', 'Lark')
   await expect(editedLabel).toBeVisible()
+  await expect(note).toBeVisible()
+  await expect(note).toHaveCSS('fill', savedFill)
+  await expect(note).toHaveCSS('pointer-events', 'none')
+  expect(await readNoteAnchor()).toEqual(anchor)
   await expect(rectangle).toHaveAttribute('stroke', '#157c9e')
   await expect(rectangle).toHaveAttribute('width', editedWidth)
   await waitForWorkspaceSaved(page)
