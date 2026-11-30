@@ -18,7 +18,10 @@ import { catalogueObjectLabel } from './catalogue-labels'
 import { objectMark } from './catalogue-marks'
 import { routeObjectMarkerRadiusPixels } from './route-object-geometry'
 import {
+  annotationLabelBaselinePixels,
+  annotationLabelFontFamily,
   prepareContinuousWardenImageScene,
+  type ContinuousWardenImageScene,
   type ContinuousWardenImageSceneLabel,
   type ContinuousWardenImageSceneRoute,
   type ContinuousWardenImageSceneRequest,
@@ -93,6 +96,7 @@ export async function exportContinuousWardenMapImage(
       background.setAttribute('aria-hidden', 'true')
       // Only static paint resources survive the clone. Rebuild every visible layer from the applied scene.
       clone.replaceChildren(title, ...clone.querySelectorAll(':scope > defs'), background, content)
+      appendAnnotations(content, scene)
 
       const routeLayer = createScopedElement(routeStyleSource ?? clone, 'g', 'continuous-warden-route-layer')
       for (const attribute of Array.from(clone.attributes)) {
@@ -146,6 +150,51 @@ export async function exportContinuousWardenMapImage(
     },
     isCurrent,
   )
+}
+
+function appendAnnotations(parent: SVGElement, scene: ContinuousWardenImageScene): void {
+  if (!scene.annotations.length) return
+  const layer = createScopedElement(parent, 'g', 'map-annotations')
+  const scale = Math.max(Number.EPSILON, scene.sceneViewport.k * scene.scale)
+  for (const { id, shape, label, color, labelMetrics } of scene.annotations) {
+    const mark = createScopedElement(layer, 'g', 'map-annotation')
+    mark.setAttribute('data-annotation-id', id)
+    if (shape.tag !== null) {
+      const outline = createScopedElement(mark, shape.tag, 'annotation-outline')
+      const paint = createScopedElement(mark, shape.tag, `annotation-stroke ${shape.paintClass}`)
+      for (const [name, value] of Object.entries(shape.attributes)) {
+        outline.setAttribute(name, String(value))
+        paint.setAttribute(name, String(value))
+      }
+      // Express strokes in scene units so the same scene also works at the higher PNG density.
+      outline.style.fill = 'none'
+      outline.style.stroke = 'var(--map-bg)'
+      outline.style.strokeWidth = `${4 / scale}px`
+      paint.style.fill = shape.closed ? color : 'none'
+      paint.style.fillOpacity = '0.08'
+      paint.style.stroke = color
+      paint.style.strokeWidth = `${2 / scale}px`
+      mark.append(outline, paint)
+    }
+    if (labelMetrics) {
+      const standalone = shape.tag === null
+      const text = createScopedElement(mark, 'text', standalone ? 'annotation-label annotation-standalone-text' : 'annotation-label')
+      text.setAttribute('transform', `translate(${shape.label.x} ${shape.label.y}) scale(${1 / scale})`)
+      text.setAttribute('y', String(annotationLabelBaselinePixels))
+      text.setAttribute('text-anchor', standalone ? 'start' : 'middle')
+      text.style.fill = standalone ? `color-mix(in srgb, ${color} 80%, var(--map-text))` : 'var(--map-text)'
+      text.style.stroke = 'var(--map-bg)'
+      text.style.strokeWidth = '4px'
+      text.style.paintOrder = 'stroke fill'
+      text.style.fontSize = `${labelMetrics.fontSize}px`
+      text.style.fontFamily = annotationLabelFontFamily
+      text.style.fontWeight = '600'
+      text.textContent = label
+      mark.append(text)
+    }
+    layer.append(mark)
+  }
+  parent.append(layer)
 }
 
 function appendRouteBranch(
