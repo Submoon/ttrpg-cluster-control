@@ -2,36 +2,46 @@
   <section ref="controls" class="workspace-dock-placement-controls" aria-label="Map annotation controls">
     <template v-if="draft">
       <p class="workspace-dock-placement-instruction" role="status">
-        <template v-if="!draft.firstCorner">Place the first corner.</template>
-        <template v-else>
-          Jump Cluster · {{ ownerName }}
-          <template v-if="!draft.oppositeCorner || draft.movingCorner === 1"> · Place the opposite corner.</template>
-          <template v-else-if="draft.movingCorner === 0"> · Place the first corner.</template>
-        </template>
+        {{ instruction }}
       </p>
-      <template v-if="draft.oppositeCorner">
+      <UButton
+        v-if="draft.kind === 'polygon' && !draft.finished"
+        size="xs"
+        color="primary"
+        :disabled="!canFinish || busy"
+        @click="emit('finish')"
+      >
+        Finish polygon
+      </UButton>
+      <template v-if="draft.finished">
         <template v-if="draft.editingId">
-          <UButton
-            ref="firstCornerButton"
-            size="xs"
-            color="neutral"
-            :variant="draft.movingCorner === 0 ? 'soft' : 'outline'"
-            :aria-pressed="draft.movingCorner === 0"
+          <USelect
+            v-if="draft.kind === 'polygon'"
+            ref="vertexSelect"
+            :model-value="draft.movingPoint ?? undefined"
+            :items="vertexChoices"
+            aria-label="Move polygon vertex"
+            placeholder="Move a vertex"
+            size="sm"
+            class="w-36"
             :disabled="busy"
-            @click="emit('move-corner', 0)"
-          >
-            Move first corner
-          </UButton>
-          <UButton
-            size="xs"
-            color="neutral"
-            :variant="draft.movingCorner === 1 ? 'soft' : 'outline'"
-            :aria-pressed="draft.movingCorner === 1"
-            :disabled="busy"
-            @click="emit('move-corner', 1)"
-          >
-            Move opposite corner
-          </UButton>
+            @update:model-value="emit('move-point', $event)"
+          />
+          <template v-else>
+            <UButton
+              v-for="(pointName, index) in pointNames[draft.kind]"
+              :key="pointName"
+              :data-annotation-point-index="index"
+              size="xs"
+              color="neutral"
+              :variant="draft.movingPoint === index ? 'soft' : 'outline'"
+              :aria-pressed="draft.movingPoint === index"
+              :disabled="busy"
+              @click="emit('move-point', index)"
+            >
+              Move {{ pointName }}
+            </UButton>
+          </template>
         </template>
         <UInput
           :model-value="draft.label"
@@ -61,10 +71,11 @@
           </template>
         </USelect>
         <UButton
+          ref="saveButton"
           size="xs"
           color="primary"
           :loading="busy"
-          :disabled="draft.movingCorner !== null"
+          :disabled="draft.movingPoint !== null"
           @click="emit('save')"
         >
           {{ draft.editingId ? 'Apply changes' : 'Save annotation' }}
@@ -74,15 +85,17 @@
     </template>
     <template v-else>
       <UButton
-        ref="drawButton"
+        v-for="tool in tools"
+        :key="tool.kind"
+        :data-annotation-tool="tool.kind"
         size="xs"
         color="primary"
         variant="outline"
-        icon="i-lucide-square"
+        :icon="tool.icon"
         :disabled="busy"
-        @click="emit('start-rectangle')"
+        @click="emit('start', tool.kind)"
       >
-        Draw rectangle
+        {{ tool.label }}
       </UButton>
       <template v-if="annotations.length">
         <USelect
@@ -122,23 +135,25 @@
 
 <script setup lang="ts">
 import { computed, nextTick, ref, watch, type ComponentPublicInstance } from 'vue'
-import { ANNOTATION_COLOR_PALETTE, MAX_ANNOTATION_LABEL_LENGTH, type MapAnnotation } from '../domain/map-annotations'
-import type { RectangleAnnotationDraft, RectangleCorner } from '../composables/editor-workflows/useMapAnnotations'
+import { ANNOTATION_COLOR_PALETTE, MAX_ANNOTATION_LABEL_LENGTH, type AnnotationKind, type MapAnnotation } from '../domain/map-annotations'
+import type { AnnotationDraft } from '../composables/editor-workflows/useMapAnnotations'
 
 const props = defineProps<{
   annotations: readonly MapAnnotation[]
-  draft: RectangleAnnotationDraft | null
+  draft: AnnotationDraft | null
   ownerName: string
   selectedId?: string
   busy: boolean
   error: string
+  canFinish: boolean
 }>()
 
 const emit = defineEmits<{
-  'start-rectangle': []
+  start: [kind: AnnotationKind]
   select: [id: string]
   edit: []
-  'move-corner': [corner: RectangleCorner]
+  'move-point': [index: number]
+  finish: []
   label: [label: string]
   color: [color: string]
   save: []
@@ -146,9 +161,43 @@ const emit = defineEmits<{
   cancel: []
 }>()
 
+const tools = [
+  { kind: 'rectangle', label: 'Draw rectangle', icon: 'i-lucide-square' },
+  { kind: 'circle', label: 'Draw circle', icon: 'i-lucide-circle' },
+  { kind: 'line', label: 'Draw line', icon: 'i-lucide-slash' },
+  { kind: 'polygon', label: 'Draw polygon', icon: 'i-lucide-pentagon' },
+] as const satisfies readonly { kind: AnnotationKind, label: string, icon: string }[]
+
+const pointNames: Record<Exclude<AnnotationKind, 'polygon'>, readonly string[]> = {
+  rectangle: ['first corner', 'opposite corner'],
+  circle: ['center', 'radius point'],
+  line: ['first endpoint', 'second endpoint'],
+}
+
+const instruction = computed(() => {
+  const draft = props.draft
+  if (!draft) return ''
+  const owner = draft.points.length > 0 ? `Jump Cluster · ${props.ownerName}` : ''
+  if (draft.kind === 'polygon') {
+    if (draft.movingPoint !== null) return `${owner} · Place vertex ${draft.movingPoint + 1}.`
+    if (draft.finished) return owner
+    if (!owner) return 'Place the first vertex.'
+    const next = `Place vertex ${draft.points.length + 1}${props.canFinish ? ' or finish the polygon' : ''}.`
+    return `${owner} · ${next}`
+  }
+  const index = draft.movingPoint ?? (draft.finished ? null : draft.points.length)
+  const point = index === null ? undefined : pointNames[draft.kind][index]
+  return [owner, point && `Place the ${point}.`].filter(Boolean).join(' · ')
+})
+
+const vertexChoices = computed(() => props.draft?.points.map((_, index) => ({
+  label: `Vertex ${index + 1}`,
+  value: index,
+})) ?? [])
+
 const choices = computed(() => props.annotations.map((annotation, index) => ({
   value: annotation.id,
-  label: annotation.label || `Rectangle ${index + 1}`,
+  label: annotation.label || `${annotation.geometry.kind[0]?.toUpperCase()}${annotation.geometry.kind.slice(1)} ${index + 1}`,
 })))
 const colors = computed(() => {
   const color = props.draft?.color
@@ -156,19 +205,23 @@ const colors = computed(() => {
   return [...ANNOTATION_COLOR_PALETTE, { label: 'Saved color', value: color }]
 })
 const controls = ref<HTMLElement | null>(null)
-const drawButton = ref<ComponentPublicInstance | null>(null)
 const editButton = ref<ComponentPublicInstance | null>(null)
-const firstCornerButton = ref<ComponentPublicInstance | null>(null)
+const vertexSelect = ref<ComponentPublicInstance | null>(null)
+const saveButton = ref<ComponentPublicInstance | null>(null)
 
 watch(() => props.draft, async (current, previous) => {
   if (!controls.value?.contains(document.activeElement)) return
   if (current?.editingId && !previous) {
     await nextTick()
-    firstCornerButton.value?.$el.focus()
+    if (current.kind === 'polygon') vertexSelect.value?.$el.focus()
+    else controls.value?.querySelector<HTMLButtonElement>('[data-annotation-point-index="0"]')?.focus()
+  } else if (current?.kind === 'polygon' && current.finished && previous && !previous.finished) {
+    await nextTick()
+    saveButton.value?.$el.focus()
   } else if (!current && previous) {
     await nextTick()
-    const destination = previous.editingId && props.selectedId ? editButton : drawButton
-    destination.value?.$el.focus()
+    if (previous.editingId && props.selectedId) editButton.value?.$el.focus()
+    else controls.value?.querySelector<HTMLButtonElement>(`[data-annotation-tool="${previous.kind}"]`)?.focus()
   }
 })
 </script>

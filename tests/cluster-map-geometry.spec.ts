@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test'
 import type { JumpCluster, JumpPointReference, JumpRoute, StarSystem } from '../domain/workspace'
-import { annotationRectangleBounds } from '../domain/map-annotations'
+import { annotationCircleRadius, annotationGeometryFromPoints, annotationRectangleBounds } from '../domain/map-annotations'
 import {
   CLUSTER_SCENE_COORDINATE_LIMIT,
   clusterRouteGeometry,
@@ -377,4 +377,31 @@ test('scene geometry accepts distant points but rejects renderer-clamped coordin
 test('opposite rectangle corners can be placed in either diagonal direction @pure', () => {
   expect(annotationRectangleBounds({ x: 510, y: 385 }, { x: 280, y: 605 }))
     .toEqual({ x: 280, y: 385, width: 230, height: 220 })
+})
+
+test('annotation defining points produce a radius, an axis-aligned line, and an ordered polygon @pure', () => {
+  const first = { x: 0, y: 0 }
+  const second = { x: 30, y: 40 }
+  const third = { x: 0, y: 40 }
+
+  expect(annotationCircleRadius(first, second)).toBe(50)
+  expect(annotationGeometryFromPoints('circle', [first, second]))
+    .toEqual({ kind: 'circle', center: first, radiusPoint: second })
+  expect(annotationGeometryFromPoints('line', [second, third]))
+    .toEqual({ kind: 'line', endpoints: [second, third] })
+  expect(annotationGeometryFromPoints('polygon', [first, second, third]))
+    .toEqual({ kind: 'polygon', vertices: [first, second, third] })
+})
+
+test('unfinished and degenerate point placements cannot make annotation geometry @pure', () => {
+  const first = { x: 0, y: 0 }
+  const second = { x: 10, y: 20 }
+  const third = { x: 20, y: 40 }
+
+  expect(annotationGeometryFromPoints('circle', [first])).toBeNull()
+  expect(annotationGeometryFromPoints('circle', [first, first])).toBeNull()
+  expect(annotationGeometryFromPoints('line', [first, first])).toBeNull()
+  expect(annotationGeometryFromPoints('polygon', [first, second])).toBeNull()
+  expect(annotationGeometryFromPoints('polygon', [first, second, third])).toBeNull()
+  expect(annotationGeometryFromPoints('polygon', [first, second, first])).toBeNull()
 })
