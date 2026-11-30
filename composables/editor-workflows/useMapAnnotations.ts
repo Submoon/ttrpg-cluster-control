@@ -27,6 +27,7 @@ const invalidPointMessage: Record<AnnotationKind, string> = {
   circle: 'Choose a different radius point within the map bounds.',
   line: 'Choose a different endpoint.',
   polygon: 'Choose a distinct vertex that keeps the polygon valid.',
+  text: 'Choose an anchor within the map bounds.',
 }
 
 /** Owns transient annotation drafts and submits completed changes through workspace history. */
@@ -183,7 +184,9 @@ export function useMapAnnotations(
       playerShared: existing?.playerShared ?? false,
     }
     if (!isMapAnnotation(annotation)) {
-      error.value = 'Choose a shorter label.'
+      error.value = drawing.kind === 'text'
+        ? (annotation.label ? 'Choose shorter text.' : 'Enter text for the annotation.')
+        : 'Choose a shorter label.'
       return
     }
     const completed = await commit({

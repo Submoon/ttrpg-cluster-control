@@ -201,6 +201,82 @@ test('editing rectangle geometry and text previews in place, cancels cleanly and
   }
 })
 
+test('standalone text has one movable anchor and its own undoable history @pure', async () => {
+  const workspace = createLocalWorkspace('Kestrel Reach', 'Vesper')
+  const boundary = {
+    id: 'published-boundary',
+    geometry: { kind: 'rectangle' as const, corners: [{ x: 30, y: 40 }, { x: 100, y: 110 }] as [Point, Point] },
+    label: 'Survey boundary',
+    color: '#157c9e',
+    playerShared: true,
+  }
+  const initial = { ...workspace, cluster: { ...workspace.cluster, annotations: [boundary] } }
+  const harness = makeFileActions(initial)
+  const annotations = useMapAnnotations(harness.workspace, harness.history, () => true)
+
+  try {
+    annotations.start('text')
+    annotations.placePoint({ x: 45, y: 62 })
+    annotations.setLabel('  ')
+    await annotations.save()
+    expect(harness.history.getStatus().undoDepth).toBe(0)
+
+    annotations.setLabel('Survey marker <Alpha>')
+    await annotations.save()
+    const text = harness.workspace.value?.cluster.annotations[1]
+    expect(text).toMatchObject({
+      geometry: { kind: 'text', anchor: { x: 45, y: 62 } },
+      label: 'Survey marker <Alpha>',
+      color: '#b45309',
+      playerShared: false,
+    })
+    if (!text) throw new Error('The standalone text must be saved.')
+    expect(harness.history.getStatus().undoDepth).toBe(1)
+    await harness.history.undo()
+    expect(harness.workspace.value?.cluster.annotations).toEqual([boundary])
+    await harness.history.redo()
+    expect(harness.workspace.value?.cluster.annotations).toEqual([boundary, text])
+
+    annotations.selectedId.value = text.id
+    annotations.editSelected()
+    annotations.movePoint(0)
+    annotations.placePoint({ x: 61, y: 112 })
+    annotations.setLabel('Pending change')
+    annotations.cancel()
+    expect(harness.workspace.value?.cluster.annotations).toEqual([boundary, text])
+    expect(harness.history.getStatus().undoDepth).toBe(1)
+
+    annotations.editSelected()
+    annotations.movePoint(0)
+    annotations.placePoint({ x: 72, y: 115 })
+    annotations.setLabel('Survey marker <Beta>')
+    annotations.setColor('#287c56')
+    await annotations.save()
+    const edited = {
+      ...text,
+      geometry: { kind: 'text', anchor: { x: 72, y: 115 } },
+      label: 'Survey marker <Beta>',
+      color: '#287c56',
+    }
+    const backup = exportJumpCluster(harness.workspace.value!)
+    expect(restoreJumpClusterBackup(JSON.parse(JSON.stringify(backup))).cluster.annotations).toEqual([boundary, edited])
+    expect(harness.history.getStatus().undoDepth).toBe(2)
+    await harness.history.undo()
+    expect(harness.workspace.value?.cluster.annotations).toEqual([boundary, text])
+    await harness.history.redo()
+    expect(harness.workspace.value?.cluster.annotations).toEqual([boundary, edited])
+
+    annotations.selectedId.value = text.id
+    await annotations.removeSelected()
+    expect(harness.workspace.value?.cluster.annotations).toEqual([boundary])
+    expect(harness.history.getStatus().undoDepth).toBe(3)
+    await harness.history.undo()
+    expect(harness.workspace.value?.cluster.annotations).toEqual([boundary, edited])
+  } finally {
+    harness.history.dispose()
+  }
+})
+
 test('standalone import previews a detached placement that can be moved and canceled @pure', async () => {
   const initial = createLocalWorkspace('Kestrel Reach', 'Vesper')
   const source = createLocalWorkspace('Far Reach', 'Iria')

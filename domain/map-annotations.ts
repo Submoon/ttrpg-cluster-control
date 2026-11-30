@@ -25,6 +25,7 @@ export type AnnotationGeometry =
   | { kind: 'circle', center: Point, radiusPoint: Point }
   | { kind: 'line', endpoints: [Point, Point] }
   | { kind: 'polygon', vertices: Point[] }
+  | { kind: 'text', anchor: Point }
 
 export type AnnotationKind = AnnotationGeometry['kind']
 
@@ -55,12 +56,17 @@ export function annotationGeometryPoints(geometry: AnnotationGeometry): readonly
     case 'circle': return [geometry.center, geometry.radiusPoint]
     case 'line': return geometry.endpoints
     case 'polygon': return geometry.vertices
+    case 'text': return [geometry.anchor]
   }
 }
 
 export function annotationGeometryFromPoints(kind: AnnotationKind, points: readonly Point[]): AnnotationGeometry | null {
   if (kind === 'polygon') {
     return isValidPolygon(points) ? { kind, vertices: [...points] } : null
+  }
+  if (kind === 'text') {
+    const [anchor] = points
+    return points.length === 1 && isAnnotationPoint(anchor) ? { kind, anchor } : null
   }
   if (!isAnnotationPointPair(points)) return null
   const [first, second] = points
@@ -75,7 +81,7 @@ export function isMapAnnotation(value: unknown): value is MapAnnotation {
   return isRecord(value)
     && typeof value.id === 'string' && value.id.trim().length > 0
     && isAnnotationGeometry(value.geometry)
-    && typeof value.label === 'string' && value.label.length <= MAX_ANNOTATION_LABEL_LENGTH
+    && isAnnotationLabel(value.geometry.kind, value.label)
     && isMarkerColor(value.color)
     && typeof value.playerShared === 'boolean'
 }
@@ -86,6 +92,11 @@ export function isMapAnnotationCollection(value: unknown): value is MapAnnotatio
     if (!isMapAnnotation(annotation)) return false
   }
   return true
+}
+
+export function isAnnotationLabel(kind: AnnotationKind, value: unknown): value is string {
+  return typeof value === 'string' && value.length <= MAX_ANNOTATION_LABEL_LENGTH
+    && (kind !== 'text' || value.trim().length > 0)
 }
 
 function isAnnotationPoint(value: unknown): value is Point {
@@ -141,6 +152,8 @@ export function isAnnotationGeometry(value: unknown): value is AnnotationGeometr
       return isAnnotationPointPair(value.endpoints) && isValidLine(...value.endpoints)
     case 'polygon':
       return isValidPolygon(value.vertices)
+    case 'text':
+      return isAnnotationPoint(value.anchor)
     default:
       return false
   }
