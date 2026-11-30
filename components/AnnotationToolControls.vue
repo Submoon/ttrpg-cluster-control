@@ -4,7 +4,7 @@
       <p class="workspace-dock-placement-instruction" role="status">
         <template v-if="!draft.firstCorner">Place the first corner.</template>
         <template v-else>
-          Jump Cluster · {{ ownerName }}
+          {{ ownerName }}
           <template v-if="!draft.oppositeCorner"> · Place the opposite corner.</template>
         </template>
       </p>
