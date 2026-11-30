@@ -1,5 +1,6 @@
 import { computed, ref, shallowRef, watch, type Ref } from 'vue'
 import {
+  ANNOTATION_COLOR_PALETTE,
   DEFAULT_ANNOTATION_COLOR,
   isMapAnnotation,
   type MapAnnotation,
@@ -10,13 +11,19 @@ import { isSafeClusterScenePoint } from '../../utils/cluster-map-geometry'
 import type { WorkspaceMutationExecutor, WorkspaceMutationRequest } from './workspace-mutations'
 
 export interface RectangleAnnotationDraft {
+  /** Corners use this owner's coordinate space once the first point is set. */
+  owner: AnnotationOwner | null
   firstCorner: Point | null
   oppositeCorner: Point | null
   label: string
-  owner: AnnotationOwner | null
+  color: string
+  editingId?: string
+  movingCorner: RectangleCorner | null
 }
 
-/** Owns the transient drawing. Only accepted completion and deletion reach workspace history. */
+export type RectangleCorner = 0 | 1
+
+/** Owns transient annotation drafts and submits completed changes through workspace history. */
 export function useMapAnnotations(
   workspace: Readonly<Ref<LocalWorkspace | null>>,
   mutations: WorkspaceMutationExecutor,
@@ -56,20 +63,65 @@ export function useMapAnnotations(
   function startRectangle(): void {
     if (!isActive() || !workspace.value || busy.value) return
     error.value = ''
-    draft.value = { firstCorner: null, oppositeCorner: null, label: '', owner: null }
+    draft.value = {
+      owner: null,
+      firstCorner: null,
+      oppositeCorner: null,
+      label: '',
+      color: DEFAULT_ANNOTATION_COLOR,
+      movingCorner: null,
+    }
+  }
+
+  function editSelected(): void {
+    const current = workspace.value
+    const annotation = saved.value.find(candidate => candidate.id === selectedId.value)
+    if (!isActive() || !current || !annotation || draft.value || busy.value) return
+    const owner = annotationOwner(current, annotation.id)
+    if (!owner) return
+    error.value = ''
+    draft.value = {
+      owner,
+      firstCorner: annotation.geometry.corners[0],
+      oppositeCorner: annotation.geometry.corners[1],
+      label: annotation.label,
+      color: annotation.color,
+      editingId: annotation.id,
+      movingCorner: null,
+    }
+  }
+
+  function moveCorner(corner: RectangleCorner): void {
+    const drawing = draft.value
+    if (!isActive() || !drawing?.editingId || busy.value) return
+    error.value = ''
+    draft.value = { ...drawing, movingCorner: corner }
   }
 
   function placePoint(point: Point, zoneAtPointId?: string, ownerLocalPoint?: Point): void {
     const drawing = draft.value
-    if (!isActive() || !drawing || drawing.oppositeCorner !== null || !isSafeClusterScenePoint(point)) return
+    if (!isActive() || !drawing || busy.value || !isSafeClusterScenePoint(point)) return
     const owner: AnnotationOwner = drawing.owner ?? (zoneAtPointId ? { kind: 'system', id: zoneAtPointId } : { kind: 'cluster' })
-    const corner = owner.kind === 'system' ? ownerLocalPoint : point
-    if (!corner || !isSafeClusterScenePoint(corner)) return
+    const placedPoint = owner.kind === 'system' ? ownerLocalPoint : point
+    if (!placedPoint || !isSafeClusterScenePoint(placedPoint)) return
     error.value = ''
-    if (drawing.firstCorner === null) {
-      draft.value = { ...drawing, owner, firstCorner: corner }
-    } else if (drawing.firstCorner.x !== corner.x && drawing.firstCorner.y !== corner.y) {
-      draft.value = { ...drawing, oppositeCorner: corner }
+    if (drawing.editingId) {
+      const corner = drawing.movingCorner
+      if (corner === null) return
+      const fixed = corner === 0 ? drawing.oppositeCorner : drawing.firstCorner
+      if (!fixed || fixed.x === placedPoint.x || fixed.y === placedPoint.y) {
+        error.value = 'Choose a corner with a different horizontal and vertical position.'
+        return
+      }
+      draft.value = corner === 0
+        ? { ...drawing, firstCorner: placedPoint, movingCorner: null }
+        : { ...drawing, oppositeCorner: placedPoint, movingCorner: null }
+    } else if (drawing.oppositeCorner !== null) {
+      return
+    } else if (drawing.firstCorner === null) {
+      draft.value = { ...drawing, owner, firstCorner: placedPoint }
+    } else if (drawing.firstCorner.x !== placedPoint.x && drawing.firstCorner.y !== placedPoint.y) {
+      draft.value = { ...drawing, oppositeCorner: placedPoint }
     } else {
       error.value = 'Choose a corner with a different horizontal and vertical position.'
     }
@@ -77,6 +129,12 @@ export function useMapAnnotations(
 
   function setLabel(label: string): void {
     if (draft.value && !busy.value) draft.value = { ...draft.value, label }
+  }
+
+  function setColor(color: string): void {
+    if (draft.value && !busy.value && ANNOTATION_COLOR_PALETTE.some(choice => choice.value === color)) {
+      draft.value = { ...draft.value, color }
+    }
   }
 
   function cancel(): void {
@@ -96,7 +154,7 @@ export function useMapAnnotations(
       if (result.status === 'applied') void result.durable.catch(() => undefined)
       if (!isCurrent()) return false
       if (result.status === 'rejected') error.value = result.message
-      return result.status === 'applied'
+      return result.status !== 'rejected'
     } catch (cause) {
       if (isCurrent()) error.value = cause instanceof Error ? cause.message : String(cause)
       return false
@@ -109,28 +167,38 @@ export function useMapAnnotations(
     const current = workspace.value
     const drawing = draft.value
     const owner = drawing?.owner
-    if (!isActive() || !current || !drawing || !owner || !drawing.firstCorner || !drawing.oppositeCorner || busy.value) return
+    if (!isActive() || !current || !owner || !drawing?.firstCorner || !drawing.oppositeCorner
+      || drawing.movingCorner !== null || busy.value) return
+    const existing = saved.value.find(annotation => annotation.id === drawing.editingId)
+    if (drawing.editingId && !existing) {
+      error.value = 'This annotation is no longer available.'
+      return
+    }
     const annotation: MapAnnotation = {
-      id: crypto.randomUUID(),
+      id: existing?.id ?? crypto.randomUUID(),
       geometry: { kind: 'rectangle', corners: [drawing.firstCorner, drawing.oppositeCorner] },
       label: drawing.label.trim(),
-      color: DEFAULT_ANNOTATION_COLOR,
-      playerShared: false,
+      color: drawing.color,
+      playerShared: existing?.playerShared ?? false,
     }
     if (!isMapAnnotation(annotation)) {
       error.value = 'Choose two valid opposite corners and a shorter label.'
       return
     }
-    const applied = await commit({
+    const completed = await commit({
       action: {
-        kind: 'create',
-        label: 'Create rectangle annotation',
+        kind: existing ? 'update' : 'create',
+        label: existing ? 'Edit rectangle annotation' : 'Create rectangle annotation',
         target: { kind: 'annotation', id: annotation.id },
         parent: owner.kind === 'system' ? owner : { kind: 'cluster', id: current.cluster.id },
       },
-      prepare: next => updateOwnerAnnotations(next, owner, annotations => [...annotations, annotation]),
+      prepare: next => updateOwnerAnnotations(next, owner, annotations => existing
+        ? annotations.map(candidate => candidate.id === existing.id
+          ? { ...annotation, playerShared: candidate.playerShared }
+          : candidate)
+        : [...annotations, annotation]),
     })
-    if (applied && draft.value === drawing) {
+    if (completed && draft.value === drawing) {
       draft.value = null
       selectedId.value = annotation.id
     }
@@ -153,5 +221,8 @@ export function useMapAnnotations(
     })
   }
 
-  return { draft, saved, selectedId, ownerName, error, busy, startRectangle, placePoint, setLabel, cancel, save, removeSelected }
+  return {
+    draft, saved, selectedId, ownerName, error, busy,
+    startRectangle, editSelected, moveCorner, placePoint, setLabel, setColor, cancel, save, removeSelected,
+  }
 }

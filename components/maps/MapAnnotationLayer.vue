@@ -22,13 +22,23 @@
         text-anchor="middle"
       >{{ mark.label }}</text>
     </g>
+    <g
+      v-for="(point, index) in editCorners"
+      :key="index"
+      class="annotation-edit-handle"
+      :transform="`translate(${point.x} ${point.y}) scale(${1 / screenScale})`"
+      aria-hidden="true"
+    >
+      <circle r="8" :stroke="draft?.color" />
+      <text text-anchor="middle" dominant-baseline="central">{{ index + 1 }}</text>
+    </g>
     <circle
       v-if="draft?.firstCorner && !draft.oppositeCorner"
       class="annotation-first-corner"
       :cx="draft.firstCorner.x"
       :cy="draft.firstCorner.y"
       :r="4 / screenScale"
-      :fill="DEFAULT_ANNOTATION_COLOR"
+      :fill="draft.color"
       vector-effect="non-scaling-stroke"
     />
   </g>
@@ -36,7 +46,7 @@
 
 <script setup lang="ts">
 import { computed } from 'vue'
-import { annotationRectangleBounds, DEFAULT_ANNOTATION_COLOR, type MapAnnotation } from '../../domain/map-annotations'
+import { annotationRectangleBounds, type MapAnnotation } from '../../domain/map-annotations'
 import type { Point } from '../../domain/workspace'
 import type { RectangleAnnotationDraft } from '../../composables/editor-workflows/useMapAnnotations'
 
@@ -48,21 +58,33 @@ const props = defineProps<{
   screenScale: number
 }>()
 
+const draftCorners = computed(() => {
+  const draft = props.draft
+  return {
+    first: (draft?.movingCorner === 0 && props.cursor) || draft?.firstCorner,
+    second: (draft?.movingCorner === 1 && props.cursor) || draft?.oppositeCorner || props.cursor,
+  }
+})
+const editCorners = computed(() => {
+  const { first, second } = draftCorners.value
+  return props.draft?.editingId && first && second ? [first, second] : []
+})
+
 const marks = computed(() => {
-  const saved = props.annotations.map(annotation => ({
+  const draft = props.draft
+  const saved = props.annotations.filter(annotation => annotation.id !== draft?.editingId).map(annotation => ({
     id: annotation.id,
     color: annotation.color,
     label: annotation.label,
     bounds: annotationRectangleBounds(...annotation.geometry.corners),
     draft: false,
   }))
-  const first = props.draft?.firstCorner
-  const second = props.draft?.oppositeCorner ?? props.cursor
-  if (first && second) {
+  const { first, second } = draftCorners.value
+  if (draft && first && second) {
     saved.push({
-      id: '',
-      color: DEFAULT_ANNOTATION_COLOR,
-      label: props.draft?.label ?? '',
+      id: draft.editingId ?? '',
+      color: draft.color,
+      label: draft.label,
       bounds: annotationRectangleBounds(first, second),
       draft: true,
     })
@@ -98,6 +120,17 @@ const marks = computed(() => {
   stroke-width: 4px;
   paint-order: stroke fill;
   font-size: 14px;
+  font-weight: 600;
+}
+
+.annotation-edit-handle circle {
+  fill: var(--map-bg);
+  stroke-width: 2px;
+}
+
+.annotation-edit-handle text {
+  fill: var(--map-text);
+  font-size: 10px;
   font-weight: 600;
 }
 

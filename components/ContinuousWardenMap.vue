@@ -4207,8 +4207,9 @@ function startSystemNameDrag(event: PointerEvent, element: SVGSVGElement, system
 
 function onPointerMoveCapture(event: PointerEvent): void {
   if (props.mode === 'annotate') {
-    annotationCursor.value = props.annotationDraft?.firstCorner && !props.annotationDraft.oppositeCorner
-      && event.pointerType !== 'touch' && !event.buttons ? cameraPoint(event) : null
+    const drawing = props.annotationDraft
+    const previewPoint = drawing?.firstCorner && (!drawing.oppositeCorner || drawing.movingCorner !== null)
+    annotationCursor.value = previewPoint && event.pointerType !== 'touch' && !event.buttons ? cameraPoint(event) : null
     return
   }
   if (activeRouteObjectDrag?.pointerId === event.pointerId) {
