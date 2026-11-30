@@ -64,6 +64,38 @@ test('a complete Cluster backup restores private rectangle coordinates and a pla
   expect(restoreLocalWorkspace(JSON.parse(JSON.stringify(annotated)))?.cluster.annotations).toEqual([rectangle])
 })
 
+test('private workspaces and complete backups retain circle, line, and polygon geometry @pure', () => {
+  const workspace = createLocalWorkspace('Kestrel Reach', 'Vesper')
+  const annotations: MapAnnotation[] = [
+    {
+      id: 'search-radius',
+      geometry: { kind: 'circle', center: { x: 320, y: 240 }, radiusPoint: { x: 350, y: 280 } },
+      label: 'Search radius',
+      color: '#8b54bf',
+      playerShared: false,
+    },
+    {
+      id: 'boundary',
+      geometry: { kind: 'line', endpoints: [{ x: 270, y: 210 }, { x: 410, y: 210 }] },
+      label: 'Boundary',
+      color: '#157c9e',
+      playerShared: true,
+    },
+    {
+      id: 'survey-area',
+      geometry: { kind: 'polygon', vertices: [{ x: 330, y: 220 }, { x: 375, y: 240 }, { x: 380, y: 310 }] },
+      label: 'Survey <Area 4>',
+      color: '#287c56',
+      playerShared: false,
+    },
+  ]
+  const annotated = { ...workspace, cluster: { ...workspace.cluster, annotations } }
+
+  expect(restoreLocalWorkspace(JSON.parse(JSON.stringify(annotated)))?.cluster.annotations).toEqual(annotations)
+  expect(restoreJumpClusterBackup(JSON.parse(JSON.stringify(exportJumpCluster(annotated)))).cluster.annotations)
+    .toEqual(annotations)
+})
+
 test('previous workspaces and complete backups start with an empty annotation collection @pure', () => {
   const workspace = createLocalWorkspace('Kestrel Reach', 'Vesper')
   const { annotations, ...legacyCluster } = workspace.cluster
@@ -92,6 +124,9 @@ test('current workspaces and complete backups reject malformed annotation data @
     [{ ...rectangle, playerShared: 'false' }],
     [{ ...rectangle, color: 'red' }],
     [{ ...rectangle, geometry: { kind: 'rectangle', corners: [{ x: 510, y: 385 }, { x: 510, y: 605 }] } }],
+    [{ ...rectangle, geometry: { kind: 'circle', center: { x: 50, y: 60 } } }],
+    [{ ...rectangle, geometry: { kind: 'line', endpoints: [{ x: 20, y: 30 }, { x: null, y: 90 }] } }],
+    [{ ...rectangle, geometry: { kind: 'polygon', vertices: [{ x: 30, y: 40 }, null, { x: 80, y: 90 }] } }],
   ]
 
   for (const annotations of invalidCollections) {

@@ -12,6 +12,7 @@ import {
   wardenObjectMark,
   wardenObjectLocalPosition,
   wardenOrbitLocalGeometry,
+  workspaceNavigation,
   workspaceZoomOutput,
   type DownloadWindow,
   type ExportedMap,
@@ -408,4 +409,56 @@ test('touch takeover cancels Move previews, resumes Add Orbit after pinch, and p
     { hostId: primaryObjectId, order: 1 },
     { hostId: primaryObjectId, order: 2 },
   ])
+
+  await test.step('finish a polygon from three taps after a pan and pinch', async () => {
+    const annotationCdp = await enableTouch(page)
+    try {
+      const dock = workspaceNavigation(page)
+      const tapPoint = async (point: TouchPoint) => {
+        await dispatchTouch(annotationCdp, 'touchStart', [point])
+        await dispatchTouch(annotationCdp, 'touchEnd', [])
+      }
+      const tapControl = async (name: string) => {
+        const control = dock.getByRole('button', { name, exact: true })
+        await expect(control).toBeEnabled()
+        await expect(control).toBeInViewport({ ratio: 1 })
+        await tapPoint(await pointAtCenter(control))
+      }
+      await tapControl('Annotate map')
+      await tapControl('Draw polygon')
+
+      const area = await map.boundingBox()
+      if (!area) throw new Error('The map must remain visible with the annotation controls open.')
+      const first = { id: 1, x: area.x + area.width * 0.28, y: area.y + area.height * 0.32 }
+      const second = { id: 2, x: area.x + area.width * 0.72, y: area.y + area.height * 0.39 }
+      const third = { id: 3, x: area.x + area.width * 0.47, y: area.y + area.height * 0.56 }
+      const finish = dock.getByRole('button', { name: 'Finish polygon', exact: true })
+      await tapPoint(first)
+      await expect(finish).toBeDisabled()
+
+      const beforePan = await scene.getAttribute('transform')
+      await dispatchTouch(annotationCdp, 'touchStart', [second])
+      await dispatchTouch(annotationCdp, 'touchMove', [{ ...second, x: second.x - 36 }])
+      await dispatchTouch(annotationCdp, 'touchEnd', [])
+      await expect.poll(() => scene.getAttribute('transform')).not.toBe(beforePan)
+
+      const beforePinch = await scene.getAttribute('transform')
+      await dispatchTouch(annotationCdp, 'touchStart', [first, second])
+      await dispatchTouch(annotationCdp, 'touchMove', [{ ...first, x: first.x + 27 }, { ...second, x: second.x - 27 }])
+      await dispatchTouch(annotationCdp, 'touchEnd', [])
+      await expect.poll(() => scene.getAttribute('transform')).not.toBe(beforePinch)
+
+      await tapPoint(second)
+      await expect(finish).toBeDisabled()
+      await tapPoint(third)
+      await tapControl('Finish polygon')
+      await tapControl('Save annotation')
+
+      const polygon = map.locator('polygon.annotation-polygon')
+      await expect(polygon).toBeVisible()
+      await expect.poll(async () => polygon.evaluate((element: SVGPolygonElement) => element.points.numberOfItems)).toBe(3)
+    } finally {
+      await annotationCdp.detach()
+    }
+  })
 })
