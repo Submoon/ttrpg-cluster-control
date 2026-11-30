@@ -1,6 +1,6 @@
 ---
 title: Export Warden PNG and SVG with annotations
-status: in-progress
+status: closed
 assignee: Codex
 type: implementation
 specification: ../spec.md
@@ -22,10 +22,10 @@ Download Warden images that include saved annotations at the appropriate map sca
 
 ## Acceptance criteria
 
-- [ ] Entire Cluster includes Cluster annotations. Selected Zone includes that Zone's local annotations. Current Viewport preserves the visible Cluster and detailed Zone annotations within the captured crop.
-- [ ] Warden images include eligible private and published annotations and show only applied data. The export uses the same annotation appearance for PNG and SVG with the existing active and print palettes.
-- [ ] For automatically framed scopes, the bounds include eligible marks and text. A Zone annotation extending past its frame appears in full in its Selected Zone export. Viewport exports retain the requested crop.
-- [ ] All supported geometry kinds, labels, standalone text, and palette colors survive the export and retain readability.
+- [x] Entire Cluster includes Cluster annotations. Selected Zone includes that Zone's local annotations. Current Viewport preserves the visible Cluster and detailed Zone annotations within the captured crop.
+- [x] Warden images include eligible private and published annotations and show only applied data. The export uses the same annotation appearance for PNG and SVG with the existing active and print palettes.
+- [x] For automatically framed scopes, the bounds include eligible marks and text. A Zone annotation extending past its frame appears in full in its Selected Zone export. Viewport exports retain the requested crop.
+- [x] All supported geometry kinds, labels, standalone text, and palette colors survive the export and retain readability.
 
 ## Blocked by
 
@@ -36,3 +36,7 @@ Download Warden images that include saved annotations at the appropriate map sca
 ## Verification
 
 Extend the existing Warden scene and image tests with scope, bounds and content assertions, then reuse a maintained download journey for a representative SVG and PNG.
+
+## Resolution
+
+Implemented in c5495d6e, verified with publication at 8debb0e0, and merged at 55e5d564. The combined candidate passed 35 focused pure checks, ESLint, and Vue type checking. The maintained Chrome download journey passed for all five annotation kinds, including saved-only content, the active dark and print palettes, and the rendered PNG stroke.
