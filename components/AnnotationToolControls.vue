@@ -223,14 +223,14 @@ const colors = computed(() => {
 })
 const controls = ref<HTMLElement | null>(null)
 const editButton = ref<ComponentPublicInstance | null>(null)
-const vertexSelect = ref<ComponentPublicInstance | null>(null)
+const vertexSelect = ref<{ triggerRef?: HTMLButtonElement } | null>(null)
 const saveButton = ref<ComponentPublicInstance | null>(null)
 
 watch(() => props.draft, async (current, previous) => {
   if (!controls.value?.contains(document.activeElement)) return
   if (current?.editingId && !previous) {
     await nextTick()
-    if (current.kind === 'polygon') vertexSelect.value?.$el.focus()
+    if (current.kind === 'polygon') vertexSelect.value?.triggerRef?.focus()
     else controls.value?.querySelector<HTMLButtonElement>('[data-annotation-point-index="0"]')?.focus()
   } else if (current?.kind === 'polygon' && current.finished && previous && !previous.finished) {
     await nextTick()
