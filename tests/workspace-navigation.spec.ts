@@ -49,6 +49,8 @@ test('one Warden camera retains selection and focus through semantic zoom, Fit, 
   const contextMenu = page.getByRole('menu', { name: 'Map item actions', exact: true })
   const systemNameBackground = systemNameMark.locator('.continuous-warden-name-background')
   const pressRightButtonOnSystem = async () => {
+    // Wait for the current label placement to receive pointer input after the camera or mode changes.
+    await systemNameBackground.hover()
     const bounds = await systemNameBackground.boundingBox()
     if (!bounds) throw new Error('The right-button target has no visible bounds.')
     const point = { x: bounds.x + bounds.width / 2, y: bounds.y + bounds.height / 2 }

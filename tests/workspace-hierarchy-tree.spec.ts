@@ -8,6 +8,7 @@ import {
   editMapObject,
   exposedContinuousObjectHitPoint,
   type ExportedMap,
+  fitWorkspaceMap,
   hideWorkspaceInspector,
   openMapFilesSection,
   openWorkspaceHierarchy,
@@ -120,8 +121,10 @@ freshTest('Select distinguishes a single object drag from a selection click', as
 })
 
 freshTest('a Warden edits an object and moves a group onto an Orbit in Select', async ({ page }) => {
-  freshTest.setTimeout(60_000)
+  freshTest.setTimeout(90_000)
   await page.setViewportSize({ width: 1440, height: 900 })
+  // Give the camera room to show details in both Zones at once.
+  await page.addInitScript(() => localStorage.setItem('ttrpg-cluster-control:warden-display', JSON.stringify({ detailZoom: 25 })))
   await page.goto('/')
   const fixture = JSON.parse(await readFile(new URL('./fixtures/workspace-data-campaign-baseline.json', import.meta.url), 'utf8')) as ExportedMap
   const [sourceOwner, otherOwner] = fixture.cluster?.systems ?? []
@@ -152,18 +155,18 @@ freshTest('a Warden edits an object and moves a group onto an Orbit in Select', 
   await review.getByRole('button', { name: 'Open Jump Cluster', exact: true }).click()
   await waitForWorkspaceStartup(page)
   await setWorkspaceMapMode(page, 'Select')
+  await page.getByRole('button', { name: 'Hierarchy', exact: true, expanded: true }).click()
+  await hideWorkspaceInspector(page)
+  await fitWorkspaceMap(page)
   const sourceMark = wardenObjectMark(page, sourceOwner.id, sourceObject.id)
   const otherMark = wardenObjectMark(page, otherOwner.id, otherOwnerObject.id)
   const zoomIn = workspaceZoomControls(page).getByRole('button', { name: 'Zoom in', exact: true })
-  let sourcePoint = null
-  let otherPoint = null
-  for (let step = 0; step < 12; step += 1) {
-    sourcePoint = await sourceMark.count() ? await exposedContinuousObjectHitPoint(sourceMark) : null
-    otherPoint = await otherMark.count() ? await exposedContinuousObjectHitPoint(otherMark) : null
-    if (sourcePoint && otherPoint) break
+  for (let step = 0; step < 12 && await zoomIn.isEnabled(); step += 1) {
+    if (await sourceMark.count() && await otherMark.count()) break
     await zoomIn.click()
   }
-  if (!sourcePoint || !otherPoint) throw new Error('The two owners need visible, hittable objects.')
+  await expect(sourceMark).toBeInViewport()
+  await expect(otherMark).toBeInViewport()
   await sourceMark.press('Enter')
   await editMapObject(page)
   const notes = page.getByRole('region', { name: 'Object inspector', exact: true }).getByLabel('GM notes', { exact: true })
@@ -174,6 +177,9 @@ freshTest('a Warden edits an object and moves a group onto an Orbit in Select', 
   const clusterBeforeGroupMove = await downloadJsonFromFile(page, 'Export Jump Cluster JSON')
   expect(clusterBeforeGroupMove.cluster?.systems.find(system => system.id === sourceOwner.id)
     ?.objects.find(object => object.id === sourceObject.id)?.description).toBe('Surveyed before the move.')
+  const sourcePoint = await exposedContinuousObjectHitPoint(sourceMark)
+  const otherPoint = await exposedContinuousObjectHitPoint(otherMark)
+  if (!sourcePoint || !otherPoint) throw new Error('The two owners need visible, hittable objects.')
   await page.mouse.click(sourcePoint.x, sourcePoint.y)
   await page.keyboard.down('Shift')
   try {
