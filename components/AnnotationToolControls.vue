@@ -45,14 +45,15 @@
         </template>
         <UInput
           :model-value="draft.label"
-          aria-label="Annotation label"
-          placeholder="Label (optional)"
+          :aria-label="draft.kind === 'text' ? 'Annotation text' : 'Annotation label'"
+          :placeholder="draft.kind === 'text' ? 'Text' : 'Label (optional)'"
+          :required="draft.kind === 'text'"
           size="sm"
           class="max-w-44"
           :maxlength="MAX_ANNOTATION_LABEL_LENGTH"
           :disabled="busy"
           @update:model-value="emit('label', String($event))"
-          @keydown.enter.prevent="emit('save')"
+          @keydown.enter.prevent="canSave && emit('save')"
         />
         <USelect
           :model-value="draft.color"
@@ -75,7 +76,7 @@
           size="xs"
           color="primary"
           :loading="busy"
-          :disabled="draft.movingPoint !== null"
+          :disabled="!canSave"
           @click="emit('save')"
         >
           {{ draft.editingId ? 'Apply changes' : 'Save annotation' }}
@@ -135,7 +136,13 @@
 
 <script setup lang="ts">
 import { computed, nextTick, ref, watch, type ComponentPublicInstance } from 'vue'
-import { ANNOTATION_COLOR_PALETTE, MAX_ANNOTATION_LABEL_LENGTH, type AnnotationKind, type MapAnnotation } from '../domain/map-annotations'
+import {
+  ANNOTATION_COLOR_PALETTE,
+  MAX_ANNOTATION_LABEL_LENGTH,
+  isAnnotationLabel,
+  type AnnotationKind,
+  type MapAnnotation,
+} from '../domain/map-annotations'
 import type { AnnotationDraft } from '../composables/editor-workflows/useMapAnnotations'
 
 const props = defineProps<{
@@ -166,13 +173,20 @@ const tools = [
   { kind: 'circle', label: 'Draw circle', icon: 'i-lucide-circle' },
   { kind: 'line', label: 'Draw line', icon: 'i-lucide-slash' },
   { kind: 'polygon', label: 'Draw polygon', icon: 'i-lucide-pentagon' },
+  { kind: 'text', label: 'Place text', icon: 'i-lucide-type' },
 ] as const satisfies readonly { kind: AnnotationKind, label: string, icon: string }[]
 
 const pointNames: Record<Exclude<AnnotationKind, 'polygon'>, readonly string[]> = {
   rectangle: ['first corner', 'opposite corner'],
   circle: ['center', 'radius point'],
   line: ['first endpoint', 'second endpoint'],
+  text: ['anchor'],
 }
+
+const canSave = computed(() => {
+  const draft = props.draft
+  return draft?.finished && draft.movingPoint === null && isAnnotationLabel(draft.kind, draft.label)
+})
 
 const instruction = computed(() => {
   const draft = props.draft
@@ -187,7 +201,8 @@ const instruction = computed(() => {
   }
   const index = draft.movingPoint ?? (draft.finished ? null : draft.points.length)
   const point = index === null ? undefined : pointNames[draft.kind][index]
-  return [owner, point && `Place the ${point}.`].filter(Boolean).join(' · ')
+  const placement = point && (draft.kind === 'text' ? 'Place the text anchor.' : `Place the ${point}.`)
+  return [owner, placement].filter(Boolean).join(' · ')
 })
 
 const vertexChoices = computed(() => props.draft?.points.map((_, index) => ({
