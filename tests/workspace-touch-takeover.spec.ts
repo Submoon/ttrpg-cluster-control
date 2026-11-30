@@ -2,7 +2,7 @@ import { expect, test, type Locator, type Page } from './fixtures'
 import {
   captureMapExportBlobs,
   centerWorkspaceSelection,
-  createSingleSystemWorkspace,
+  createSingleSystemWorkspaceWithPrimaryStar,
   dockAction,
   downloadJson,
   exposedContinuousObjectHitPoint,
@@ -142,11 +142,16 @@ async function readWorkspaceRecords(page: Page): Promise<StoredWorkspaceRecords>
 
 test('touch takeover cancels Move previews, resumes Add Orbit after pinch, and pans only the view', async ({ page }) => {
   await captureMapExportBlobs(page)
-  const { systemId, primaryObjectId } = await createSingleSystemWorkspace(page, {
+  const { systemId, primaryObjectId } = await createSingleSystemWorkspaceWithPrimaryStar(page, {
     viewport: { width: 390, height: 844 },
   })
   await waitForWorkspaceSaved(page)
   const cdp = await enableTouch(page)
+  const map = wardenMap(page)
+  const star = wardenObjectMark(page, systemId, primaryObjectId)
+  // Centering after touch emulation applies the compact viewport's detail scale.
+  await centerWorkspaceSelection(page)
+  await expect(star).toBeVisible()
 
   // Keep the real leave animation mounted until the first map gesture has started.
   const exitStyle = await page.addStyleTag({ content: `
@@ -165,7 +170,7 @@ test('touch takeover cancels Move previews, resumes Add Orbit after pinch, and p
   const downloads = page.getByRole('menu', { name: 'Download or back up', exact: true })
   const [download] = await Promise.all([
     page.waitForEvent('download'),
-    tap(downloads.getByRole('menuitem', { name: 'Download private Star System JSON', exact: true })),
+    tap(downloads.getByRole('menuitem', { name: 'Download private Zone JSON', exact: true })),
   ])
   expect(download.suggestedFilename()).toMatch(/\.json$/i)
   const jsonBefore = await page.evaluate(async () => {
@@ -178,8 +183,6 @@ test('touch takeover cancels Move previews, resumes Add Orbit after pinch, and p
   await expect(page.getByRole('toolbar', { name: 'Workspace navigation' })).toBeVisible()
   await setWorkspaceMapMode(page, 'Move')
 
-  const map = wardenMap(page)
-  const star = wardenObjectMark(page, systemId, primaryObjectId)
   const starPoint = async (id: number) => {
     // Add controls can still cover the map briefly while their closing animation settles.
     await expect.poll(() => exposedContinuousObjectHitPoint(star)).not.toBeNull()
@@ -203,6 +206,8 @@ test('touch takeover cancels Move previews, resumes Add Orbit after pinch, and p
       document.elementFromPoint(x, y)?.closest('.continuous-warden-object') === mark, origin)).toBe(true)
     await dispatchTouch(cdp, 'touchStart', [origin])
     await dispatchTouch(cdp, 'touchMove', [firstMove])
+    const landingGhost = map.locator('.continuous-warden-branch-landing')
+    await expect(landingGhost).toBeVisible()
     await expect.poll(() => star.getAttribute('transform')).not.toBe(objectTransformBefore)
     await exitStyle.evaluate(element => { element.parentNode?.removeChild(element) })
 
@@ -213,6 +218,7 @@ test('touch takeover cancels Move previews, resumes Add Orbit after pinch, and p
       y: Math.min(bounds.y + bounds.height - 24, firstMove.y + 36),
     }
     await dispatchTouch(cdp, 'touchStart', [firstMove, secondStart])
+    await expect(landingGhost).toBeHidden()
     await expect.poll(async () => (await wardenObjectLocalPosition(star)).x).toBeCloseTo(objectPositionBefore.x, 2)
     await expect.poll(async () => (await wardenObjectLocalPosition(star)).y).toBeCloseTo(objectPositionBefore.y, 2)
 
@@ -279,7 +285,7 @@ test('touch takeover cancels Move previews, resumes Add Orbit after pinch, and p
 
   await waitForWorkspaceSaved(page)
   expect(await readWorkspaceRecords(page)).toEqual(recordsBefore)
-  expect(await downloadJson(page, 'Export star system JSON')).toEqual(jsonBefore)
+  expect(await downloadJson(page, 'Export Zone JSON')).toEqual(jsonBefore)
 
   const orbitCdp = await enableTouch(page)
   try {
@@ -396,7 +402,7 @@ test('touch takeover cancels Move previews, resumes Add Orbit after pinch, and p
   }
 
   await waitForWorkspaceSaved(page)
-  const savedAfterTouch = await downloadJson(page, 'Export star system JSON')
+  const savedAfterTouch = await downloadJson(page, 'Export Zone JSON')
   expect(savedAfterTouch.system?.id).toBe(systemId)
   expect(savedAfterTouch.system?.orbits.map(orbit => ({ hostId: orbit.hostId, order: orbit.order }))).toEqual([
     { hostId: primaryObjectId, order: 1 },
