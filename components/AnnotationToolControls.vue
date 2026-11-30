@@ -6,7 +6,7 @@
       </p>
       <UButton
         v-if="draft.kind === 'polygon' && !draft.finished"
-        size="xs"
+        size="sm"
         color="primary"
         :disabled="!canFinish || busy"
         @click="emit('finish')"
@@ -182,6 +182,7 @@ const instruction = computed(() => {
     if (draft.movingPoint !== null) return `${owner} · Place vertex ${draft.movingPoint + 1}.`
     if (draft.finished) return owner
     if (!owner) return 'Place the first vertex.'
+    if (draft.points.length >= 3 && !props.canFinish) return `${owner} · Place a vertex away from the current line.`
     const next = `Place vertex ${draft.points.length + 1}${props.canFinish ? ' or finish the polygon' : ''}.`
     return `${owner} · ${next}`
   }
