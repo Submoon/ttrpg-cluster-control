@@ -105,7 +105,7 @@ test('a canceled rectangle leaves history intact and saving or deleting one rect
   const first = { x: 510, y: 385 }
   const opposite = { x: 280, y: 605 }
   const draw = () => {
-    annotations.startRectangle()
+    annotations.start('rectangle')
     annotations.placePoint(first)
     annotations.placePoint(opposite)
   }
@@ -163,17 +163,20 @@ test('editing rectangle geometry and text previews in place, cancels cleanly and
   try {
     annotations.selectedId.value = saved.id
     annotations.editSelected()
-    annotations.moveCorner(0)
+    annotations.movePoint(0)
     annotations.placePoint({ x: 20, y: 15 })
     annotations.setLabel('Draft boundary')
-    expect(annotations.draft.value).toMatchObject({ firstCorner: { x: 20, y: 15 }, label: 'Draft boundary' })
+    expect(annotations.draft.value).toMatchObject({
+      points: [{ x: 20, y: 15 }, { x: 100, y: 110 }],
+      label: 'Draft boundary',
+    })
     expect(harness.workspace.value).toEqual(initial)
     annotations.cancel()
     expect(annotations.draft.value).toBeNull()
     expect(harness.history.getStatus().undoDepth).toBe(0)
 
     annotations.editSelected()
-    annotations.moveCorner(1)
+    annotations.movePoint(1)
     annotations.placePoint({ x: 125, y: 140 })
     annotations.setLabel('')
     annotations.setColor('#157c9e')
@@ -196,6 +199,49 @@ test('editing rectangle geometry and text previews in place, cancels cleanly and
     expect(annotations.saved.value).toEqual([saved])
     await harness.history.redo()
     expect(annotations.saved.value).toEqual([edited])
+  } finally {
+    harness.history.dispose()
+  }
+})
+
+test('finishing and editing a polygon each create one history entry @pure', async () => {
+  const initial = createLocalWorkspace('Kestrel Reach', 'Vesper')
+  const harness = makeFileActions(initial)
+  const annotations = useMapAnnotations(harness.workspace, harness.history, () => true)
+  const first = { x: 210, y: 280 }
+  const second = { x: 310, y: 360 }
+  const third = { x: 130, y: 400 }
+  const revised = { x: 180, y: 320 }
+
+  try {
+    annotations.start('polygon')
+    annotations.placePoint(first)
+    annotations.placePoint(second)
+    annotations.finish()
+    await annotations.save()
+    annotations.cancel()
+    expect(annotations.saved.value).toEqual([])
+    expect(harness.history.getStatus().undoDepth).toBe(0)
+
+    annotations.start('polygon')
+    for (const vertex of [first, second, third]) annotations.placePoint(vertex)
+    annotations.finish()
+    await annotations.save()
+    const [saved] = annotations.saved.value
+    expect(saved?.geometry).toEqual({ kind: 'polygon', vertices: [first, second, third] })
+    expect(harness.history.getStatus().undoDepth).toBe(1)
+
+    annotations.editSelected()
+    annotations.movePoint(2)
+    annotations.placePoint(revised)
+    await annotations.save()
+    const [updated] = annotations.saved.value
+    expect(updated).toEqual({ ...saved, geometry: { kind: 'polygon', vertices: [first, second, revised] } })
+    expect(harness.history.getStatus().undoDepth).toBe(2)
+    await harness.history.undo()
+    expect(annotations.saved.value).toEqual([saved])
+    await harness.history.redo()
+    expect(annotations.saved.value).toEqual([updated])
   } finally {
     harness.history.dispose()
   }
