@@ -1,6 +1,7 @@
 ---
 title: Anchor annotations to Zone detail and preserve them in Zone copies
-status: open
+status: in-progress
+assignee: Codex
 type: implementation
 specification: ../spec.md
 baseline: ef176ef570b436c07d518077fb90a212a884694d
