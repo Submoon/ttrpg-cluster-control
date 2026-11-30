@@ -147,6 +147,11 @@ test('touch takeover cancels Move previews, resumes Add Orbit after pinch, and p
   })
   await waitForWorkspaceSaved(page)
   const cdp = await enableTouch(page)
+  const map = wardenMap(page)
+  const star = wardenObjectMark(page, systemId, primaryObjectId)
+  // Centering after touch emulation applies the compact viewport's detail scale.
+  await centerWorkspaceSelection(page)
+  await expect(star).toBeVisible()
 
   // Keep the real leave animation mounted until the first map gesture has started.
   const exitStyle = await page.addStyleTag({ content: `
@@ -178,8 +183,6 @@ test('touch takeover cancels Move previews, resumes Add Orbit after pinch, and p
   await expect(page.getByRole('toolbar', { name: 'Workspace navigation' })).toBeVisible()
   await setWorkspaceMapMode(page, 'Move')
 
-  const map = wardenMap(page)
-  const star = wardenObjectMark(page, systemId, primaryObjectId)
   const starPoint = async (id: number) => {
     // Add controls can still cover the map briefly while their closing animation settles.
     await expect.poll(() => exposedContinuousObjectHitPoint(star)).not.toBeNull()
