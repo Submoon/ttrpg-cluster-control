@@ -54,6 +54,11 @@
         destinations-in-foreground
       />
       <g :transform="sceneTransform">
+        <MapAnnotationLayer
+          v-if="props.document.annotations.length"
+          :annotations="props.document.annotations"
+          :screen-scale="scenePixelScale"
+        />
         <g v-for="system in projection.systems" :key="system.id" class="player-continuous-system" :data-player-system-id="system.id">
           <rect
             v-if="system.geometry && hasPositiveFrame(displayFrameFor(system.id))"
@@ -76,6 +81,13 @@
               :fill-opacity="detailMotion.progressFor(system.id)"
               :stroke-opacity="detailMotion.progressFor(system.id)"
             >
+            <MapAnnotationLayer
+              v-if="system.annotations?.length"
+              :annotations="system.annotations"
+              :screen-scale="scenePixelScale * system.geometry.scale"
+              :transform="annotationTransform(system.geometry)"
+              :opacity="detailMotion.progressFor(system.id)"
+            />
             <g class="player-continuous-system-orbits" aria-hidden="true">
               <ellipse
                 v-for="orbit in system.geometry.orbits"
@@ -296,7 +308,7 @@ import { getSvgViewportRect, type SvgViewportRect } from '../utils/map-zoom'
 import type { PlayerImageViewportSnapshot } from '../utils/continuous-player-image-export'
 import type { ContinuousMapRouteGeometry } from '../utils/continuous-map-route-geometry'
 import type { PlayerContinuousSystemProjection } from '../utils/player-continuous-map-projection'
-import { continuousMapTextScale } from '../utils/continuous-map-projection'
+import { continuousMapTextScale, type ContinuousWardenSystemProjection } from '../utils/continuous-map-projection'
 import { CONTINUOUS_SYSTEM_NAME_FONT_PIXELS as SYSTEM_NAME_FONT_PIXELS, continuousMapNameLabelFramePosition } from '../utils/continuous-map-name-labels'
 import { continuousSystemFrames } from '../utils/continuous-system-frames'
 import { buildContinuousMapRouteGeometries } from '../utils/continuous-map-route-geometry'
@@ -315,6 +327,7 @@ import { PLAYER_CLUSTER_UNKNOWN_MARKER_RADIUS } from '../utils/cluster-system-pr
 import { centerContinuousMapRouteViewport } from '../utils/continuous-map-route-viewport'
 import { projectPlayerContinuousRouteEndpoints } from '../utils/player-continuous-route-projection'
 import ContinuousMapRouteLayer from './maps/ContinuousMapRouteLayer.vue'
+import MapAnnotationLayer from './maps/MapAnnotationLayer.vue'
 import PlayerRouteBranchLayer from './maps/PlayerRouteBranchLayer.vue'
 import { playerRouteBranchBounds, projectPlayerRouteBranch } from '../utils/player-route-branch-geometry'
 import { routeBranchShowsDetail } from '../utils/route-object-geometry'
@@ -391,6 +404,10 @@ const detailSystemIds = shallowRef<ReadonlySet<string>>(new Set())
 const detailMotion = useContinuousMapDetailMotion(detailSystemIds)
 const nameViewport = shallowRef<SvgViewportRect>(VIEWPORT)
 const scenePixelScale = computed(() => camera.value.k * svgPixelScale.value)
+function annotationTransform(geometry: ContinuousWardenSystemProjection): string {
+  const { x, y } = geometry.projectLocalPoint({ x: 0, y: 0 })
+  return `translate(${x} ${y}) scale(${geometry.scale})`
+}
 const objectTextScale = computed(() => continuousMapTextScale(scenePixelScale.value, 16, 28))
 const routeDescriptors = computed(() => projectPlayerContinuousRouteEndpoints(
   props.document,

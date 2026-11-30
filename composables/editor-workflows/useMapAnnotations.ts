@@ -258,8 +258,28 @@ export function useMapAnnotations(
     })
   }
 
+  async function setSelectedPublication(playerShared: boolean): Promise<void> {
+    const current = workspace.value
+    const id = selectedId.value
+    if (!isActive() || !current || !id || draft.value || busy.value) return
+    const annotation = saved.value.find(candidate => candidate.id === id)
+    const owner = annotationOwner(current, id)
+    if (!annotation || !owner || annotation.playerShared === playerShared) return
+    await commit({
+      action: {
+        kind: 'update',
+        label: playerShared ? 'Publish annotation' : 'Unpublish annotation',
+        target: { kind: 'annotation', id },
+        parent: owner.kind === 'system' ? owner : { kind: 'cluster', id: current.cluster.id },
+      },
+      prepare: next => updateOwnerAnnotations(next, owner, annotations => annotations.map(candidate =>
+        candidate.id === id ? { ...candidate, playerShared } : candidate,
+      )),
+    })
+  }
+
   return {
     draft, saved, selectedId, ownerName, error, busy, canFinish,
-    start, editSelected, movePoint, placePoint, finish, setLabel, setColor, cancel, save, removeSelected,
+    start, editSelected, movePoint, placePoint, finish, setLabel, setColor, cancel, save, removeSelected, setSelectedPublication,
   }
 }

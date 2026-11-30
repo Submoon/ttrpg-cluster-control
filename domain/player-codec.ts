@@ -1,5 +1,7 @@
 import { catalogueTypes } from './workspace-model'
 import { isMarkerColor } from './marker-color'
+import { isAnnotationGeometry, isAnnotationLabel, type AnnotationGeometry } from './map-annotations'
+import { PLAYER_DOCUMENT_VERSION } from './player-projection'
 import type {
   CustomFieldType,
   ObjectFamily,
@@ -7,6 +9,7 @@ import type {
   Point,
 } from './workspace-model'
 import type {
+  PlayerAnnotation,
   PlayerClusterDocument,
   PlayerFieldValue,
   PlayerObjectMarker,
@@ -31,7 +34,7 @@ const errorMessages: Record<PlayerDocumentErrorCode, string> = {
   'unsupported-version': 'This player document version is not supported.',
   'invalid-document': 'The player document is invalid.',
   'too-large': 'The player document exceeds the supported size or work limit.',
-  'empty-document': 'The player document contains no public locations.',
+  'empty-document': 'The player document contains no public map features.',
 }
 
 /** Safe, stable failure for parsing, validating, or serializing a player document. */
@@ -48,7 +51,7 @@ export class PlayerDocumentError extends Error {
 const PLAYER_FORMAT = 'ttrpg-cluster-control-player'
 const LEGACY_PLAYER_VERSION = 1
 const ROUTE_ATTACHMENT_VERSION = 2
-const PLAYER_VERSION = 3
+const ROUTE_BRANCH_VERSION = 3
 export const MAX_PLAYER_JSON_BYTES = 4 * 1024 * 1024
 const MAX_JSON_DEPTH = 64
 const MAX_TEXT_BYTES = 256 * 1024
@@ -59,6 +62,8 @@ const MAX_ORBITS_PER_SYSTEM = 2_000
 const MAX_OBJECTS_TOTAL = 10_000
 const MAX_ORBITS_TOTAL = 10_000
 const MAX_FIELDS_TOTAL = 20_000
+const MAX_ANNOTATIONS_TOTAL = 10_000
+const MAX_ANNOTATION_POINTS_TOTAL = 60_000
 const MAX_GEOMETRY_VALUE = 1_000_000_000
 const encoder = new TextEncoder()
 
@@ -66,6 +71,9 @@ interface WorkCounts {
   objects: number
   orbits: number
   fields: number
+  annotations: number
+  annotationPoints: number
+  annotationIds: Set<string>
 }
 
 function fail(code: PlayerDocumentErrorCode): never {
@@ -141,11 +149,12 @@ function readPoint(value: unknown, budget: SerializedJsonBudget): Point {
   return point
 }
 
-function readPublicId(value: unknown, kind: 'system' | 'route' | 'object' | 'orbit' | 'branch'): string {
+function readPublicId(value: unknown, kind: 'system' | 'route' | 'object' | 'orbit' | 'branch' | 'annotation'): string {
   const limit = kind === 'system' ? MAX_SYSTEMS
     : kind === 'route' ? MAX_ROUTES
       : kind === 'object' ? MAX_OBJECTS_PER_SYSTEM
-        : kind === 'branch' ? MAX_OBJECTS_TOTAL : MAX_ORBITS_PER_SYSTEM
+        : kind === 'branch' ? MAX_OBJECTS_TOTAL
+          : kind === 'annotation' ? MAX_ANNOTATIONS_TOTAL : MAX_ORBITS_PER_SYSTEM
   if (typeof value !== 'string' || value.length > 20) return invalidDocument()
   const prefix = `${kind}-`
   if (!value.startsWith(prefix)) return invalidDocument()
@@ -360,34 +369,40 @@ function reconstructPlayerDocument(input: unknown): PlayerClusterDocument {
   if (!isRecord(input)) return invalidDocument()
   if (input.format !== PLAYER_FORMAT) return fail('unsupported-format')
   if (input.version !== LEGACY_PLAYER_VERSION && input.version !== ROUTE_ATTACHMENT_VERSION
-    && input.version !== PLAYER_VERSION) return fail('unsupported-version')
+    && input.version !== ROUTE_BRANCH_VERSION && input.version !== PLAYER_DOCUMENT_VERSION) {
+    return fail('unsupported-version')
+  }
   const hasRouteAttachments = input.version >= ROUTE_ATTACHMENT_VERSION
-  const routeBranchInput = input.version === PLAYER_VERSION ? input.routeBranches : []
+  const hasRouteBranches = input.version >= ROUTE_BRANCH_VERSION
+  const hasAnnotations = input.version === PLAYER_DOCUMENT_VERSION
+  const routeBranchInput = hasRouteBranches ? input.routeBranches : []
   if (!Array.isArray(routeBranchInput)
-    || (input.version !== PLAYER_VERSION && Object.hasOwn(input, 'routeBranches'))) return invalidDocument()
+    || (!hasRouteBranches && Object.hasOwn(input, 'routeBranches'))) return invalidDocument()
   if (routeBranchInput.length > MAX_OBJECTS_TOTAL) return tooLarge()
+  const annotationInput = hasAnnotations ? input.annotations : []
+  if (!Array.isArray(annotationInput)) return invalidDocument()
 
   if (!Array.isArray(input.systems)) return invalidDocument()
-  if (!input.systems.length && !routeBranchInput.length) return fail('empty-document')
+  if (!input.systems.length && !routeBranchInput.length && !annotationInput.length) return fail('empty-document')
   if (input.systems.length > MAX_SYSTEMS) return tooLarge()
   if (!Array.isArray(input.routes)) return invalidDocument()
   if (input.routes.length > MAX_ROUTES) return tooLarge()
 
   const title = readText(input.title, true)
-  const counts: WorkCounts = { objects: 0, orbits: 0, fields: 0 }
+  const counts: WorkCounts = { objects: 0, orbits: 0, fields: 0, annotations: 0, annotationPoints: 0, annotationIds: new Set() }
   const outputBudget = new SerializedJsonBudget()
   outputBudget.startRootObject()
   outputBudget.addKey('format')
   outputBudget.addString(PLAYER_FORMAT)
   outputBudget.addKey('version')
-  outputBudget.addNumber(PLAYER_VERSION)
+  outputBudget.addNumber(PLAYER_DOCUMENT_VERSION)
   outputBudget.addKey('title')
   outputBudget.addString(title)
   outputBudget.addKey('systems')
   outputBudget.startArray()
   const systems: PlayerSystemMarker[] = []
   for (const candidate of input.systems) {
-    systems.push(restoreSystemMarker(candidate, counts, outputBudget))
+    systems.push(restoreSystemMarker(candidate, counts, outputBudget, hasAnnotations))
   }
   outputBudget.endArray()
   outputBudget.addKey('routes')
@@ -405,6 +420,8 @@ function reconstructPlayerDocument(input: unknown): PlayerClusterDocument {
     routeBranches.push(restoreRouteBranch(candidate, routesById, counts, outputBudget))
   }
   outputBudget.endArray()
+  outputBudget.addKey('annotations')
+  const annotations = restoreAnnotations(annotationInput, counts, outputBudget)
   outputBudget.endObject()
   outputBudget.finish()
   uniqueById(routeBranches)
@@ -414,12 +431,92 @@ function reconstructPlayerDocument(input: unknown): PlayerClusterDocument {
 
   return {
     format: PLAYER_FORMAT,
-    version: PLAYER_VERSION,
+    version: PLAYER_DOCUMENT_VERSION,
     title,
     systems,
     routes,
     routeBranches,
+    annotations,
   }
+}
+
+function restoreAnnotations(input: unknown, counts: WorkCounts, budget: SerializedJsonBudget): PlayerAnnotation[] {
+  if (!Array.isArray(input)) return invalidDocument()
+  counts.annotations += input.length
+  if (counts.annotations > MAX_ANNOTATIONS_TOTAL) return tooLarge()
+  budget.startArray()
+  const annotations: PlayerAnnotation[] = []
+  for (const value of input) {
+    if (!isRecord(value)) return invalidDocument()
+    const id = readPublicId(value.id, 'annotation')
+    if (counts.annotationIds.has(id)) return invalidDocument()
+    counts.annotationIds.add(id)
+    budget.startObject()
+    budget.addKey('id')
+    budget.addString(id)
+    budget.addKey('geometry')
+    const geometry = restoreAnnotationGeometry(value.geometry, counts, budget)
+    const { label, color } = value
+    if (!isAnnotationLabel(geometry.kind, label) || !isMarkerColor(color)) return invalidDocument()
+    budget.addKey('label')
+    budget.addString(label)
+    budget.addKey('color')
+    budget.addString(color)
+    budget.endObject()
+    annotations.push({ id, geometry, label, color })
+  }
+  budget.endArray()
+  return annotations
+}
+
+function restoreAnnotationGeometry(value: unknown, counts: WorkCounts, budget: SerializedJsonBudget): AnnotationGeometry {
+  if (!isRecord(value)) return invalidDocument()
+  counts.annotationPoints += value.kind === 'polygon' && Array.isArray(value.vertices)
+    ? value.vertices.length
+    : value.kind === 'text' ? 1 : 2
+  if (counts.annotationPoints > MAX_ANNOTATION_POINTS_TOTAL) return tooLarge()
+  if (!isAnnotationGeometry(value)) return invalidDocument()
+  budget.startObject()
+  budget.addKey('kind')
+  budget.addString(value.kind)
+  const point = (key: string, value: Point): Point => {
+    budget.addKey(key)
+    return readPoint(value, budget)
+  }
+  const pointPair = (key: string, [first, second]: [Point, Point]): [Point, Point] => {
+    budget.addKey(key)
+    budget.startArray()
+    const restored: [Point, Point] = [readPoint(first, budget), readPoint(second, budget)]
+    budget.endArray()
+    return restored
+  }
+  const points = (key: string, values: readonly Point[]): Point[] => {
+    budget.addKey(key)
+    budget.startArray()
+    const restored = values.map(value => readPoint(value, budget))
+    budget.endArray()
+    return restored
+  }
+  let geometry: AnnotationGeometry
+  switch (value.kind) {
+    case 'rectangle':
+      geometry = { kind: value.kind, corners: pointPair('corners', value.corners) }
+      break
+    case 'circle':
+      geometry = { kind: value.kind, center: point('center', value.center), radiusPoint: point('radiusPoint', value.radiusPoint) }
+      break
+    case 'line':
+      geometry = { kind: value.kind, endpoints: pointPair('endpoints', value.endpoints) }
+      break
+    case 'polygon':
+      geometry = { kind: value.kind, vertices: points('vertices', value.vertices) }
+      break
+    case 'text':
+      geometry = { kind: value.kind, anchor: point('anchor', value.anchor) }
+      break
+  }
+  budget.endObject()
+  return geometry
 }
 
 /** Serializes a validated player document after rebuilding its allowlisted public shape. */
@@ -440,6 +537,7 @@ function restoreSystemMarker(
   value: unknown,
   counts: WorkCounts,
   budget: SerializedJsonBudget,
+  hasAnnotations: boolean,
 ): PlayerSystemMarker {
   if (!isRecord(value)) return invalidDocument()
   const id = readPublicId(value.id, 'system')
@@ -480,6 +578,8 @@ function restoreSystemMarker(
   budget.addString(label)
   budget.addKey('map')
   const map = restoreSystemDocument(value.map, counts, budget)
+  budget.addKey('annotations')
+  const annotations = restoreAnnotations(hasAnnotations ? value.annotations : [], counts, budget)
   budget.endObject()
   return {
     id,
@@ -488,6 +588,7 @@ function restoreSystemMarker(
     type: 'star-system',
     label,
     map,
+    annotations,
   }
 }
 

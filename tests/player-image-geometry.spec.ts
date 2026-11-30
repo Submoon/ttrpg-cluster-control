@@ -15,12 +15,14 @@ import {
 function crowdedPublicCluster(): PlayerClusterDocument {
   return {
     format: 'ttrpg-cluster-control-player',
-    version: 3,
+    version: 4,
+    annotations: [],
     routeBranches: [],
     title: 'Public Cluster',
     systems: [{
       id: 'system-1',
       position: { x: 0, y: 0 },
+      annotations: [],
       disclosure: 'revealed',
       type: 'star-system',
       label: 'Aster',
@@ -58,7 +60,8 @@ test('public cluster cards are compact while Warden and Unknown footprints stay 
 
   const document: PlayerClusterDocument = {
     format: 'ttrpg-cluster-control-player',
-    version: 3,
+    version: 4,
+    annotations: [],
     routeBranches: [],
     title: 'Public Reach',
     systems: [
@@ -66,6 +69,7 @@ test('public cluster cards are compact while Warden and Unknown footprints stay 
       {
         id: 'system-2',
         position: { x: 300, y: 0 },
+        annotations: [],
         disclosure: 'revealed',
         type: 'star-system',
         label: 'Aster',
@@ -107,6 +111,7 @@ test('only routes occluded by overlapping endpoints or a covered Unknown destina
   const system = (id: string, x: number): PlayerClusterDocument['systems'][number] => ({
     id,
     position: { x, y: 0 },
+    annotations: [],
     disclosure: 'revealed',
     type: 'star-system',
     label: id,
@@ -120,7 +125,8 @@ test('only routes occluded by overlapping endpoints or a covered Unknown destina
   }
   const cluster = (systems: PlayerClusterDocument['systems'], routes: PlayerClusterDocument['routes']): PlayerClusterDocument => ({
     format: 'ttrpg-cluster-control-player',
-    version: 3,
+    version: 4,
+    annotations: [],
     routeBranches: [],
     title: 'Public Reach',
     systems,
@@ -170,6 +176,7 @@ test('unresolved destination captions mirror around a covering card or paint in 
   const system = (id: string, x: number, y: number): PlayerClusterDocument['systems'][number] => ({
     id,
     position: { x, y },
+    annotations: [],
     disclosure: 'revealed',
     type: 'star-system',
     label: id,
@@ -177,7 +184,8 @@ test('unresolved destination captions mirror around a covering card or paint in 
   })
   const document = (cards: PlayerClusterDocument['systems']): PlayerClusterDocument => ({
     format: 'ttrpg-cluster-control-player',
-    version: 3,
+    version: 4,
+    annotations: [],
     routeBranches: [],
     title: 'Caption Reach',
     systems: [system('system-1', 0, 0), ...cards],

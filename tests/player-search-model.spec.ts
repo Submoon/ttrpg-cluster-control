@@ -7,7 +7,8 @@ import { playerFieldFilterId, playerFieldFilterOptions, playerObjectMatchesField
 function playerDocument(): PlayerClusterDocument {
   return {
     format: 'ttrpg-cluster-control-player',
-    version: 3,
+    version: 4,
+    annotations: [],
     routeBranches: [],
     title: 'Starlight Expanse',
     systems: [
@@ -22,6 +23,7 @@ function playerDocument(): PlayerClusterDocument {
       {
         id: 'system-public',
         position: { x: 2, y: 2 },
+        annotations: [],
         disclosure: 'revealed',
         type: 'star-system',
         label: 'Vesper',
