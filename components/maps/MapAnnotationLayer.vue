@@ -53,15 +53,10 @@
 
 <script setup lang="ts">
 import { computed } from 'vue'
-import {
-  annotationCircleRadius,
-  annotationGeometryPoints,
-  annotationRectangleBounds,
-  type AnnotationKind,
-  type MapAnnotation,
-} from '../../domain/map-annotations'
+import { annotationGeometryPoints, type MapAnnotation } from '../../domain/map-annotations'
 import type { Point } from '../../domain/workspace'
 import type { AnnotationDraft } from '../../composables/editor-workflows/useMapAnnotations'
+import { mapAnnotationShape } from '../../utils/map-annotation-geometry'
 
 const props = defineProps<{
   annotations: readonly MapAnnotation[]
@@ -91,10 +86,10 @@ const marks = computed(() => {
   const draft = props.draft
   const saved = props.annotations.flatMap(annotation => {
     if (annotation.id === draft?.editingId) return []
-    const shape = renderedShape(annotation.geometry.kind, annotationGeometryPoints(annotation.geometry), true)
+    const shape = mapAnnotationShape(annotation.geometry.kind, annotationGeometryPoints(annotation.geometry), true)
     return shape ? [{ id: annotation.id, color: annotation.color, label: annotation.label, shape, draft: false }] : []
   })
-  const shape = draft && renderedShape(draft.kind, previewPoints.value, draft.finished)
+  const shape = draft && mapAnnotationShape(draft.kind, previewPoints.value, draft.finished)
   if (draft && shape) {
     saved.push({
       id: draft.editingId ?? '',
@@ -107,50 +102,6 @@ const marks = computed(() => {
   return saved
 })
 
-function renderedShape(kind: AnnotationKind, points: readonly Point[], finished: boolean) {
-  const [first, second] = points
-  if (!first) return null
-  if (kind === 'text') return { tag: null, label: first }
-  if (!second) return null
-  switch (kind) {
-    case 'rectangle': {
-      const bounds = annotationRectangleBounds(first, second)
-      return {
-        tag: 'rect', paintClass: 'annotation-rectangle', attributes: bounds, closed: true,
-        label: { x: bounds.x + bounds.width / 2, y: bounds.y },
-      }
-    }
-    case 'circle': {
-      const radius = annotationCircleRadius(first, second)
-      return {
-        tag: 'circle', paintClass: 'annotation-circle', attributes: { cx: first.x, cy: first.y, r: radius }, closed: true,
-        label: { x: first.x, y: first.y - radius },
-      }
-    }
-    case 'line':
-      return {
-        tag: 'line', paintClass: 'annotation-line', attributes: { x1: first.x, y1: first.y, x2: second.x, y2: second.y },
-        closed: false, label: { x: (first.x + second.x) / 2, y: (first.y + second.y) / 2 },
-      }
-    case 'polygon': {
-      let left = first.x
-      let right = first.x
-      let top = first.y
-      for (const point of points) {
-        left = Math.min(left, point.x)
-        right = Math.max(right, point.x)
-        top = Math.min(top, point.y)
-      }
-      return {
-        tag: finished ? 'polygon' : 'polyline',
-        paintClass: finished ? 'annotation-polygon' : 'annotation-polyline',
-        attributes: { points: points.map(point => `${point.x},${point.y}`).join(' ') },
-        closed: finished,
-        label: { x: (left + right) / 2, y: top },
-      }
-    }
-  }
-}
 </script>
 
 <style scoped>

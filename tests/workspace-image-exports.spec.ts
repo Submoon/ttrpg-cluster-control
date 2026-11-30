@@ -1,7 +1,7 @@
 import { readFile } from 'node:fs/promises'
 import { exportJumpCluster, restoreJumpClusterBackup } from '../domain/workspace'
 import { expect, test } from './fixtures'
-import { openMapFilesSection } from './helpers'
+import { openMapFilesSection, wardenMap, workspaceNavigation } from './helpers'
 import { importCampaignWorkspace } from './scenarios/campaign-workspace'
 import campaignBaselineFixture from './fixtures/workspace-data-campaign-baseline.json' with { type: 'json' }
 import { workspaceWithRouteObjects } from './support/route-objects-fixture'
@@ -12,7 +12,46 @@ test('a Warden downloads the Cluster overview and the named Zone interior', asyn
   const routeId = campaign.cluster.routes[0]!.id
   root.locationKey = 'VES-99'
   campaign.cluster.routeContents[routeId] = branch
+  campaign.cluster.annotations.push(
+    {
+      id: 'trade-limit',
+      geometry: { kind: 'line', endpoints: [{ x: 130, y: 370 }, { x: 430, y: 370 }] },
+      label: 'Private <trade> boundary', color: '#157c9e', playerShared: false,
+    },
+    {
+      id: 'corridor',
+      geometry: { kind: 'polygon', vertices: [{ x: 615, y: 325 }, { x: 655, y: 400 }, { x: 575, y: 395 }] },
+      label: 'Shared corridor', color: '#8b54bf', playerShared: true,
+    },
+  )
+  campaign.cluster.systems.find(system => system.name === 'Vesper Prime')!.annotations.push(
+    {
+      id: 'vesper-survey',
+      geometry: { kind: 'rectangle', corners: [{ x: 610, y: 495 }, { x: 1080, y: 760 }] },
+      label: 'Survey bounds', color: '#287c56', playerShared: false,
+    },
+    {
+      id: 'vesper-beacon',
+      geometry: { kind: 'circle', center: { x: 190, y: 540 }, radiusPoint: { x: 300, y: 540 } },
+      label: 'Beacon radius', color: '#c14062', playerShared: true,
+    },
+    {
+      id: 'vesper-checklist',
+      geometry: { kind: 'text', anchor: { x: 775, y: 775 } },
+      label: 'Check & report', color: '#b45309', playerShared: false,
+    },
+  )
+  await page.emulateMedia({ colorScheme: 'dark' })
   await importCampaignWorkspace(page, exportJumpCluster(campaign), { width: 390, height: 844 })
+  await expect(page.locator('html')).toHaveClass(/\bdark\b/)
+
+  const tools = workspaceNavigation(page)
+  await tools.getByRole('button', { name: 'Annotate map' }).click()
+  await tools.getByRole('combobox', { name: 'Saved annotations' }).click()
+  await page.getByRole('option', { name: 'Private <trade> boundary' }).click()
+  await tools.getByRole('button', { name: 'Edit annotation' }).click()
+  await tools.getByRole('textbox', { name: 'Annotation label' }).fill('Unapplied trade draft')
+  await expect(wardenMap(page).getByText('Unapplied trade draft', { exact: true })).toBeVisible()
 
   const overview = await openMapFilesSection(page, 'Export an image')
   const clusterDownload = page.waitForEvent('download')
@@ -45,6 +84,12 @@ test('a Warden downloads the Cluster overview and the named Zone interior', asyn
     interactiveContent: 0,
   })
   expect(clusterText).not.toContain(root.description)
+  expect(await readAnnotationPaint(page, clusterText)).toEqual([
+    { shape: 'line', text: 'Private <trade> boundary', color: 'rgb(21, 124, 158)', halo: 'rgb(12, 23, 25)' },
+    { shape: 'polygon', text: 'Shared corridor', color: 'rgb(139, 84, 191)', halo: 'rgb(12, 23, 25)' },
+  ])
+  await tools.getByRole('button', { name: 'Cancel', exact: true }).click()
+  await tools.getByRole('button', { name: 'Select', exact: true }).click()
 
   const clusterPngMenu = await openMapFilesSection(page, 'Export an image')
   const clusterPngDownload = page.waitForEvent('download')
@@ -62,6 +107,7 @@ test('a Warden downloads the Cluster overview and the named Zone interior', asyn
   await expect(systems.getByRole('menuitem', { name: 'Harrow', exact: true })).toHaveCount(0)
   await systems.getByRole('menuitem', { name: 'Vesper Prime', exact: true }).press('Enter')
 
+  await images.getByRole('menuitemcheckbox', { name: 'Light for printing', exact: true }).click()
   const svgDownload = page.waitForEvent('download')
   await images.getByRole('menuitem', { name: 'Warden SVG', exact: true }).press('Enter')
   const svg = await svgDownload
@@ -82,8 +128,14 @@ test('a Warden downloads the Cluster overview and the named Zone interior', asyn
   expect(scene.frames).toBe(0)
   expect(scene.captions).toEqual(expect.arrayContaining(['Jump-1', 'Harrow']))
   expect(scene.routeObjects).toBe(0)
+  expect(await readAnnotationPaint(page, text)).toEqual([
+    { shape: 'rect', text: 'Survey bounds', color: 'rgb(40, 124, 86)', halo: 'rgb(245, 244, 238)' },
+    { shape: 'circle', text: 'Beacon radius', color: 'rgb(193, 64, 98)', halo: 'rgb(245, 244, 238)' },
+    { shape: undefined, text: 'Check & report', color: 'color(srgb 0.59451 0.298039 0.0627451)', halo: 'rgb(245, 244, 238)' },
+  ])
 
   const pngMenu = await openMapFilesSection(page, 'Export an image')
+  await pngMenu.getByRole('menuitemcheckbox', { name: 'Light for printing', exact: true }).click()
   const pngDownload = page.waitForEvent('download')
   await pngMenu.getByRole('menuitem', { name: 'Warden PNG', exact: true }).click()
   const png = await pngDownload
@@ -95,4 +147,35 @@ test('a Warden downloads the Cluster overview and the named Zone interior', asyn
   expect(Math.max(width, height)).toBeGreaterThan(1400)
   expect(Math.max(width, height)).toBeLessThanOrEqual(4096)
   expect(width * height).toBeLessThanOrEqual(4_194_304)
+  const beaconStrokePixels = await page.evaluate(async (encoded) => {
+    const bytes = Uint8Array.from(atob(encoded), char => char.charCodeAt(0))
+    const bitmap = await createImageBitmap(new Blob([bytes], { type: 'image/png' }))
+    const canvas = new OffscreenCanvas(bitmap.width, bitmap.height)
+    const context = canvas.getContext('2d')!
+    context.drawImage(bitmap, 0, 0)
+    const { data } = context.getImageData(0, 0, canvas.width, canvas.height)
+    let count = 0
+    for (let index = 0; index < data.length; index += 4) {
+      if (data[index] === 193 && data[index + 1] === 64 && data[index + 2] === 98 && data[index + 3] === 255) count += 1
+    }
+    return count
+  }, bytes.toString('base64'))
+  expect(beaconStrokePixels).toBeGreaterThan(10)
+  await testInfo.attach('annotated-warden-zone-print', { body: bytes, contentType: 'image/png' })
 })
+
+async function readAnnotationPaint(page: import('@playwright/test').Page, source: string) {
+  return page.evaluate((source) => {
+    const image = new DOMParser().parseFromString(source, 'image/svg+xml')
+    return [...image.querySelectorAll('[data-annotation-id]')].map(mark => {
+      const geometry = mark.querySelector<SVGElement>('.annotation-stroke')
+      const label = mark.querySelector<SVGElement>('text')
+      return {
+        shape: geometry?.localName,
+        text: label?.textContent,
+        color: geometry?.style.stroke ?? label?.style.fill,
+        halo: label?.style.stroke,
+      }
+    })
+  }, source)
+}
