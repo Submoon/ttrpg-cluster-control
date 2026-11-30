@@ -8,13 +8,15 @@ import { projectPlayerContinuousRouteEndpoints } from '../utils/player-continuou
 function publicDocument(): PlayerClusterDocument {
   return {
     format: 'ttrpg-cluster-control-player',
-    version: 3,
+    version: 4,
+    annotations: [],
     routeBranches: [],
     title: 'Pilgrim Reach',
     systems: [
       {
         id: 'system-1',
         position: { x: 100, y: 200 },
+        annotations: [],
         disclosure: 'revealed',
         type: 'star-system',
         label: 'Vesper',
@@ -36,6 +38,7 @@ function publicDocument(): PlayerClusterDocument {
       {
         id: 'system-2',
         position: { x: 700, y: 420 },
+        annotations: [],
         disclosure: 'revealed',
         type: 'star-system',
         label: 'Morrow',

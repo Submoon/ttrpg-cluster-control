@@ -64,7 +64,7 @@ import type { Point } from '../../domain/workspace'
 import type { AnnotationDraft } from '../../composables/editor-workflows/useMapAnnotations'
 
 const props = defineProps<{
-  annotations: readonly MapAnnotation[]
+  annotations: readonly Pick<MapAnnotation, 'id' | 'geometry' | 'label' | 'color'>[]
   draft?: AnnotationDraft | null
   cursor?: Point | null
   selectedId?: string
