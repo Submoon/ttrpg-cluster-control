@@ -1,6 +1,7 @@
 ---
 title: Publish annotations in player maps, documents, and links
-status: open
+status: in-progress
+assignee: Codex
 type: implementation
 specification: ../spec.md
 baseline: ef176ef570b436c07d518077fb90a212a884694d
