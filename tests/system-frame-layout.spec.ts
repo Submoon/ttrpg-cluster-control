@@ -27,6 +27,7 @@ const system: StarSystem = {
   id: 'frame-system',
   name: 'Frame System',
   publication: 'revealed',
+    annotations: [],
   objects: [],
   orbits: [],
 }

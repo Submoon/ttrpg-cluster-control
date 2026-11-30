@@ -56,6 +56,7 @@ test('an object branch follows hosted Orbits and excludes parents, siblings, Sta
   const leaf = object('leaf', 'base', { kind: 'orbit', orbitId: 'nested-ring' })
   const system: StarSystem = {
     publication: 'hidden',
+    annotations: [],
     id: 'system',
     name: 'Branch System',
     objects: [parent, station, target, sibling, nested, leaf],
@@ -78,6 +79,7 @@ test('a malformed hosted cycle is visited once per object and Orbit @pure', () =
   const child = object('child', 'moon', { kind: 'orbit', orbitId: 'target-ring' })
   const system: StarSystem = {
     publication: 'hidden',
+    annotations: [],
     id: 'system',
     name: 'Branch System',
     objects: [target, child],
@@ -99,6 +101,7 @@ test('branch bounds use exact diagonal ellipse extents @pure', () => {
   const orbit = hostedOrbit('target-ring', target.id)
   const system: StarSystem = {
     publication: 'hidden',
+    annotations: [],
     id: 'system',
     name: 'Branch System',
     objects: [target],

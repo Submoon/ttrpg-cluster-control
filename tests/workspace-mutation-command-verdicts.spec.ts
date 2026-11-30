@@ -1,6 +1,8 @@
 import { createPinia, setActivePinia } from 'pinia'
 import { ref, shallowRef } from 'vue'
 import { expect, test } from '@playwright/test'
+import type { MapAnnotation } from '../domain/map-annotations'
+import { projectWardenSystem } from '../utils/continuous-map-projection'
 import { createLocalWorkspace, type LocalWorkspace } from '../domain/workspace'
 import { useClusterSystemPlacement } from '../composables/editor-workflows/useClusterSystemPlacement'
 import { createContinuousOrbitAdjustmentController } from '../composables/editor-workflows/continuous-orbit-adjustments'
@@ -17,9 +19,25 @@ function deferred<T>() {
   return { promise, resolve }
 }
 
-test('a map move publishes before its durable acknowledgement and keeps awaiting save @pure', async () => {
+test('moving a Zone keeps annotation coordinates and awaits durable save @pure', async () => {
   setActivePinia(createPinia())
-  const workspace = ref<LocalWorkspace | null>(createLocalWorkspace('Kestrel Reach', 'Vesper'))
+  const initial = createLocalWorkspace('Kestrel Reach', 'Vesper')
+  const zone = initial.cluster.systems[0]!
+  const local: MapAnnotation = {
+    id: 'zone-belt',
+    label: 'Survey belt',
+    geometry: { kind: 'rectangle', corners: [{ x: 480, y: 280 }, { x: 1480, y: 430 }] },
+    color: '#146376',
+    playerShared: true,
+  }
+  const cluster: MapAnnotation = {
+    ...local,
+    id: 'cluster-belt',
+    geometry: { kind: 'rectangle', corners: [{ x: 400, y: 300 }, { x: 500, y: 380 }] },
+  }
+  zone.annotations.push(local)
+  initial.cluster.annotations.push(cluster)
+  const workspace = ref<LocalWorkspace | null>(initial)
   const durable = deferred<void>()
   let revision = 0
   const mutations = createWorkspaceHistoryCoordinator({
@@ -61,7 +79,21 @@ test('a map move publishes before its durable acknowledgement and keeps awaiting
   })
   await expect.poll(() => workspace.value?.layout.systemPositions[systemId]).toEqual({ x: 0.72, y: 0.28 })
 
-  expect(workspace.value?.layout.systemPositions[systemId]).toEqual({ x: 0.72, y: 0.28 })
+  const moved = workspace.value!
+  const movedZone = moved.cluster.systems[0]!
+  expect(movedZone.annotations).toEqual([local])
+  expect(moved.cluster.annotations).toEqual([cluster])
+  const projection = projectWardenSystem(movedZone, moved.layout.systemPositions[systemId]!, moved.layout)
+  const rectangle = movedZone.annotations[0]?.geometry
+  if (rectangle?.kind !== 'rectangle') throw new Error('The moved Zone is missing its rectangle.')
+  const [localFirst, localOpposite] = rectangle.corners
+  const first = projection.projectLocalPoint(localFirst)
+  const opposite = projection.projectLocalPoint(localOpposite)
+  expect(first.x).toBeCloseTo(641.92)
+  expect(first.y).toBeCloseTo(199.04)
+  expect(opposite.x).toBeCloseTo(841.92)
+  expect(opposite.y).toBeCloseTo(229.04)
+  expect(projection.envelope.x + projection.envelope.width).toBeLessThan(opposite.x)
   expect(completed).toBe(false)
   expect(editorError.value).toBe('')
 
