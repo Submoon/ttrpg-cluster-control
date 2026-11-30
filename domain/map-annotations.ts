@@ -6,6 +6,14 @@ import { isSafeClusterScenePoint } from '../utils/cluster-map-geometry'
 export const DEFAULT_ANNOTATION_COLOR = '#b45309'
 export const MAX_ANNOTATION_LABEL_LENGTH = 160
 
+export const ANNOTATION_COLOR_PALETTE = [
+  { label: 'Default', value: DEFAULT_ANNOTATION_COLOR },
+  { label: 'Blue', value: '#157c9e' },
+  { label: 'Green', value: '#287c56' },
+  { label: 'Violet', value: '#8b54bf' },
+  { label: 'Rose', value: '#c14062' },
+]
+
 /** Opposite corners are retained in placement order, in the owning map's scene coordinates. */
 export type RectangleAnnotationGeometry = {
   kind: 'rectangle'

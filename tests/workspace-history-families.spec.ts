@@ -14,10 +14,12 @@ import {
   planMapEntityDeletion,
   prepareJsonImport,
   removeCustomFieldDefinition,
+  restoreJumpClusterBackup,
   restoreLocalWorkspace,
   updateCustomFieldApplicability,
   updateCustomFieldType,
   type LocalWorkspace,
+  type Point,
   type StarSystem,
 } from '../domain/workspace'
 import { createWorkspaceHistoryCoordinator } from '../composables/editor-workflows/workspace-mutations'
@@ -140,6 +142,60 @@ test('a canceled rectangle leaves history intact and saving or deleting one rect
     expect(annotations.saved.value).toEqual(beforeDeletion)
     await harness.history.redo()
     expect(annotations.saved.value).toEqual(beforeDeletion.slice(1))
+  } finally {
+    harness.history.dispose()
+  }
+})
+
+test('editing rectangle geometry and text previews in place, cancels cleanly and applies once @pure', async () => {
+  const workspace = createLocalWorkspace('Kestrel Reach', 'Vesper')
+  const saved = {
+    id: 'rectangle-to-edit',
+    geometry: { kind: 'rectangle' as const, corners: [{ x: 30, y: 40 }, { x: 100, y: 110 }] as [Point, Point] },
+    label: 'Survey boundary',
+    color: '#b45309',
+    playerShared: true,
+  }
+  const initial = { ...workspace, cluster: { ...workspace.cluster, annotations: [saved] } }
+  const harness = makeFileActions(initial)
+  const annotations = useMapAnnotations(harness.workspace, harness.history, () => true)
+
+  try {
+    annotations.selectedId.value = saved.id
+    annotations.editSelected()
+    annotations.moveCorner(0)
+    annotations.placePoint({ x: 20, y: 15 })
+    annotations.setLabel('Draft boundary')
+    expect(annotations.draft.value).toMatchObject({ firstCorner: { x: 20, y: 15 }, label: 'Draft boundary' })
+    expect(harness.workspace.value).toEqual(initial)
+    annotations.cancel()
+    expect(annotations.draft.value).toBeNull()
+    expect(harness.history.getStatus().undoDepth).toBe(0)
+
+    annotations.editSelected()
+    annotations.moveCorner(1)
+    annotations.placePoint({ x: 125, y: 140 })
+    annotations.setLabel('')
+    annotations.setColor('#157c9e')
+    annotations.setColor('#b45309')
+    expect(annotations.draft.value?.color).toBe('#b45309')
+    annotations.setColor('#157c9e')
+    await annotations.save()
+    const edited = {
+      ...saved,
+      geometry: { kind: 'rectangle', corners: [{ x: 30, y: 40 }, { x: 125, y: 140 }] },
+      label: '',
+      color: '#157c9e',
+    }
+    expect(annotations.saved.value).toEqual([edited])
+    const backup = exportJumpCluster(harness.workspace.value!)
+    expect(restoreJumpClusterBackup(JSON.parse(JSON.stringify(backup))).cluster.annotations).toEqual([edited])
+    expect(annotations.draft.value).toBeNull()
+    expect(harness.history.getStatus().undoDepth).toBe(1)
+    await harness.history.undo()
+    expect(annotations.saved.value).toEqual([saved])
+    await harness.history.redo()
+    expect(annotations.saved.value).toEqual([edited])
   } finally {
     harness.history.dispose()
   }
