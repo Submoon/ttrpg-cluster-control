@@ -454,6 +454,7 @@ test('touch takeover cancels Move previews, resumes Add Orbit after pinch, and p
       await tapControl('Finish polygon')
       await tapControl('Save annotation')
 
+      await expect(dock.getByRole('button', { name: 'Draw polygon', exact: true })).toBeVisible()
       const polygon = map.locator('polygon.annotation-polygon')
       await expect(polygon).toBeVisible()
       await expect.poll(async () => polygon.evaluate((element: SVGPolygonElement) => element.points.numberOfItems)).toBe(3)
