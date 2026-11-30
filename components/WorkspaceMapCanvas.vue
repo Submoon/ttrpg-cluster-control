@@ -74,7 +74,7 @@
       :get-usable-client-rect="measureUnobstructedClientRect"
       :initial-viewport="props.initialViewport"
       touch-navigation
-      @annotation-point="emit('annotation-point', $event)"
+      @annotation-point="(point, zoneAtPointId, ownerLocalPoint) => emit('annotation-point', point, zoneAtPointId, ownerLocalPoint)"
       @activate-system="handleSystemActivation"
       @select-object="(systemId, objectId) => emit('select-continuous-object', systemId, objectId, props.mode !== 'move')"
       @select-route-object="(routeId, objectId) => emit('select-route-object', routeId, objectId)"
@@ -350,7 +350,7 @@ const emit = defineEmits<{
   'move-system': [id: string, position: Point]
   'move-unresolved-exit': [id: string, position: Point]
   'move-target': [point: Point]
-  'annotation-point': [point: Point]
+  'annotation-point': [point: Point, zoneAtPointId?: string, ownerLocalPoint?: Point]
   'move-nudge': [delta: Point]
   'cancel-map-move': []
   'cluster-target': [point: Point, systemIds: string[]]

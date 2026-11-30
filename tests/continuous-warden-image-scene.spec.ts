@@ -134,6 +134,7 @@ test('selected-system export fits the supplied label metrics independently of th
     id: 'selected',
     name: 'Selected Zone',
     publication: 'hidden',
+    annotations: [],
     objects: [],
     orbits: [],
   }

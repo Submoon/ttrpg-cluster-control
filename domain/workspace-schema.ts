@@ -137,6 +137,7 @@ export function isStarSystem(value: unknown): value is StarSystem {
     || !isPublicationMode(publication)
     || !isArrayOf(objects, isSystemObject)
     || !isArrayOf(orbits, isOrbit)
+    || !isMapAnnotationCollection(value.annotations)
   ) {
     return false
   }
@@ -336,7 +337,7 @@ function isStoredLocalWorkspace(
 ): value is StoredLocalWorkspace {
   if (
     !isRecord(value)
-    || value.version !== 8
+    || value.version !== 9
     || typeof value.id !== 'string'
     || !value.id
     || (!allowLegacyLayout && value.objectFieldSettings === undefined)
@@ -453,9 +454,11 @@ function isStoredLocalWorkspace(
       entityIds.add(entity.id)
     }
   }
-  for (const annotation of annotations) {
-    if (entityIds.has(annotation.id)) return false
-    entityIds.add(annotation.id)
+  for (const collection of [annotations, ...systems.map(system => system.annotations)]) {
+    for (const annotation of collection) {
+      if (entityIds.has(annotation.id)) return false
+      entityIds.add(annotation.id)
+    }
   }
 
   const positions = systemPositionsValue
@@ -854,7 +857,7 @@ export function restoreLocalWorkspace(value: unknown): LocalWorkspace | null {
           : system),
       },
     }
-  } else if (!isVersionThree && version !== 4 && version !== 5 && version !== 6 && version !== 7 && version !== 8) {
+  } else if (!isVersionThree && version !== 4 && version !== 5 && version !== 6 && version !== 7 && version !== 8 && version !== 9) {
     return null
   }
 
@@ -865,19 +868,19 @@ export function restoreLocalWorkspace(value: unknown): LocalWorkspace | null {
   const restored = isUnversionedLegacy
     ? withDefaultJumpLevels(withoutLegacyObjectApplicabilityTargets(currentValue))
     : currentValue
-  const routeShape = version === 5 || version === 6 || version === 7 || version === 8
+  const routeShape = version === 5 || version === 6 || version === 7 || version === 8 || version === 9
     ? restored : migrateLegacyWorkspaceRouteShape(restored)
-  const keyShape = version === 6 || version === 7 || version === 8
+  const keyShape = version === 6 || version === 7 || version === 8 || version === 9
     ? routeShape : migrateLegacyWorkspaceLocationKeys(routeShape)
-  const contentsShape = version === 7 || version === 8 ? keyShape : addLegacyRouteContents(keyShape)
-  const current = version === 8 ? contentsShape : addLegacyAnnotations(contentsShape)
+  const contentsShape = version === 7 || version === 8 || version === 9 ? keyShape : addLegacyRouteContents(keyShape)
+  const current = version === 9 ? contentsShape : addLegacyAnnotations(contentsShape, version === 8)
   if (!current || !isStoredLocalWorkspace(current, isUnversionedLegacy)) {
     return null
   }
 
   const workspace = normalizedWorkspaceLayout(current)
   if (!workspace) return null
-  if (version === 6 || version === 7 || version === 8) return hasValidZonePlacements(workspace) ? workspace : null
+  if (version === 6 || version === 7 || version === 8 || version === 9) return hasValidZonePlacements(workspace) ? workspace : null
   if (clusterObjects(workspace.cluster).some(object => Object.hasOwn(object, 'legacyZonePlacement'))) return null
   const migrated = retainLegacyZonePlacements(workspace)
   return hasValidZonePlacements(migrated) ? migrated : null
@@ -890,9 +893,18 @@ function addLegacyRouteContents(value: unknown): unknown {
   return { ...value, version: 7, cluster: { ...value.cluster, routeContents: {} } }
 }
 
-function addLegacyAnnotations(value: unknown): unknown {
-  if (!isRecord(value) || !isRecord(value.cluster)) return null
-  return { ...value, version: 8, cluster: { ...value.cluster, annotations: [] } }
+function addLegacyAnnotations(value: unknown, keepClusterAnnotations: boolean): unknown {
+  if (!isRecord(value) || !isRecord(value.cluster) || !Array.isArray(value.cluster.systems)) return null
+  const cluster = value.cluster
+  return {
+    ...value,
+    version: 9,
+    cluster: {
+      ...cluster,
+      annotations: keepClusterAnnotations ? cluster.annotations : [],
+      systems: value.cluster.systems.map(system => isRecord(system) ? { ...system, annotations: [] } : system),
+    },
+  }
 }
 
 function normalizedWorkspaceLayout(current: StoredLocalWorkspace): LocalWorkspace | null {

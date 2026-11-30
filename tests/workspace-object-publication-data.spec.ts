@@ -107,7 +107,7 @@ test('version 8 object publication survives snapshots and full-map imports with 
 
   const snapshot = createWorkspaceSnapshot(source)
   const restored = restoreLocalWorkspace(snapshot)
-  expect(snapshot.version).toBe(8)
+  expect(snapshot.version).toBe(9)
   expect(restored?.cluster.systems[0]?.objects[1]?.publication).toBe('revealed')
 
   const destinationStart = createLocalWorkspace('Destination Reach', 'Vesper')
@@ -121,7 +121,7 @@ test('version 8 object publication survives snapshots and full-map imports with 
   const importedCurrent = prepareJsonImport(destination, clusterExport)
   const copiedSystem = importedCurrent.workspace.cluster.systems[1]!
   const copiedPlanet = copiedSystem.objects.find(object => object.subtype === 'planet')!
-  expect(clusterExport.version).toBe(8)
+  expect(clusterExport.version).toBe(9)
   expect(copiedSystem.publication).toBe('revealed')
   expect(copiedPlanet.publication).toBe('revealed')
   expect(copiedPlanet.id).not.toBe(planet.id)
@@ -132,7 +132,7 @@ test('version 8 object publication survives snapshots and full-map imports with 
   const systemExport = exportStarSystem(source, system.id)
   const importedStandalone = prepareJsonImport(destination, systemExport)
   const standaloneSystem = importedStandalone.workspace.cluster.systems[1]!
-  expect(systemExport.version).toBe(5)
+  expect(systemExport.version).toBe(6)
   expect(standaloneSystem.objects.find(object => object.subtype === 'planet')?.publication).toBe('revealed')
   expect(standaloneSystem.objects.find(object => object.subtype === 'planet')?.placement)
     .toEqual({ kind: 'orbit', orbitId: standaloneSystem.orbits[0]?.id })
