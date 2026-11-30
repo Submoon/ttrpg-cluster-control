@@ -31,13 +31,15 @@ function publicJumpPoint(label: string, x: number, y: number): PlayerObjectMarke
 function publicDocument(): PlayerClusterDocument {
   return {
     format: 'ttrpg-cluster-control-player',
-    version: 3,
+    version: 4,
+    annotations: [],
     routeBranches: [],
     title: 'Public <Reach>',
     systems: [
       {
         id: 'system-1',
         position: { x: 400, y: 200 },
+        annotations: [],
         disclosure: 'revealed',
         type: 'star-system',
         label: 'River & Vale',
@@ -58,6 +60,7 @@ function publicDocument(): PlayerClusterDocument {
       {
         id: 'system-2',
         position: { x: 2600, y: 500 },
+        annotations: [],
         disclosure: 'revealed',
         type: 'star-system',
         label: 'Remote Reach',
@@ -72,6 +75,7 @@ function publicDocument(): PlayerClusterDocument {
       {
         id: 'system-4',
         position: { x: 100, y: 450 },
+        annotations: [],
         disclosure: 'revealed',
         type: 'star-system',
         label: 'Empty Reach',

@@ -11,6 +11,7 @@ import {
   selectDraftPublication,
   waitForWorkspaceSaved,
   wardenMap,
+  workspaceNavigation,
 } from './helpers'
 import campaignBaselineFixture from './fixtures/workspace-data-campaign-baseline.json' with { type: 'json' }
 import { workspaceWithRouteObjects } from './support/route-objects-fixture'
@@ -23,8 +24,31 @@ test('published player content opens in a separate browser context and survives 
   const publicText = 'A sheltered landing basin.'
   const privateNotes = 'GM ONLY: smuggler entrance'
   const publicTitle = 'Survey chart'
+  const regionalLabel = 'Survey corridor'
+  const localLabel = 'Landing zone boundary'
   const { root } = workspaceWithRouteObjects()
   const campaign = restoreJumpClusterBackup(campaignBaselineFixture)
+  const vesper = campaign.cluster.systems.find(system => system.name === 'Vesper Prime')!
+  campaign.cluster.annotations = [{
+    id: 'private-source-corridor',
+    geometry: { kind: 'line', endpoints: [{ x: 350, y: 270 }, { x: 510, y: 280 }] },
+    label: regionalLabel,
+    color: '#157c9e',
+    playerShared: false,
+  }, {
+    id: 'private-source-canary',
+    geometry: { kind: 'text', anchor: { x: 520000, y: 300 } },
+    label: 'GM route annotation',
+    color: '#8b54bf',
+    playerShared: false,
+  }]
+  vesper.annotations = [{
+    id: 'private-source-boundary',
+    geometry: { kind: 'rectangle', corners: [{ x: 200, y: 180 }, { x: 360, y: 320 }] },
+    label: localLabel,
+    color: '#287c56',
+    playerShared: true,
+  }]
   campaign.cluster.routeContents[campaign.cluster.routes[0]!.id] = {
     objects: [{ ...root, publication: 'revealed' }],
     orbits: [],
@@ -69,15 +93,42 @@ test('published player content opens in a separate browser context and survives 
   await page.getByRole('button', { name: 'Set Jump Route visibility to Shared', exact: true }).click()
   await waitForWorkspaceSaved(page)
 
+  const dock = workspaceNavigation(page)
+  await dock.getByRole('button', { name: 'Annotate map', exact: true }).click()
+  const annotationControls = dock.getByRole('region', { name: 'Map annotation controls' })
+  await annotationControls.getByRole('combobox', { name: 'Saved annotations' }).click()
+  await page.getByRole('option', { name: regionalLabel, exact: true }).click()
+  const publish = annotationControls.getByRole('button', { name: 'Publish annotation', exact: true })
+  const unpublish = annotationControls.getByRole('button', { name: 'Unpublish annotation', exact: true })
+  await publish.click()
+  await waitForWorkspaceSaved(page)
+  await expect(unpublish).toBeVisible()
+  await unpublish.click()
+  await waitForWorkspaceSaved(page)
+  await expect(publish).toBeVisible()
+  await page.getByRole('button', { name: /^Undo: Unpublish annotation/ }).click()
+  await waitForWorkspaceSaved(page)
+  await expect(unpublish).toBeVisible()
+  await page.getByRole('button', { name: /^Redo: Unpublish annotation/ }).click()
+  await waitForWorkspaceSaved(page)
+  await expect(publish).toBeVisible()
+  await page.getByRole('button', { name: /^Undo: Unpublish annotation/ }).click()
+  await waitForWorkspaceSaved(page)
+
   const preview = await openPlayerPreview(page)
   const closePreview = preview.getByRole('button', { name: 'Close player preview', exact: true })
   await expect(closePreview).toBeFocused()
   const previewMap = preview.getByRole('region', { name: 'Player-visible continuous map', exact: true })
   await expect(previewMap.locator('[data-gm-publication-admin]')).toHaveCount(0)
+  await expect(previewMap.getByText(regionalLabel, { exact: true })).toBeVisible()
+  await expect(previewMap.getByText(localLabel, { exact: true })).toHaveCount(0)
+  await expect(previewMap.getByText('GM route annotation', { exact: true })).toHaveCount(0)
   await expect(previewMap.getByRole('button', { name: /Jump Level 1 from/ })).toBeVisible()
   await previewMap.locator('.player-continuous-name-target')
     .and(previewMap.getByRole('button', { name: 'Inspect Vesper Prime', exact: true })).press('Enter')
   await previewMap.getByRole('button', { name: 'Center selection', exact: true }).click()
+  await expect(previewMap.getByText(localLabel, { exact: true })).toBeVisible()
+  await expect(previewMap.getByText(regionalLabel, { exact: true })).toHaveCSS('pointer-events', 'none')
   await previewMap.getByRole('button', { name: 'Inspect Iria', exact: true }).press('Enter')
   const publicInspector = preview.getByRole('region', { name: 'Player object details', exact: true })
   await expect(publicInspector).toContainText(publicText)
@@ -98,6 +149,8 @@ test('published player content opens in a separate browser context and survives 
   expect(json).not.toContain(root.description)
   expect(json).toContain(publicText)
   expect(json).not.toContain(privateNotes)
+  expect(json).not.toMatch(/private-source|GM route annotation|520000/)
+  expect(document.annotations.map(annotation => annotation.label)).toEqual([regionalLabel])
 
   const links = await openMapFilesSection(page, 'Share with players', 'keyboard')
   await links.getByRole('menuitem', { name: 'Generate player link', exact: true }).press('Enter')
@@ -117,6 +170,8 @@ test('published player content opens in a separate browser context and survives 
       .and(map.getByRole('button', { name: 'Inspect Vesper Prime', exact: true }))).toBeVisible()
     await expect(map.getByRole('button', { name: /Jump Level 1 from/ })).toBeVisible()
     await expect(map.getByRole('button', { name: `Inspect ${root.name}`, exact: true })).toBeVisible()
+    await expect(map.getByText(regionalLabel, { exact: true })).toBeVisible()
+    await expect(map.getByText(localLabel, { exact: true })).toHaveCount(0)
   } finally {
     await context.close()
   }

@@ -16,7 +16,8 @@ import { fitMapViewport } from '../utils/map-zoom'
 function publicDocument(): PlayerClusterDocument {
   return {
     format: 'ttrpg-cluster-control-player',
-    version: 3,
+    version: 4,
+    annotations: [],
     routeBranches: [],
     title: 'Pilgrim Reach',
     systems: [
@@ -36,6 +37,7 @@ function publicDocument(): PlayerClusterDocument {
       {
         id: 'system-3',
         position: { x: 900, y: 500 },
+        annotations: [],
         disclosure: 'revealed',
         type: 'star-system',
         label: 'Vesper',
@@ -63,6 +65,7 @@ function publicDocument(): PlayerClusterDocument {
       {
         id: 'system-4',
         position: { x: 1300, y: 750 },
+        annotations: [],
         disclosure: 'revealed',
         type: 'star-system',
         label: 'Empty Reach',
@@ -146,6 +149,35 @@ test('player continuous bounds and camera inputs ignore data outside the detache
 
   expect(extendedProjection.bounds).toEqual(publicProjection.bounds)
   expect(JSON.parse(JSON.stringify(extendedProjection.systems))).toEqual(JSON.parse(JSON.stringify(publicProjection.systems)))
+})
+
+test('Cluster Fit includes distant public annotations without changing Zone detail thresholds @pure', () => {
+  const document = publicDocument()
+  const baseline = projectPlayerContinuousMap(document)
+  const zone = document.systems[2]
+  if (zone?.disclosure !== 'revealed') throw new Error('Expected a Revealed Zone')
+  zone.annotations = [{
+    id: 'annotation-2',
+    geometry: { kind: 'circle', center: { x: 400, y: 280 }, radiusPoint: { x: 10_000, y: 280 } },
+    label: 'Zone limits',
+    color: '#287c56',
+  }]
+  document.annotations = [{
+    id: 'annotation-1',
+    geometry: { kind: 'text', anchor: { x: 120_000, y: -80_000 } },
+    label: 'Distant rendezvous',
+    color: '#157c9e',
+  }]
+  const annotated = projectPlayerContinuousMap(document)
+  expect(annotated.bounds.x).toBeLessThan(-1000)
+  expect(annotated.bounds.x + annotated.bounds.width).toBeGreaterThanOrEqual(120_000)
+  expect(annotated.bounds.y).toBeLessThanOrEqual(-80_000)
+  expect(annotated.systems[2]?.geometry?.envelope).toEqual(baseline.systems[2]?.geometry?.envelope)
+
+  const onlyAnnotation = projectPlayerContinuousMap({ ...document, systems: [], routes: [] })
+  expect(onlyAnnotation.bounds.x).toBeGreaterThan(119_950)
+  expect(onlyAnnotation.bounds.width).toBeGreaterThan(0)
+  expect(onlyAnnotation.bounds.height).toBeGreaterThan(0)
 })
 
 test('hidden source geometry cannot change the public continuous envelope or fit camera @pure', () => {

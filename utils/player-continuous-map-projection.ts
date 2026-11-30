@@ -1,5 +1,6 @@
 /** Continuous public scene projection from the detached, allowlisted player document. */
-import type { PlayerClusterDocument, PlayerSystemMarker } from '../domain/player-projection'
+import type { PlayerAnnotation, PlayerClusterDocument, PlayerSystemMarker } from '../domain/player-projection'
+import { annotationGeometryPoints } from '../domain/map-annotations'
 import type { Point } from '../domain/workspace-model'
 import { MAP_ZOOM_MAX_SCALE, type SvgViewportRect } from './map-zoom'
 import {
@@ -12,6 +13,7 @@ import { buildContinuousMapRouteGeometries } from './continuous-map-route-geomet
 import { projectPlayerContinuousRouteEndpoints } from './player-continuous-route-projection'
 import { playerRouteBranchBounds, projectPlayerRouteBranch } from './player-route-branch-geometry'
 import { mapImageBounds } from './map-image-scope'
+import { mapAnnotationShape } from './map-annotation-geometry'
 import { CLUSTER_ROUTE_PRESENTATION, clusterRoutePresentationLabel, clusterRoutePresentationLabelWidth } from './cluster-route-presentation'
 
 export interface PlayerContinuousSystemProjection {
@@ -21,6 +23,7 @@ export interface PlayerContinuousSystemProjection {
   anchor: Point
   /** Present only for Revealed systems; generic systems disclose only their public anchor. */
   geometry?: ContinuousWardenSystemProjection
+  annotations?: readonly PlayerAnnotation[]
 }
 
 export interface PlayerContinuousMapProjection {
@@ -97,6 +100,7 @@ export function projectPlayerContinuousMap(document: PlayerClusterDocument): Pla
       label: system.label,
       anchor: { ...system.position },
       geometry,
+      annotations: system.annotations,
     }
   })
 
@@ -131,17 +135,35 @@ export function projectPlayerContinuousMap(document: PlayerClusterDocument): Pla
     bottom = Math.max(bottom, envelope.y + envelope.height)
   }
 
+  const extraBounds: SvgViewportRect[] = []
+  for (const annotation of document.annotations) {
+    const bounds = annotationFitBounds(annotation)
+    if (bounds) extraBounds.push(bounds)
+  }
+  for (const system of systems) {
+    const projection = system.geometry
+    if (!projection) continue
+    for (const annotation of system.annotations ?? []) {
+      const bounds = annotationFitBounds(annotation, projection)
+      if (bounds) extraBounds.push(bounds)
+    }
+  }
+
   if (document.routeBranches.length) {
     const overviewRoutes = buildContinuousMapRouteGeometries(
       projectPlayerContinuousRouteEndpoints(renderableDocument, systems, new Set()),
     )
-    const branchBounds = document.routeBranches.map(branch => {
+    for (const branch of document.routeBranches) {
       const branchGeometry = projectPlayerRouteBranch(branch, overviewRoutes)
-      return branchGeometry ? playerRouteBranchBounds(branchGeometry) : null
-    })
+      const bounds = branchGeometry && playerRouteBranchBounds(branchGeometry)
+      if (bounds) extraBounds.push(bounds)
+    }
+  }
+
+  if (extraBounds.length) {
     const bounds = mapImageBounds([
       ...(systems.length ? [{ x: left, y: top, width: right - left, height: bottom - top }] : []),
-      ...branchBounds,
+      ...extraBounds,
     ])
     if (bounds) return { systems, routes, bounds }
   }
@@ -154,6 +176,21 @@ export function projectPlayerContinuousMap(document: PlayerClusterDocument): Pla
     systems,
     routes,
     bounds: { x: left, y: top, width: right - left, height: bottom - top },
+  }
+}
+
+function annotationFitBounds(annotation: PlayerAnnotation, projection?: ContinuousWardenSystemProjection): SvgViewportRect | null {
+  const shape = mapAnnotationShape(annotation.geometry.kind, annotationGeometryPoints(annotation.geometry), true)
+  if (!shape) return null
+  const { x, y, width, height } = shape.bounds
+  const position = projection ? projection.projectLocalPoint({ x, y }) : { x, y }
+  const scale = projection?.scale ?? 1
+  // An anchor or horizontal line still needs a nonzero fit rectangle.
+  return {
+    x: position.x - 1,
+    y: position.y - 1,
+    width: width * scale + 2,
+    height: height * scale + 2,
   }
 }
 
