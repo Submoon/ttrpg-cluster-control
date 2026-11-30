@@ -398,9 +398,11 @@
                   :selected-id="annotations.selectedId.value"
                   :busy="annotations.busy.value"
                   :error="annotations.error.value"
-                  @start-rectangle="startAnnotationRectangle"
+                  :can-finish="annotations.canFinish.value"
+                  @start="startAnnotation"
                   @edit="annotations.editSelected"
-                  @move-corner="moveAnnotationCorner"
+                  @move-point="moveAnnotationPoint"
+                  @finish="annotations.finish"
                   @label="annotations.setLabel"
                   @color="annotations.setColor"
                   @select="annotations.selectedId.value = $event"
@@ -795,7 +797,8 @@ import { provideEditorCommands } from '../composables/editor-workflows/editor-co
 import type { EntityContextTarget, PublicationMenuRequest } from '../composables/editor-workflows/publication-types'
 import { orbitBranchObjects } from '../utils/map-hierarchy'
 import { useEditorWorkflows } from '../composables/useEditorWorkflows'
-import { useMapAnnotations, type RectangleCorner } from '../composables/editor-workflows/useMapAnnotations'
+import { useMapAnnotations } from '../composables/editor-workflows/useMapAnnotations'
+import type { AnnotationKind } from '../domain/map-annotations'
 import { useLocalWorkspace } from '../composables/useLocalWorkspace'
 import { useWorkspaceFiles } from '../composables/useWorkspaceFiles'
 import { useWorkspaceRestore } from '../composables/useWorkspaceRestore'
@@ -2294,13 +2297,13 @@ async function changeMapMode(mode: 'select' | 'move' | 'annotate', isCurrent: ()
   await setMapMode(mode, isCurrent)
 }
 
-function startAnnotationRectangle(): void {
-  annotations.startRectangle()
+function startAnnotation(kind: AnnotationKind): void {
+  annotations.start(kind)
   mapControls.focusActiveMap()
 }
 
-function moveAnnotationCorner(corner: RectangleCorner): void {
-  annotations.moveCorner(corner)
+function moveAnnotationPoint(index: number): void {
+  annotations.movePoint(index)
   mapControls.focusActiveMap()
 }
 

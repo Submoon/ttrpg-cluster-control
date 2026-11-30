@@ -2,6 +2,7 @@
  * Validates and prepares an independent copy, remapping map IDs and merging compatible reusable field definitions.
  */
 import { customFieldApplicabilityTargetKey, nativePlayerFieldIds } from './workspace-model'
+import { annotationKindName, cloneAnnotationGeometry } from './map-annotations'
 import type {
   CustomFieldApplicabilityTarget,
   CustomFieldDefinition,
@@ -375,14 +376,11 @@ function remapImportedSystem(
   return {
     ...system,
     id: ids.get(system.id)!,
-    annotations: system.annotations.map(annotation => {
-      const [first, opposite] = annotation.geometry.corners
-      return {
-        ...annotation,
-        id: ids.get(annotation.id)!,
-        geometry: { ...annotation.geometry, corners: [{ ...first }, { ...opposite }] },
-      }
-    }),
+    annotations: system.annotations.map(annotation => ({
+      ...annotation,
+      id: ids.get(annotation.id)!,
+      geometry: cloneAnnotationGeometry(annotation.geometry),
+    })),
     objects: system.objects.map(object => {
       const copy: SystemObject = {
         ...object,
@@ -518,7 +516,11 @@ export function prepareJsonImport(
   const sourceEntities = [
     ...sourceSystems.flatMap(system => [
       { id: system.id, entity: 'Zone', name: system.name },
-      ...system.annotations.map(annotation => ({ id: annotation.id, entity: 'Map annotation', name: annotation.label || 'Rectangle' })),
+      ...system.annotations.map(annotation => ({
+        id: annotation.id,
+        entity: 'Map annotation',
+        name: annotation.label || annotationKindName(annotation.geometry.kind),
+      })),
       ...system.objects.map(object => ({ id: object.id, entity: object.subtype, name: object.name })),
       ...system.orbits.map(orbit => ({ id: orbit.id, entity: 'Orbit', name: `Orbit ${orbit.order}` })),
     ]),

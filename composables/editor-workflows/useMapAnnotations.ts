@@ -2,7 +2,10 @@ import { computed, ref, shallowRef, watch, type Ref } from 'vue'
 import {
   ANNOTATION_COLOR_PALETTE,
   DEFAULT_ANNOTATION_COLOR,
+  annotationGeometryFromPoints,
+  annotationGeometryPoints,
   isMapAnnotation,
+  type AnnotationKind,
   type MapAnnotation,
 } from '../../domain/map-annotations'
 import { annotationOwner, updateOwnerAnnotations, type AnnotationOwner } from '../../domain/map-annotation-owners'
@@ -10,18 +13,25 @@ import type { LocalWorkspace, Point } from '../../domain/workspace'
 import { isSafeClusterScenePoint } from '../../utils/cluster-map-geometry'
 import type { WorkspaceMutationExecutor, WorkspaceMutationRequest } from './workspace-mutations'
 
-export interface RectangleAnnotationDraft {
-  /** Corners use this owner's coordinate space once the first point is set. */
+export interface AnnotationDraft {
+  /** Points use this owner's coordinate space once the first point is set. */
   owner: AnnotationOwner | null
-  firstCorner: Point | null
-  oppositeCorner: Point | null
+  kind: AnnotationKind
+  points: readonly Point[]
+  finished: boolean
   label: string
   color: string
   editingId?: string
-  movingCorner: RectangleCorner | null
+  movingPoint: number | null
 }
 
-export type RectangleCorner = 0 | 1
+const invalidPointMessage: Record<AnnotationKind, string> = {
+  rectangle: 'Choose a corner with a different horizontal and vertical position.',
+  circle: 'Choose a different radius point within the map bounds.',
+  line: 'Choose a different endpoint.',
+  polygon: 'Choose a distinct vertex that keeps the polygon valid.',
+  text: 'Choose an anchor within the map bounds.',
+}
 
 /** Owns transient annotation drafts and submits completed changes through workspace history. */
 export function useMapAnnotations(
@@ -29,7 +39,7 @@ export function useMapAnnotations(
   mutations: WorkspaceMutationExecutor,
   isActive: () => boolean,
 ) {
-  const draft = shallowRef<RectangleAnnotationDraft | null>(null)
+  const draft = shallowRef<AnnotationDraft | null>(null)
   const selectedId = ref<string>()
   const error = ref('')
   const busy = ref(false)
@@ -47,6 +57,11 @@ export function useMapAnnotations(
     const cluster = workspace.value?.cluster
     return cluster ? [...cluster.annotations, ...cluster.systems.flatMap(system => system.annotations)] : []
   })
+  const canFinish = computed(() => {
+    const drawing = draft.value
+    return drawing?.kind === 'polygon' && !drawing.finished
+      && annotationGeometryFromPoints('polygon', drawing.points) !== null
+  })
   let contextGeneration = 0
 
   watch([() => workspace.value?.id, () => workspace.value?.cluster.id, isActive], () => {
@@ -60,16 +75,17 @@ export function useMapAnnotations(
     if (!annotations.some(annotation => annotation.id === selectedId.value)) selectedId.value = undefined
   })
 
-  function startRectangle(): void {
-    if (!isActive() || !workspace.value || busy.value) return
+  function start(kind: AnnotationKind): void {
+    if (!isActive() || !workspace.value || draft.value || busy.value) return
     error.value = ''
     draft.value = {
       owner: null,
-      firstCorner: null,
-      oppositeCorner: null,
+      kind,
+      points: [],
+      finished: false,
       label: '',
       color: DEFAULT_ANNOTATION_COLOR,
-      movingCorner: null,
+      movingPoint: null,
     }
   }
 
@@ -82,20 +98,21 @@ export function useMapAnnotations(
     error.value = ''
     draft.value = {
       owner,
-      firstCorner: annotation.geometry.corners[0],
-      oppositeCorner: annotation.geometry.corners[1],
+      kind: annotation.geometry.kind,
+      points: annotationGeometryPoints(annotation.geometry),
+      finished: true,
       label: annotation.label,
       color: annotation.color,
       editingId: annotation.id,
-      movingCorner: null,
+      movingPoint: null,
     }
   }
 
-  function moveCorner(corner: RectangleCorner): void {
+  function movePoint(index: number): void {
     const drawing = draft.value
-    if (!isActive() || !drawing?.editingId || busy.value) return
+    if (!isActive() || !drawing?.editingId || !drawing.points[index] || busy.value) return
     error.value = ''
-    draft.value = { ...drawing, movingCorner: corner }
+    draft.value = { ...drawing, movingPoint: index }
   }
 
   function placePoint(point: Point, zoneAtPointId?: string, ownerLocalPoint?: Point): void {
@@ -105,26 +122,38 @@ export function useMapAnnotations(
     const placedPoint = owner.kind === 'system' ? ownerLocalPoint : point
     if (!placedPoint || !isSafeClusterScenePoint(placedPoint)) return
     error.value = ''
-    if (drawing.editingId) {
-      const corner = drawing.movingCorner
-      if (corner === null) return
-      const fixed = corner === 0 ? drawing.oppositeCorner : drawing.firstCorner
-      if (!fixed || fixed.x === placedPoint.x || fixed.y === placedPoint.y) {
-        error.value = 'Choose a corner with a different horizontal and vertical position.'
+    if (drawing.movingPoint !== null) {
+      const points = drawing.points.map((existing, index) => index === drawing.movingPoint ? placedPoint : existing)
+      if (!annotationGeometryFromPoints(drawing.kind, points)) {
+        error.value = invalidPointMessage[drawing.kind]
         return
       }
-      draft.value = corner === 0
-        ? { ...drawing, firstCorner: placedPoint, movingCorner: null }
-        : { ...drawing, oppositeCorner: placedPoint, movingCorner: null }
-    } else if (drawing.oppositeCorner !== null) {
+      draft.value = { ...drawing, points, movingPoint: null }
       return
-    } else if (drawing.firstCorner === null) {
-      draft.value = { ...drawing, owner, firstCorner: placedPoint }
-    } else if (drawing.firstCorner.x !== placedPoint.x && drawing.firstCorner.y !== placedPoint.y) {
-      draft.value = { ...drawing, oppositeCorner: placedPoint }
-    } else {
-      error.value = 'Choose a corner with a different horizontal and vertical position.'
     }
+    if (drawing.finished) return
+    const points = [...drawing.points, placedPoint]
+    if (drawing.kind === 'polygon') {
+      if (drawing.points.some(vertex => vertex.x === placedPoint.x && vertex.y === placedPoint.y)) {
+        error.value = invalidPointMessage.polygon
+        return
+      }
+      draft.value = { ...drawing, owner, points }
+      return
+    }
+    const finished = annotationGeometryFromPoints(drawing.kind, points) !== null
+    if (!finished && drawing.points.length > 0) {
+      error.value = invalidPointMessage[drawing.kind]
+      return
+    }
+    draft.value = { ...drawing, owner, points, finished }
+  }
+
+  function finish(): void {
+    const drawing = draft.value
+    if (!isActive() || !drawing || !canFinish.value || busy.value) return
+    error.value = ''
+    draft.value = { ...drawing, finished: true }
   }
 
   function setLabel(label: string): void {
@@ -167,28 +196,35 @@ export function useMapAnnotations(
     const current = workspace.value
     const drawing = draft.value
     const owner = drawing?.owner
-    if (!isActive() || !current || !owner || !drawing?.firstCorner || !drawing.oppositeCorner
-      || drawing.movingCorner !== null || busy.value) return
+    if (!isActive() || !current || !owner || !drawing.finished || drawing.movingPoint !== null || busy.value) return
+    const geometry = annotationGeometryFromPoints(drawing.kind, drawing.points)
+    if (!geometry) {
+      error.value = invalidPointMessage[drawing.kind]
+      return
+    }
     const existing = saved.value.find(annotation => annotation.id === drawing.editingId)
     if (drawing.editingId && !existing) {
       error.value = 'This annotation is no longer available.'
       return
     }
+    const label = drawing.label.trim()
     const annotation: MapAnnotation = {
       id: existing?.id ?? crypto.randomUUID(),
-      geometry: { kind: 'rectangle', corners: [drawing.firstCorner, drawing.oppositeCorner] },
-      label: drawing.label.trim(),
+      geometry,
+      label,
       color: drawing.color,
       playerShared: existing?.playerShared ?? false,
     }
     if (!isMapAnnotation(annotation)) {
-      error.value = 'Choose two valid opposite corners and a shorter label.'
+      error.value = drawing.kind === 'text'
+        ? (label ? 'Choose shorter text.' : 'Enter text for the annotation.')
+        : 'Choose a shorter label.'
       return
     }
     const completed = await commit({
       action: {
         kind: existing ? 'update' : 'create',
-        label: existing ? 'Edit rectangle annotation' : 'Create rectangle annotation',
+        label: `${existing ? 'Edit' : 'Create'} ${drawing.kind} annotation`,
         target: { kind: 'annotation', id: annotation.id },
         parent: owner.kind === 'system' ? owner : { kind: 'cluster', id: current.cluster.id },
       },
@@ -208,12 +244,13 @@ export function useMapAnnotations(
     const current = workspace.value
     const id = selectedId.value
     if (!isActive() || !current || !id || draft.value || busy.value) return
+    const annotation = saved.value.find(candidate => candidate.id === id)
     const owner = annotationOwner(current, id)
-    if (!owner) return
+    if (!annotation || !owner) return
     await commit({
       action: {
         kind: 'delete',
-        label: 'Delete rectangle annotation',
+        label: `Delete ${annotation.geometry.kind} annotation`,
         target: { kind: 'annotation', id },
         parent: owner.kind === 'system' ? owner : { kind: 'cluster', id: current.cluster.id },
       },
@@ -222,7 +259,7 @@ export function useMapAnnotations(
   }
 
   return {
-    draft, saved, selectedId, ownerName, error, busy,
-    startRectangle, editSelected, moveCorner, placePoint, setLabel, setColor, cancel, save, removeSelected,
+    draft, saved, selectedId, ownerName, error, busy, canFinish,
+    start, editSelected, movePoint, placePoint, finish, setLabel, setColor, cancel, save, removeSelected,
   }
 }
