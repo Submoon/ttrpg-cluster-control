@@ -4,6 +4,7 @@ import {
   centerWorkspaceSelection,
   createSingleSystemWorkspaceWithPrimaryStar,
   editMapObject,
+  exposedContinuousObjectHitPoint,
   fitWorkspaceMap,
   openWorkspaceHierarchy,
   setWorkspaceMapMode,
@@ -40,6 +41,23 @@ test('one Warden camera retains selection and focus through semantic zoom, Fit, 
   const star = wardenObjectMark(page, systemId, primaryObjectId)
   await expect(star).toBeVisible()
   await expect(scene).not.toHaveAttribute('transform', initialCamera)
+
+  const dock = workspaceNavigation(page)
+  await modeGroup.getByRole('button', { name: 'Annotate map' }).click()
+  await dock.getByRole('button', { name: 'Draw rectangle', exact: true }).click()
+  await expect.poll(() => exposedContinuousObjectHitPoint(star)).not.toBeNull()
+  const coveredPoint = await exposedContinuousObjectHitPoint(star)
+  if (!coveredPoint) throw new Error('The primary Star must expose a pointer target before it is covered.')
+  await page.mouse.click(coveredPoint.x - 30, coveredPoint.y - 24)
+  await page.mouse.click(coveredPoint.x + 30, coveredPoint.y + 24)
+  await dock.getByRole('button', { name: 'Save annotation' }).click()
+  const annotation = map.locator('.annotation-rectangle')
+  await expect(annotation).toBeVisible()
+  await selectMode.click()
+  await expect(star).toHaveAttribute('aria-pressed', 'false')
+  await page.mouse.click(coveredPoint.x, coveredPoint.y)
+  await expect(star).toHaveAttribute('aria-pressed', 'true')
+  await systemNameMark.click()
 
   await moveMode.click()
   const system = wardenSystemAnchor(page, systemId)
@@ -117,6 +135,7 @@ test('one Warden camera retains selection and focus through semantic zoom, Fit, 
   await page.mouse.move(bounds.x + bounds.width / 2, bounds.y + bounds.height / 2)
   await page.mouse.wheel(0, 1800)
   await expect(star).toHaveCount(0)
+  await expect(annotation).toBeVisible()
   await expect(systemNameMark.or(map).and(page.locator(':focus'))).toHaveCount(1)
   await expect(draftName).toHaveValue('Unapplied Primary')
   await expect(starRow).toHaveAttribute('aria-selected', 'true')

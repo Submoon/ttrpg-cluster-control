@@ -5,8 +5,8 @@
         <UTooltip
           v-for="mode in modes"
           :key="mode.value"
-          :text="`${mode.label} map mode. Focus the map or a map item to use tool shortcuts.`"
-          :kbds="[mode.shortcut.toLowerCase()]"
+          :text="mode.shortcut ? `${mode.label} map mode. Focus the map or a map item to use tool shortcuts.` : mode.label"
+          :kbds="mode.shortcut ? [mode.shortcut.toLowerCase()] : undefined"
           :ui="shortcutTooltipUi"
         >
           <UButton
@@ -131,6 +131,7 @@
       <p id="workspace-map-tool-shortcut-help" class="sr-only" role="note">
         Focus the map or a map item to use these shortcuts: S Select, M Move, and A open Add. Text entry, map controls, and dialogs keep their own keys.
       </p>
+      <slot name="annotations" />
       <slot name="placement" />
     </div>
   </nav>
@@ -216,9 +217,10 @@ const emit = defineEmits<{
 const store = useEditorUiStore()
 const commands = useEditorCommands()
 
-const modes: Array<{ value: 'select' | 'move'; label: string; shortcut: string; icon: string }> = [
+const modes: Array<{ value: 'select' | 'move' | 'annotate'; label: string; shortcut?: string; icon: string }> = [
   { value: 'select', label: 'Select', shortcut: 'S', icon: 'i-lucide-mouse-pointer-2' },
   { value: 'move', label: 'Move', shortcut: 'M', icon: 'i-lucide-move' },
+  { value: 'annotate', label: 'Annotate map', icon: 'i-lucide-pencil-ruler' },
 ]
 const shortcutTooltipUi = {
   content: 'workspace-map-shortcut-tooltip-content',

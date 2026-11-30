@@ -22,6 +22,7 @@ import {
 } from '../domain/workspace'
 import { createWorkspaceHistoryCoordinator } from '../composables/editor-workflows/workspace-mutations'
 import { useRouteInspectorSession } from '../composables/editor-workflows/useRouteInspectorSession'
+import { useMapAnnotations } from '../composables/editor-workflows/useMapAnnotations'
 import type { WorkspaceHistoryCapacityDetails } from '../composables/editor-workflows/workspace-mutations'
 import { useWorkspaceFiles } from '../composables/useWorkspaceFiles'
 import { createWorkspaceSnapshot } from '../utils/workspace-storage'
@@ -94,6 +95,55 @@ function makeFileActions(initial: LocalWorkspace, options: {
     },
   }
 }
+
+test('a canceled rectangle leaves history intact and saving or deleting one rectangle is one undoable action @pure', async () => {
+  const initial = createLocalWorkspace('Kestrel Reach', 'Vesper')
+  const harness = makeFileActions(initial)
+  const annotations = useMapAnnotations(harness.workspace, harness.history, () => true)
+  const first = { x: 510, y: 385 }
+  const opposite = { x: 280, y: 605 }
+  const draw = () => {
+    annotations.startRectangle()
+    annotations.placePoint(first)
+    annotations.placePoint(opposite)
+  }
+
+  try {
+    draw()
+    annotations.cancel()
+    expect(harness.workspace.value).toEqual(initial)
+    expect(harness.history.getStatus().undoDepth).toBe(0)
+
+    draw()
+    annotations.setLabel('Quarantine')
+    await annotations.save()
+    const [rectangle] = annotations.saved.value
+    expect(rectangle).toMatchObject({
+      geometry: { kind: 'rectangle', corners: [first, opposite] },
+      label: 'Quarantine',
+      playerShared: false,
+    })
+    expect(harness.history.getStatus().undoDepth).toBe(1)
+    await harness.history.undo()
+    expect(annotations.saved.value).toEqual([])
+    await harness.history.redo()
+    expect(annotations.saved.value).toEqual([rectangle])
+
+    draw()
+    await annotations.save()
+    const beforeDeletion = [...annotations.saved.value]
+    annotations.selectedId.value = rectangle!.id
+    await annotations.removeSelected()
+    expect(annotations.saved.value).toEqual(beforeDeletion.slice(1))
+    expect(harness.history.getStatus().undoDepth).toBe(3)
+    await harness.history.undo()
+    expect(annotations.saved.value).toEqual(beforeDeletion)
+    await harness.history.redo()
+    expect(annotations.saved.value).toEqual(beforeDeletion.slice(1))
+  } finally {
+    harness.history.dispose()
+  }
+})
 
 test('standalone import previews a detached placement that can be moved and canceled @pure', async () => {
   const initial = createLocalWorkspace('Kestrel Reach', 'Vesper')
