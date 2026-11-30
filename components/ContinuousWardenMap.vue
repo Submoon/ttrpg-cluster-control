@@ -364,10 +364,20 @@
       <g class="cluster-map-content" :transform="cameraTransform">
         <MapAnnotationLayer
           :annotations="props.cluster.annotations"
-          :draft="props.annotationDraft"
-          :cursor="annotationCursor"
+          :draft="annotationDraftSystemId ? null : props.annotationDraft"
+          :cursor="annotationDraftSystemId ? null : annotationCursor"
           :selected-id="props.selectedAnnotationId"
           :screen-scale="svgPixelScale * viewport.k"
+        />
+        <MapAnnotationLayer
+          v-for="{ system, projection, detailed } in annotationZoneLayers"
+          :key="system.id"
+          :transform="systemTransform(projection)"
+          :annotations="detailed ? system.annotations : []"
+          :draft="annotationDraftSystemId === system.id ? props.annotationDraft : null"
+          :cursor="annotationDraftSystemId === system.id ? zoneAnnotationCursor : null"
+          :selected-id="props.selectedAnnotationId"
+          :screen-scale="svgPixelScale * viewport.k * projection.scale"
         />
         <g class="cluster-map-items">
           <g
@@ -583,7 +593,7 @@ import { systemFrameInsetsFromRect } from '../utils/continuous-map-projection'
 import { applySelectedObjectTranslation, planSelectedObjectTranslation } from '../utils/selected-object-placement'
 import { continuousObjectDragTarget, hasMapDragThreshold } from '../utils/continuous-object-drag'
 import { updateWorkspaceObject } from '../domain/workspace-placement'
-import { creationCandidatesAtPoint, fromNormalizedMapPoint, toNormalizedMapPoint, type SystemMapGeometry } from '../utils/system-map-geometry'
+import { creationCandidatesAtPoint, fromNormalizedMapPoint, toNormalizedMapPoint, type SystemMapGeometry, type SystemMapProjectionSource } from '../utils/system-map-geometry'
 import {
   continuousOrbitAddKeyboardPoint,
   resolveContinuousObjectOwnerResolution,
@@ -730,7 +740,7 @@ const emit = defineEmits<{
   'move-system': [id: string, position: Point]
   'move-unresolved-exit': [routeId: string, position: Point]
   'move-target': [point: Point]
-  'annotation-point': [point: Point]
+  'annotation-point': [point: Point, zoneAtPointId?: string, ownerLocalPoint?: Point]
   'standalone-import-placement-anchor': [anchor: Point]
   'editing-gesture-change': [active: boolean]
   'viewport-change': [viewport: MapViewport]
@@ -1111,6 +1121,20 @@ const systemFrameResizeHandles = computed(() => {
   })
 })
 const presentationProjectionById = computed(() => new Map(presentationProjections.value.map(projection => [projection.id, projection] as const)))
+const annotationDraftSystemId = computed(() => {
+  const owner = props.annotationDraft?.owner
+  return owner?.kind === 'system' ? owner.id : undefined
+})
+const annotationZoneLayers = computed(() => props.cluster.systems.flatMap(system => {
+  const detailed = detailSystemIds.value.has(system.id)
+  if (annotationDraftSystemId.value !== system.id && (!detailed || !system.annotations.length)) return []
+  const projection = presentationProjectionById.value.get(system.id)
+  return projection ? [{ system, projection, detailed }] : []
+}))
+const zoneAnnotationCursor = computed(() => {
+  if (!annotationCursor.value || !annotationDraftSystemId.value) return null
+  return annotationPointInZone(annotationCursor.value, annotationDraftSystemId.value)
+})
 const appliedObjectOwners = computed(() => new Map(props.cluster.systems.flatMap(system =>
   system.objects.map(object => [object.id, system.id] as const),
 )))
@@ -1328,7 +1352,7 @@ const hasOverlappingOverviewRoutes = computed(() =>
 const standaloneImportProjection = computed(() => {
   const placement = props.standaloneImportPlacement
   if (!props.standaloneImportPlacementEnabled || !placement) return null
-  const system: StarSystem = {
+  const system: SystemMapProjectionSource = {
     ...placement.system,
     objects: placement.system.objects.map(object => ({
       ...object,
@@ -1611,6 +1635,21 @@ function systemIdsAtDisplayPoint(point: Point, rounded = false): string[] {
       : point.x >= frame.x && point.x <= frame.x + frame.width
         && point.y >= frame.y && point.y <= frame.y + frame.height)
   }).map(projection => projection.id)
+}
+
+function annotationPointInZone(point: Point, systemId: string): Point | undefined {
+  const projection = presentationProjectionById.value.get(systemId)
+  if (!projection) return undefined
+  const delta = anchorDelta(projection)
+  return projection.unprojectLocalPoint({ x: point.x - delta.x, y: point.y - delta.y })
+}
+
+function emitAnnotationPoint(point: Point): void {
+  const candidateId = props.annotationDraft?.owner
+    ? undefined
+    : systemIdsAtDisplayPoint(point, true).find(id => detailSystemIds.value.has(id))
+  const ownerSystemId = annotationDraftSystemId.value ?? candidateId
+  emit('annotation-point', point, candidateId, ownerSystemId ? annotationPointInZone(point, ownerSystemId) : undefined)
 }
 
 function systemTransform(projection: ContinuousWardenSystemProjection): string {
@@ -4403,7 +4442,7 @@ function onClickCapture(event: MouseEvent): void {
       || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return
     const point = cameraPoint(event)
     annotationCursor.value = null
-    if (point) emit('annotation-point', point)
+    if (point) emitAnnotationPoint(point)
     return
   }
   if (props.moveTargeting || props.clusterMoveTargeting) {
@@ -4487,7 +4526,7 @@ function onKeydownCapture(event: KeyboardEvent): void {
       if (event.repeat || props.keyboardOwnedOverlayOpen || !props.annotationDraft) return
       const { x, y, k } = viewport.value
       const view = svgViewport.value
-      emit('annotation-point', {
+      emitAnnotationPoint({
         x: (view.x + view.width / 2 - x) / k,
         y: (view.y + view.height / 2 - y) / k,
       })

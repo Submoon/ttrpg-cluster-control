@@ -8,11 +8,14 @@ import {
   type AnnotationKind,
   type MapAnnotation,
 } from '../../domain/map-annotations'
+import { annotationOwner, updateOwnerAnnotations, type AnnotationOwner } from '../../domain/map-annotation-owners'
 import type { LocalWorkspace, Point } from '../../domain/workspace'
 import { isSafeClusterScenePoint } from '../../utils/cluster-map-geometry'
 import type { WorkspaceMutationExecutor, WorkspaceMutationRequest } from './workspace-mutations'
 
 export interface AnnotationDraft {
+  /** Points use this owner's coordinate space once the first point is set. */
+  owner: AnnotationOwner | null
   kind: AnnotationKind
   points: readonly Point[]
   finished: boolean
@@ -40,8 +43,20 @@ export function useMapAnnotations(
   const selectedId = ref<string>()
   const error = ref('')
   const busy = ref(false)
-  const ownerName = computed(() => workspace.value?.cluster.name ?? '')
-  const saved = computed(() => workspace.value?.cluster.annotations ?? [])
+  const ownerName = computed(() => {
+    const cluster = workspace.value?.cluster
+    if (!cluster) return ''
+    const owner = draft.value?.owner
+    if (owner?.kind === 'system') {
+      const system = cluster.systems.find(candidate => candidate.id === owner.id)
+      return system ? `Zone · ${system.name}` : 'Zone'
+    }
+    return `Jump Cluster · ${cluster.name}`
+  })
+  const saved = computed(() => {
+    const cluster = workspace.value?.cluster
+    return cluster ? [...cluster.annotations, ...cluster.systems.flatMap(system => system.annotations)] : []
+  })
   const canFinish = computed(() => {
     const drawing = draft.value
     return drawing?.kind === 'polygon' && !drawing.finished
@@ -63,14 +78,26 @@ export function useMapAnnotations(
   function start(kind: AnnotationKind): void {
     if (!isActive() || !workspace.value || draft.value || busy.value) return
     error.value = ''
-    draft.value = { kind, points: [], finished: false, label: '', color: DEFAULT_ANNOTATION_COLOR, movingPoint: null }
+    draft.value = {
+      owner: null,
+      kind,
+      points: [],
+      finished: false,
+      label: '',
+      color: DEFAULT_ANNOTATION_COLOR,
+      movingPoint: null,
+    }
   }
 
   function editSelected(): void {
+    const current = workspace.value
     const annotation = saved.value.find(candidate => candidate.id === selectedId.value)
-    if (!isActive() || !annotation || draft.value || busy.value) return
+    if (!isActive() || !current || !annotation || draft.value || busy.value) return
+    const owner = annotationOwner(current, annotation.id)
+    if (!owner) return
     error.value = ''
     draft.value = {
+      owner,
       kind: annotation.geometry.kind,
       points: annotationGeometryPoints(annotation.geometry),
       finished: true,
@@ -88,12 +115,15 @@ export function useMapAnnotations(
     draft.value = { ...drawing, movingPoint: index }
   }
 
-  function placePoint(point: Point): void {
+  function placePoint(point: Point, zoneAtPointId?: string, ownerLocalPoint?: Point): void {
     const drawing = draft.value
     if (!isActive() || !drawing || busy.value || !isSafeClusterScenePoint(point)) return
+    const owner: AnnotationOwner = drawing.owner ?? (zoneAtPointId ? { kind: 'system', id: zoneAtPointId } : { kind: 'cluster' })
+    const placedPoint = owner.kind === 'system' ? ownerLocalPoint : point
+    if (!placedPoint || !isSafeClusterScenePoint(placedPoint)) return
     error.value = ''
     if (drawing.movingPoint !== null) {
-      const points = drawing.points.map((existing, index) => index === drawing.movingPoint ? point : existing)
+      const points = drawing.points.map((existing, index) => index === drawing.movingPoint ? placedPoint : existing)
       if (!annotationGeometryFromPoints(drawing.kind, points)) {
         error.value = invalidPointMessage[drawing.kind]
         return
@@ -102,13 +132,13 @@ export function useMapAnnotations(
       return
     }
     if (drawing.finished) return
-    const points = [...drawing.points, point]
+    const points = [...drawing.points, placedPoint]
     if (drawing.kind === 'polygon') {
-      if (drawing.points.some(vertex => vertex.x === point.x && vertex.y === point.y)) {
+      if (drawing.points.some(vertex => vertex.x === placedPoint.x && vertex.y === placedPoint.y)) {
         error.value = invalidPointMessage.polygon
         return
       }
-      draft.value = { ...drawing, points }
+      draft.value = { ...drawing, owner, points }
       return
     }
     const finished = annotationGeometryFromPoints(drawing.kind, points) !== null
@@ -116,7 +146,7 @@ export function useMapAnnotations(
       error.value = invalidPointMessage[drawing.kind]
       return
     }
-    draft.value = { ...drawing, points, finished }
+    draft.value = { ...drawing, owner, points, finished }
   }
 
   function finish(): void {
@@ -165,27 +195,29 @@ export function useMapAnnotations(
   async function save(): Promise<void> {
     const current = workspace.value
     const drawing = draft.value
-    if (!isActive() || !current || !drawing?.finished || drawing.movingPoint !== null || busy.value) return
+    const owner = drawing?.owner
+    if (!isActive() || !current || !owner || !drawing.finished || drawing.movingPoint !== null || busy.value) return
     const geometry = annotationGeometryFromPoints(drawing.kind, drawing.points)
     if (!geometry) {
       error.value = invalidPointMessage[drawing.kind]
       return
     }
-    const existing = current.cluster.annotations.find(annotation => annotation.id === drawing.editingId)
+    const existing = saved.value.find(annotation => annotation.id === drawing.editingId)
     if (drawing.editingId && !existing) {
       error.value = 'This annotation is no longer available.'
       return
     }
+    const label = drawing.label.trim()
     const annotation: MapAnnotation = {
       id: existing?.id ?? crypto.randomUUID(),
       geometry,
-      label: drawing.label.trim(),
+      label,
       color: drawing.color,
       playerShared: existing?.playerShared ?? false,
     }
     if (!isMapAnnotation(annotation)) {
       error.value = drawing.kind === 'text'
-        ? (annotation.label ? 'Choose shorter text.' : 'Enter text for the annotation.')
+        ? (label ? 'Choose shorter text.' : 'Enter text for the annotation.')
         : 'Choose a shorter label.'
       return
     }
@@ -194,17 +226,13 @@ export function useMapAnnotations(
         kind: existing ? 'update' : 'create',
         label: `${existing ? 'Edit' : 'Create'} ${drawing.kind} annotation`,
         target: { kind: 'annotation', id: annotation.id },
-        parent: { kind: 'cluster', id: current.cluster.id },
+        parent: owner.kind === 'system' ? owner : { kind: 'cluster', id: current.cluster.id },
       },
-      prepare: next => ({
-        ...next,
-        cluster: {
-          ...next.cluster,
-          annotations: existing
-            ? next.cluster.annotations.map(candidate => candidate.id === existing.id ? annotation : candidate)
-            : [...next.cluster.annotations, annotation],
-        },
-      }),
+      prepare: next => updateOwnerAnnotations(next, owner, annotations => existing
+        ? annotations.map(candidate => candidate.id === existing.id
+          ? { ...annotation, playerShared: candidate.playerShared }
+          : candidate)
+        : [...annotations, annotation]),
     })
     if (completed && draft.value === drawing) {
       draft.value = null
@@ -217,18 +245,16 @@ export function useMapAnnotations(
     const id = selectedId.value
     if (!isActive() || !current || !id || draft.value || busy.value) return
     const annotation = saved.value.find(candidate => candidate.id === id)
-    if (!annotation) return
+    const owner = annotationOwner(current, id)
+    if (!annotation || !owner) return
     await commit({
       action: {
         kind: 'delete',
         label: `Delete ${annotation.geometry.kind} annotation`,
         target: { kind: 'annotation', id },
-        parent: { kind: 'cluster', id: current.cluster.id },
+        parent: owner.kind === 'system' ? owner : { kind: 'cluster', id: current.cluster.id },
       },
-      prepare: next => ({
-        ...next,
-        cluster: { ...next.cluster, annotations: next.cluster.annotations.filter(annotation => annotation.id !== id) },
-      }),
+      prepare: next => updateOwnerAnnotations(next, owner, annotations => annotations.filter(annotation => annotation.id !== id)),
     })
   }
 
