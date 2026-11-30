@@ -46,7 +46,7 @@ test('player projection emits only the marker information allowed by each public
 
   expect(document).toMatchObject({
     format: 'ttrpg-cluster-control-player',
-    version: 3,
+    version: 4,
     title: 'Player Jump Cluster',
     systems: [
       { id: 'system-1', disclosure: 'unknown', label: 'Unknown presence' },
@@ -268,4 +268,72 @@ test('a shared route publishes only admitted branch content and reorients progre
   const projectedVariant = projectPlayerCluster(privateVariant)
   expect(serializePlayerJson(projectedVariant)).toBe(json)
   expect(projectPlayerContinuousMap(projectedVariant).bounds).toEqual(projectPlayerContinuousMap(document).bounds)
+})
+
+test('publishes an annotation-only Cluster through the allowlisted player document @pure', () => {
+  const source = createLocalWorkspace('Private Reach', 'Hidden Zone')
+  const workspace = setPublication(source, source.cluster.systems[0]!.id, 'hidden')
+  const shown = {
+    id: 'source-line-secret',
+    geometry: { kind: 'line', endpoints: [{ x: 8, y: 16, owner: 'point-secret' }, { x: 220, y: -75 }] },
+    label: 'Safe passage',
+    color: '#157c9e',
+    playerShared: true,
+    note: 'annotation-secret',
+  } as const
+  workspace.cluster.annotations = [
+    { ...shown, geometry: { ...shown.geometry, endpoints: [...shown.geometry.endpoints] } },
+    { id: 'source-private-secret', geometry: { kind: 'text', anchor: { x: 123456, y: 654321 } }, label: 'private-secret', color: '#c14062', playerShared: false },
+  ]
+  const projected = projectPlayerCluster(workspace)
+  const json = serializePlayerJson(projected)
+  expect(projected).toEqual(parsePlayerJson(json))
+  expect(projected).toMatchObject({
+    systems: [],
+    annotations: [{
+      id: 'annotation-1',
+      geometry: { kind: 'line', endpoints: [{ x: 8, y: 16 }, { x: 220, y: -75 }] },
+      label: 'Safe passage',
+      color: '#157c9e',
+    }],
+  })
+  expect(json).not.toMatch(/secret|playerShared|123456|654321/)
+})
+
+test('copies the supported annotation geometry and admits local marks only while their Zone is Revealed @pure', () => {
+  const workspace = createLocalWorkspace('Private Reach', 'Revealed Zone')
+  const system = workspace.cluster.systems[0]!
+  system.annotations = [
+    { id: 'local-rectangle', geometry: { kind: 'rectangle', corners: [{ x: -8, y: -16 }, { x: 220, y: 75 }] }, label: 'Rectangle', color: '#157c9e', playerShared: true },
+    { id: 'local-circle', geometry: { kind: 'circle', center: { x: 9, y: 7 }, radiusPoint: { x: 5, y: 9 } }, label: '', color: '#287c56', playerShared: true },
+    { id: 'local-text', geometry: { kind: 'text', anchor: { x: 123, y: 321 } }, label: 'Revealed only', color: '#8b54bf', playerShared: true },
+    { id: 'local-private', geometry: { kind: 'text', anchor: { x: 654321, y: 555 } }, label: 'Local secret', color: '#c14062', playerShared: false },
+  ]
+  workspace.cluster.annotations = [
+    { id: 'cluster-polygon', geometry: { kind: 'polygon', vertices: [{ x: 5, y: 4 }, { x: 6, y: 5 }, { x: 3, y: 99 }] }, label: 'Independent', color: '#c14062', playerShared: true },
+  ]
+  const revealed = projectPlayerCluster(setPublication(workspace, system.id, 'revealed'))
+  const json = serializePlayerJson(revealed)
+  expect(parsePlayerJson(json)).toEqual(revealed)
+  expect(revealed.annotations[0]).toMatchObject({
+    geometry: { kind: 'polygon', vertices: [{ x: 5, y: 4 }, { x: 6, y: 5 }, { x: 3, y: 99 }] },
+  })
+  const [zone] = revealed.systems
+  if (zone?.disclosure !== 'revealed') throw new Error('Expected a Revealed Zone')
+  expect(zone.annotations).toEqual([
+    { id: expect.stringMatching(/^annotation-\d+$/), geometry: { kind: 'rectangle', corners: [{ x: -8, y: -16 }, { x: 220, y: 75 }] }, label: 'Rectangle', color: '#157c9e' },
+    { id: expect.stringMatching(/^annotation-\d+$/), geometry: { kind: 'circle', center: { x: 9, y: 7 }, radiusPoint: { x: 5, y: 9 } }, label: '', color: '#287c56' },
+    { id: expect.stringMatching(/^annotation-\d+$/), geometry: { kind: 'text', anchor: { x: 123, y: 321 } }, label: 'Revealed only', color: '#8b54bf' },
+  ])
+  expect(new Set([...zone.annotations, ...revealed.annotations].map(annotation => annotation.id)).size).toBe(4)
+  expect(json).not.toMatch(/local-|cluster-polygon|Local secret|654321|playerShared/)
+
+  for (const disclosure of ['hidden', 'unknown', 'known-type'] as const) {
+    const reduced = setPublication(workspace, system.id, disclosure)
+    const projected = projectPlayerCluster(reduced)
+    expect(projected.annotations).toHaveLength(1)
+    expect(projected.systems.every(marker => !('annotations' in marker))).toBe(true)
+    expect(serializePlayerJson(projected)).not.toMatch(/Revealed only|Rectangle/)
+    expect(projectPlayerCluster(setPublication(reduced, system.id, 'revealed'))).toEqual(revealed)
+  }
 })

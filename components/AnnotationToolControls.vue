@@ -120,6 +120,16 @@
           Edit annotation
         </UButton>
         <UButton
+          v-if="selectedAnnotation"
+          size="xs"
+          color="neutral"
+          variant="outline"
+          :disabled="busy"
+          @click="emit('set-publication', !selectedAnnotation.playerShared)"
+        >
+          {{ selectedAnnotation.playerShared ? 'Unpublish annotation' : 'Publish annotation' }}
+        </UButton>
+        <UButton
           size="xs"
           color="error"
           variant="ghost"
@@ -165,6 +175,7 @@ const emit = defineEmits<{
   label: [label: string]
   color: [color: string]
   save: []
+  'set-publication': [shared: boolean]
   remove: []
   cancel: []
 }>()
@@ -216,6 +227,7 @@ const choices = computed(() => props.annotations.map((annotation, index) => ({
   value: annotation.id,
   label: annotation.label || `${annotationKindName(annotation.geometry.kind)} ${index + 1}`,
 })))
+const selectedAnnotation = computed(() => props.annotations.find(annotation => annotation.id === props.selectedId))
 const colors = computed(() => {
   const color = props.draft?.color
   if (!color || ANNOTATION_COLOR_PALETTE.some(choice => choice.value === color)) return ANNOTATION_COLOR_PALETTE
