@@ -69,6 +69,7 @@ export async function exportContinuousWardenMapImage(
   const captionIds = request.scope === 'viewport' && request.compactLabels
     ? new Set([...(request.selectedObjectIds ?? []), request.selectedRouteObjectId])
     : undefined
+  const routeStyleSource = source.querySelector<SVGPathElement>('.continuous-warden-route-layer .cluster-route-line')
 
   return exportMapImageScene(
     source,
@@ -78,7 +79,6 @@ export async function exportContinuousWardenMapImage(
     clone => {
       const title = clone.ownerDocument.createElementNS(clone.namespaceURI, 'title')
       title.textContent = scene.title
-      const routeStyleSource = clone.querySelector<SVGPathElement>('.continuous-warden-route-layer .cluster-route-line')
       const content = createScopedElement(clone, 'g', 'cluster-map-content')
       if (scene.scope === 'viewport') {
         content.setAttribute('transform', `translate(${scene.sceneViewport.x} ${scene.sceneViewport.y}) scale(${scene.sceneViewport.k})`)

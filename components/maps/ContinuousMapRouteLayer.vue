@@ -11,8 +11,10 @@
       role="button"
       tabindex="0"
     >
-      <path class="cluster-route-line" :d="mark.paintedGeometry.path" aria-hidden="true" />
-      <path class="cluster-route-hit-target" :d="mark.paintedGeometry.path" aria-hidden="true" />
+      <g :transform="routeTransform">
+        <path class="cluster-route-line" :d="mark.geometry.path" aria-hidden="true" />
+        <path class="cluster-route-hit-target" :d="mark.geometry.path" aria-hidden="true" />
+      </g>
       <g
         v-if="mark.label"
         :transform="`translate(${mark.label.point.x} ${mark.label.point.y}) scale(${1 / svgPixelScale})`"
@@ -31,7 +33,7 @@
       <text
         v-if="mark.destinationCaption && !destinationsInForeground && destinationOffset(mark.id)"
         class="cluster-route-destination-caption"
-        :transform="`translate(${mark.paintedGeometry.end.x} ${mark.paintedGeometry.end.y}) scale(${1 / svgPixelScale})`"
+        :transform="`translate(${mark.end.x} ${mark.end.y}) scale(${1 / svgPixelScale})`"
         :x="destinationOffset(mark.id)!.x * svgPixelScale"
         :y="destinationOffset(mark.id)!.y * svgPixelScale"
         text-anchor="middle"
@@ -40,15 +42,15 @@
       <template v-if="mark.unresolved && !destinationsInForeground">
         <circle
           class="cluster-exit-hit-target"
-          :cx="mark.paintedGeometry.end.x"
-          :cy="mark.paintedGeometry.end.y"
+          :cx="mark.end.x"
+          :cy="mark.end.y"
           :r="12 / svgPixelScale"
           aria-hidden="true"
         />
         <circle
           class="cluster-exit-mark"
-          :cx="mark.paintedGeometry.end.x"
-          :cy="mark.paintedGeometry.end.y"
+          :cx="mark.end.x"
+          :cy="mark.end.y"
           :r="7 / svgPixelScale"
           aria-hidden="true"
         />
@@ -62,7 +64,7 @@ import { computed, onBeforeUnmount, shallowRef, useTemplateRef, watch } from 'vu
 import type { Point } from '../../domain/workspace'
 import { continuousMapRouteCurve, type ContinuousMapRouteGeometry } from '../../utils/continuous-map-route-geometry'
 import { CONTINUOUS_ROUTE_LABEL_HEIGHT_PIXELS, placeContinuousMapRouteLabels } from '../../utils/continuous-map-route-labels'
-import { continuousMapDestinationCaptionId } from '../../utils/continuous-map-caption-layout'
+import { continuousMapDestinationCaptionId, type ContinuousMapLabelClearance } from '../../utils/continuous-map-caption-layout'
 import { nearestContinuousMapRouteHit } from '../../utils/continuous-map-route-hit'
 import { CONTINUOUS_MAP_DETAIL_MOTION_MS, continuousMapDetailMotionEase } from '../../utils/continuous-map-projection'
 import type { MapViewport, SvgViewportRect } from '../../utils/map-zoom'
@@ -84,7 +86,7 @@ const props = defineProps<{
   viewport: MapViewport
   viewportRect: SvgViewportRect
   svgPixelScale: number
-  labelObstacles?: readonly SvgViewportRect[]
+  labelClearance?: ContinuousMapLabelClearance
   captionOffsets?: ReadonlyMap<string, Point>
   moveEnabled?: boolean
   moveSelectedExit?: boolean
@@ -106,18 +108,22 @@ const paintedMarks = computed(() => {
     viewport: props.viewport,
     viewportRect: props.viewportRect,
     svgPixelScale: props.svgPixelScale,
-    obstacles: props.labelObstacles,
+    labelClearance: props.labelClearance,
   })
   return marks.value.map(mark => {
     const label = labels.get(mark.id)
     return {
       ...mark,
-      paintedGeometry: projectGeometry(mark.geometry),
+      end: toViewport(mark.geometry.end),
       label: label ? { ...label, point: toViewport(label.position) } : undefined,
     }
   })
 })
 const svgPixelScale = computed(() => props.svgPixelScale > 0 ? props.svgPixelScale : 1)
+const routeTransform = computed(() => {
+  const { x, y, k } = props.viewport
+  return `translate(${x} ${y}) scale(${k})`
+})
 
 function destinationOffset(routeId: string): Point | undefined {
   return props.captionOffsets?.get(continuousMapDestinationCaptionId(routeId))

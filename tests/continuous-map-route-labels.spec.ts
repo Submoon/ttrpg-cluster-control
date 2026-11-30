@@ -61,7 +61,7 @@ test('labels require an unobstructed badge inside the viewport on a readable len
 test('map captions reserve visible marks and Zone names before placing route badges', { tag: '@pure' }, () => {
   const viewport = { x: 0, y: 0, width: 260, height: 180 }
   const zone = { x: 65, y: 105, width: 100, height: 32 }
-  const { offsets, obstacles } = layoutContinuousMapObjectCaptions([
+  const { offsets, clearance } = layoutContinuousMapObjectCaptions([
     { id: 'visible', point: { x: 115, y: 85 }, name: 'Object', key: 'VES-01', radius: 16, unit: 1 },
     { id: 'front', point: { x: 115, y: 85 }, name: 'Selected', radius: 16, unit: 1, selected: true },
     { id: 'outside', point: { x: -400, y: 25 }, name: 'Outside', radius: 12, unit: 1 },
@@ -72,7 +72,7 @@ test('map captions reserve visible marks and Zone names before placing route bad
 
   const route = horizontalRoute('occupied', 1, 10, 220, 85)
   const labels = placeContinuousMapRouteLabels({
-    routes: [route], obstacles, selectedRouteId: null, svgPixelScale: 1,
+    routes: [route], labelClearance: clearance, selectedRouteId: null, svgPixelScale: 1,
     viewport: { x: 0, y: 0, k: 1 }, viewportRect: viewport,
   })
   expect(labels.get('occupied')?.position).toBeDefined()

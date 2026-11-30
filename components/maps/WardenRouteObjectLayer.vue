@@ -7,6 +7,7 @@
     <ellipse
       v-for="orbit in visibleOrbits"
       :key="orbit.id"
+      v-memo="[orbit]"
       class="warden-route-object-orbit"
       :cx="orbit.center.x"
       :cy="orbit.center.y"
@@ -16,48 +17,48 @@
       aria-hidden="true"
     />
     <g
-      v-for="{ object, point } in marks"
-      :key="object.id"
+      v-for="mark in marks"
+      :key="mark.id"
       class="warden-route-object"
-      :class="{ 'is-dimmed': dimmedObjectIds?.has(object.id) }"
-      :data-route-object-id="preview ? undefined : object.id"
+      :class="{ 'is-dimmed': mark.dimmed }"
+      :data-route-object-id="preview ? undefined : mark.id"
       :data-owner-route-id="preview ? undefined : routeId"
-      :transform="`translate(${point.x} ${point.y}) scale(${markerScale})`"
+      :transform="`translate(${mark.point.x} ${mark.point.y}) scale(${markerScale})`"
       :role="preview ? undefined : 'button'"
       :tabindex="preview ? undefined : 0"
-      :aria-label="preview ? undefined : `Select ${catalogueObjectLabel(object)}`"
-      :aria-pressed="preview ? undefined : object.id === selectedObjectId"
-      @focus="focusedObjectId = object.id"
+      :aria-label="preview ? undefined : `Select ${mark.label}`"
+      :aria-pressed="preview ? undefined : mark.selected"
+      @focus="focusedObjectId = mark.id"
       @blur="focusedObjectId = undefined"
     >
-      <title v-if="showDetail || preview">{{ catalogueObjectLabel(object) }}</title>
+      <title v-if="showDetail || preview">{{ mark.label }}</title>
       <circle
-        v-if="object.id === searchLocatorObjectId"
+        v-if="mark.id === searchLocatorObjectId"
         class="warden-route-object-search-locator"
         data-map-search-locator
         r="20"
         aria-hidden="true"
       />
-      <g :opacity="dimmedObjectIds?.has(object.id) ? 0.35 : 1">
+      <g :opacity="mark.dimmed ? 0.35 : 1">
         <circle :r="routeObjectMarkerRadiusPixels" class="warden-route-object-marker" aria-hidden="true" />
         <text
           class="warden-route-object-glyph"
-          :fill="object.markerColor ?? 'var(--map-text)'"
+          :fill="mark.markerColor ?? 'var(--map-text)'"
           text-anchor="middle"
           y="5"
           aria-hidden="true"
-        >{{ objectMark(object) }}</text>
+        >{{ mark.glyph }}</text>
         <template v-if="showDetail">
-          <g v-if="props.captionOffsets ? props.captionOffsets.has(continuousMapObjectCaptionId(routeId, object.id)) : !props.compactLabels || object.id === selectedObjectId"
-            :transform="captionTransform(object.id)"
+          <g v-if="props.captionOffsets ? props.captionOffsets.has(mark.captionId) : !props.compactLabels || mark.selected"
+            :transform="captionTransform(mark.captionId)"
           >
-            <text class="warden-route-object-key" text-anchor="middle" y="-14" aria-hidden="true">{{ object.locationKey }}</text>
-            <text class="warden-route-object-name" text-anchor="middle" aria-hidden="true">{{ object.name }}</text>
+            <text class="warden-route-object-key" text-anchor="middle" y="-14" aria-hidden="true">{{ mark.locationKey }}</text>
+            <text class="warden-route-object-name" text-anchor="middle" aria-hidden="true">{{ mark.name }}</text>
           </g>
           <WardenObjectPublicationBadge
             v-if="!preview"
-            :identity="`route-object-${routeId}-${object.id}`"
-            :mode="object.publication"
+            :identity="mark.publicationIdentity"
+            :mode="mark.publication"
             transform="translate(24 -13) scale(1.5)"
           />
         </template>
@@ -127,8 +128,8 @@ function intersectsSceneClip(point: Point, radius = 0): boolean {
     && point.y + radius >= clip.top && point.y - radius <= clip.bottom)
 }
 
-function captionTransform(id: string): string {
-  const offset = props.captionOffsets?.get(continuousMapObjectCaptionId(props.routeId, id))
+function captionTransform(captionId: string): string {
+  const offset = props.captionOffsets?.get(captionId)
   return offset
     ? `translate(${offset.x * props.svgPixelScale} ${offset.y * props.svgPixelScale})`
     : 'translate(0 41)'
@@ -153,16 +154,32 @@ const visibleOrbits = computed(() => showOrbits.value
   ? projection.value.orbits.filter(orbit => !hiddenOrbits.value.has(orbit.id)
     && (!branchOrbits.value || branchOrbits.value.has(orbit.id))
     && intersectsSceneClip(orbit.center, Math.max(orbit.horizontal, orbit.vertical))) : [])
-const marks = computed(() => renderedContents.value.objects.flatMap(object => {
+// Keep the screen-fixed camera updates from re-reading reactive catalogue records for every mark.
+const positionedMarks = computed(() => renderedContents.value.objects.flatMap(object => {
   const point = projection.value.positions.get(object.id)
   const showObject = routeObjectIsVisible(object, showOrbits.value, props.selectedObjectId)
     || object.id === focusedObjectId.value
   return point && showObject && !hiddenObjects.value.has(object.id)
     && (!visibleObjects.value || visibleObjects.value.has(object.id))
-    && (intersectsSceneClip(point) || object.id === props.selectedObjectId || object.id === focusedObjectId.value)
-    ? [{ object, point }]
+    ? [{
+        id: object.id,
+        point,
+        name: object.name,
+        locationKey: object.locationKey,
+        markerColor: object.markerColor,
+        publication: object.publication,
+        publicationIdentity: `route-object-${props.routeId}-${object.id}`,
+        captionId: continuousMapObjectCaptionId(props.routeId, object.id),
+        label: catalogueObjectLabel(object),
+        glyph: objectMark(object),
+        selected: object.id === props.selectedObjectId,
+        dimmed: props.dimmedObjectIds?.has(object.id) ?? false,
+      }]
     : []
 }))
+const marks = computed(() => positionedMarks.value.filter(mark =>
+  intersectsSceneClip(mark.point) || mark.selected || mark.id === focusedObjectId.value,
+))
 </script>
 
 <style scoped>

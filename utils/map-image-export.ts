@@ -78,9 +78,9 @@ export async function exportMapImageScene(
   isCurrent: () => boolean = () => true,
 ): Promise<Blob | null> {
   if (!isCurrent()) return null
-  const { blob, width, height } = createExplicitExportSvg(source, palette, frame, prepareClone)
+  const { blob, width, height } = createExplicitExportSvg(source, palette, frame, prepareClone, format)
   if (format === 'svg') return isCurrent() ? blob : null
-  const image = await rasterizeMapSvg(blob, width, height)
+  const image = await rasterizeBoundedSvg(blob, width, height)
   return isCurrent() ? image : null
 }
 
@@ -216,22 +216,30 @@ function createExplicitExportSvg(
   palette: MapImagePalette,
   frame: MapImageSceneFrame,
   prepareClone: PrepareMapExportClone,
+  format: MapImageFormat,
 ): { blob: Blob; width: number; height: number } {
   const values = [frame.x, frame.y, frame.width, frame.height]
-  const width = frame.outputWidth ?? frame.width
-  const height = frame.outputHeight ?? frame.height
+  const preferredWidth = frame.outputWidth ?? frame.width
+  const preferredHeight = frame.outputHeight ?? frame.height
   if (!values.every(Number.isFinite) || frame.width <= 0 || frame.height <= 0
-    || !Number.isFinite(width) || !Number.isFinite(height) || width <= 0 || height <= 0) {
+    || !Number.isFinite(preferredWidth) || !Number.isFinite(preferredHeight) || preferredWidth <= 0 || preferredHeight <= 0) {
     throw new Error('The map scene has unsafe export bounds.')
   }
 
-  const copy = source.cloneNode(true) as SVGSVGElement
+  const { width, height } = format === 'png'
+    ? boundedPngDimensions(preferredWidth, preferredHeight)
+    : { width: preferredWidth, height: preferredHeight }
+  const copy = source.cloneNode(false) as SVGSVGElement
+  for (const child of source.children) {
+    if (child.localName === 'defs') copy.append(child.cloneNode(true))
+  }
+  // The explicit scene builds its geometry before connecting to the document for style resolution.
+  prepareClone(copy)
+  cleanExportClone(copy)
   const host = createExportHost(palette)
   document.body.append(host)
-  host.append(copy)
   try {
-    prepareClone(copy)
-    cleanExportClone(copy)
+    host.append(copy)
     inlineComputedStyles(copy)
     copy.setAttribute('xmlns', svgNamespace)
     copy.setAttribute('viewBox', `${frame.x} ${frame.y} ${frame.width} ${frame.height}`)
@@ -380,18 +388,22 @@ export async function rasterizeMapSvg(svg: Blob, width: number, height: number):
   const boundedSvg = new Blob([new XMLSerializer().serializeToString(source)], {
     type: 'image/svg+xml;charset=utf-8',
   })
-  const url = URL.createObjectURL(boundedSvg)
+  return rasterizeBoundedSvg(boundedSvg, rasterDimensions.width, rasterDimensions.height)
+}
+
+async function rasterizeBoundedSvg(svg: Blob, width: number, height: number): Promise<Blob> {
+  const url = URL.createObjectURL(svg)
   try {
     const image = new Image()
     image.src = url
     await image.decode()
 
     const canvas = document.createElement('canvas')
-    canvas.width = rasterDimensions.width
-    canvas.height = rasterDimensions.height
+    canvas.width = width
+    canvas.height = height
     const context = canvas.getContext('2d')
     if (!context) throw new Error('Could not create a Canvas context for PNG export.')
-    context.drawImage(image, 0, 0, rasterDimensions.width, rasterDimensions.height)
+    context.drawImage(image, 0, 0, width, height)
 
     return await new Promise<Blob>((resolve, reject) => {
       canvas.toBlob(blob => {

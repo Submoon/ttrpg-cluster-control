@@ -42,7 +42,7 @@
         :viewport="viewport"
         :viewport-rect="svgViewport"
         :svg-pixel-scale="svgPixelScale"
-        :label-obstacles="objectCaptionLayout.obstacles"
+        :label-clearance="objectCaptionLayout.clearance"
         :caption-offsets="objectCaptionLayout.offsets"
         :move-enabled="mode === 'move' && !moveTargeting && !clusterMoveTargeting && !creationType && clusterAddType === null"
         :move-selected-exit="mode === 'select' && !moveTargeting && !clusterMoveTargeting && !creationType && clusterAddType === null"

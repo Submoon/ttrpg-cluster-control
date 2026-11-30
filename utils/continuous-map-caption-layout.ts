@@ -1,12 +1,16 @@
 import type { Point } from '../domain/workspace'
 import type { SvgViewportRect } from './map-zoom'
 
+export interface ContinuousMapLabelClearance {
+  fits(rect: SvgViewportRect): boolean
+}
+
 /** Indexes occupied screen space using bounded cells so each candidate checks nearby rectangles. */
 export function continuousMapLabelSpace(viewport: SvgViewportRect, pixelScale: number) {
   const cellSize = 64 / pixelScale
   const stride = Math.floor(viewport.width / cellSize) + 1
   const cells = new Map<number, SvgViewportRect[]>()
-  function visit(rect: SvgViewportRect, callback: (key: number) => boolean): boolean {
+  function visit(rect: SvgViewportRect, reserve: boolean): boolean {
     const left = Math.max(rect.x - viewport.x, 0)
     const top = Math.max(rect.y - viewport.y, 0)
     const right = Math.min(rect.x - viewport.x + rect.width, viewport.width)
@@ -14,9 +18,22 @@ export function continuousMapLabelSpace(viewport: SvgViewportRect, pixelScale: n
     if (left > right || top > bottom) return false
     const firstColumn = Math.floor(left / cellSize)
     const lastColumn = Math.floor(right / cellSize)
-    for (let row = Math.floor(top / cellSize); row <= Math.floor(bottom / cellSize); row += 1) {
+    const lastRow = Math.floor(bottom / cellSize)
+    const rectRight = rect.x + rect.width
+    const rectBottom = rect.y + rect.height
+    for (let row = Math.floor(top / cellSize); row <= lastRow; row += 1) {
       for (let column = firstColumn; column <= lastColumn; column += 1) {
-        if (callback(row * stride + column)) return true
+        const key = row * stride + column
+        const cell = cells.get(key)
+        if (reserve) {
+          if (cell) cell.push(rect)
+          else cells.set(key, [rect])
+        } else if (cell) {
+          for (const obstacle of cell) {
+            if (rectRight > obstacle.x && rect.x < obstacle.x + obstacle.width
+              && rectBottom > obstacle.y && rect.y < obstacle.y + obstacle.height) return true
+          }
+        }
       }
     }
     return false
@@ -24,20 +41,13 @@ export function continuousMapLabelSpace(viewport: SvgViewportRect, pixelScale: n
 
   return {
     reserve(rect: SvgViewportRect) {
-      visit(rect, (key) => {
-        const cell = cells.get(key)
-        if (cell) cell.push(rect)
-        else cells.set(key, [rect])
-        return false
-      })
+      visit(rect, true)
     },
     fits(rect: SvgViewportRect) {
       return rect.x >= viewport.x && rect.y >= viewport.y
         && rect.x + rect.width <= viewport.x + viewport.width
         && rect.y + rect.height <= viewport.y + viewport.height
-        && !visit(rect, key => cells.get(key)?.some(obstacle => rect.x < obstacle.x + obstacle.width
-          && rect.x + rect.width > obstacle.x && rect.y < obstacle.y + obstacle.height
-          && rect.y + rect.height > obstacle.y) ?? false)
+        && !visit(rect, false)
     },
   }
 }
@@ -83,15 +93,13 @@ export function layoutContinuousMapObjectCaptions(
   obstacles: readonly SvgViewportRect[],
   viewport: SvgViewportRect,
   pixelScale: number,
-): { offsets: ReadonlyMap<string, Point>; obstacles: readonly SvgViewportRect[] } {
+): { offsets: ReadonlyMap<string, Point>; clearance: ContinuousMapLabelClearance } {
   const space = continuousMapLabelSpace(viewport, pixelScale)
-  const occupied = [...obstacles]
   const offsets = new Map<string, Point>()
   const gap = 3 / pixelScale
   for (const rect of obstacles) space.reserve(rect)
   for (const { point, radius } of objects) {
     const rect = { x: point.x - radius, y: point.y - radius, width: 2 * radius, height: 2 * radius }
-    occupied.push(rect)
     space.reserve(rect)
   }
   for (const selected of [true, false]) {
@@ -117,8 +125,7 @@ export function layoutContinuousMapObjectCaptions(
         y: rect.y + height - gap - 3 * unit - point.y,
       })
       space.reserve(rect)
-      occupied.push(rect)
     }
   }
-  return { offsets, obstacles: occupied }
+  return { offsets, clearance: space }
 }
