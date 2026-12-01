@@ -22,9 +22,9 @@
         v-if="mark.label.trim()"
         class="annotation-label"
         :class="{ 'annotation-standalone-text': mark.shape.tag === null }"
-        :style="mark.shape.tag === null ? { '--annotation-text-color': mark.color } : undefined"
+        :style="{ fill: annotationLabelFill(mark.color, 'var(--map-text)', mark.shape.tag === null) }"
         :transform="`translate(${mark.shape.label.x} ${mark.shape.label.y}) scale(${1 / screenScale})`"
-        y="-6"
+        :y="annotationLabelBaselinePixels"
         :text-anchor="mark.shape.tag === null ? 'start' : 'middle'"
       >{{ mark.label }}</text>
     </g>
@@ -57,10 +57,16 @@ import { annotationGeometryPoints, type MapAnnotation } from '../../domain/map-a
 import type { Point } from '../../domain/workspace'
 import type { AnnotationDraft } from '../../composables/editor-workflows/useMapAnnotations'
 import { mapAnnotationShape } from '../../utils/map-annotation-geometry'
+import { annotationFillOpacity, annotationLabelBaselinePixels, annotationLabelFill, annotationLabelFontFamily, annotationLabelFontPixels, annotationLabelFontWeight, annotationOutlinePixels, annotationStrokePixels } from '../../utils/map-annotation-paint'
+
+const strokeWidth = annotationStrokePixels + 'px'
+const outlineWidth = annotationOutlinePixels + 'px'
+const fontSize = annotationLabelFontPixels + 'px'
 
 const props = defineProps<{
   annotations: readonly Pick<MapAnnotation, 'id' | 'geometry' | 'label' | 'color'>[]
   draft?: AnnotationDraft | null
+  suppressedId?: string
   cursor?: Point | null
   selectedId?: string
   screenScale: number
@@ -85,7 +91,7 @@ const placedPoints = computed(() => {
 const marks = computed(() => {
   const draft = props.draft
   const saved = props.annotations.flatMap(annotation => {
-    if (annotation.id === draft?.editingId) return []
+    if (annotation.id === props.suppressedId || annotation.id === draft?.editingId) return []
     const shape = mapAnnotationShape(annotation.geometry.kind, annotationGeometryPoints(annotation.geometry), true)
     return shape ? [{ id: annotation.id, color: annotation.color, label: annotation.label, shape, draft: false }] : []
   })
@@ -108,12 +114,12 @@ const marks = computed(() => {
 .annotation-outline {
   fill: none;
   stroke: var(--map-bg);
-  stroke-width: 4px;
+  stroke-width: v-bind(outlineWidth);
 }
 
 .annotation-stroke {
-  fill-opacity: 0.08;
-  stroke-width: 2px;
+  fill-opacity: v-bind(annotationFillOpacity);
+  stroke-width: v-bind(strokeWidth);
 }
 
 .annotation-selected .annotation-stroke {
@@ -128,14 +134,11 @@ const marks = computed(() => {
 .annotation-label {
   fill: var(--map-text);
   stroke: var(--map-bg);
-  stroke-width: 4px;
+  stroke-width: v-bind(outlineWidth);
   paint-order: stroke fill;
-  font-size: 14px;
-  font-weight: 600;
-}
-
-.annotation-standalone-text {
-  fill: color-mix(in srgb, var(--annotation-text-color) 80%, var(--map-text));
+  font-family: v-bind(annotationLabelFontFamily);
+  font-size: v-bind(fontSize);
+  font-weight: v-bind(annotationLabelFontWeight);
 }
 
 .annotation-selected .annotation-standalone-text {

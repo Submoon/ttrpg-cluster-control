@@ -17,7 +17,7 @@ import type { ContinuousSystemRouteCaptionLayout } from './continuous-system-rou
 import { catalogueObjectLabel } from './catalogue-labels'
 import { objectMark } from './catalogue-marks'
 import { routeObjectMarkerRadiusPixels } from './route-object-geometry'
-import { annotationLabelBaselinePixels, annotationLabelFontFamily } from './map-image-annotations'
+import { annotationFillOpacity, annotationLabelBaselinePixels, annotationLabelFill, annotationLabelFontFamily, annotationLabelFontWeight, annotationOutlinePixels, annotationStrokePixels } from './map-annotation-paint'
 import {
   prepareContinuousWardenImageScene,
   type ContinuousWardenImageScene,
@@ -168,11 +168,11 @@ function appendAnnotations(parent: SVGElement, scene: ContinuousWardenImageScene
       // Express strokes in scene units so the same scene also works at the higher PNG density.
       outline.style.fill = 'none'
       outline.style.stroke = 'var(--map-bg)'
-      outline.style.strokeWidth = `${4 / scale}px`
+      outline.style.strokeWidth = `${annotationOutlinePixels / scale}px`
       paint.style.fill = shape.closed ? color : 'none'
-      paint.style.fillOpacity = '0.08'
+      paint.style.fillOpacity = String(annotationFillOpacity)
       paint.style.stroke = color
-      paint.style.strokeWidth = `${2 / scale}px`
+      paint.style.strokeWidth = `${annotationStrokePixels / scale}px`
       mark.append(outline, paint)
     }
     if (labelMetrics) {
@@ -181,13 +181,13 @@ function appendAnnotations(parent: SVGElement, scene: ContinuousWardenImageScene
       text.setAttribute('transform', `translate(${shape.label.x} ${shape.label.y}) scale(${1 / scale})`)
       text.setAttribute('y', String(annotationLabelBaselinePixels))
       text.setAttribute('text-anchor', standalone ? 'start' : 'middle')
-      text.style.fill = standalone ? `color-mix(in srgb, ${color} 80%, var(--map-text))` : 'var(--map-text)'
+      text.style.fill = annotationLabelFill(color, 'var(--map-text)', standalone)
       text.style.stroke = 'var(--map-bg)'
-      text.style.strokeWidth = '4px'
+      text.style.strokeWidth = annotationOutlinePixels + 'px'
       text.style.paintOrder = 'stroke fill'
       text.style.fontSize = `${labelMetrics.fontSize}px`
       text.style.fontFamily = annotationLabelFontFamily
-      text.style.fontWeight = '600'
+      text.style.fontWeight = String(annotationLabelFontWeight)
       text.textContent = label
       mark.append(text)
     }

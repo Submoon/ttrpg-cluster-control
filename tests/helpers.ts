@@ -1544,7 +1544,7 @@ export async function downloadImage(
 ): Promise<DownloadedImage> {
   const images = await openMapFilesSection(page, 'Export an image')
   if (scope) {
-    const scopeMenu = page.getByRole('menuitem', { name: /^Warden image scope/ })
+    const scopeMenu = page.getByRole('menuitem', { name: /^Image scope/ })
     if (await scopeMenu.count()) {
       await scopeMenu.hover()
       await page.getByRole('menuitem', { name: scope, exact: true }).click()
