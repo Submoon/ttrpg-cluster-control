@@ -364,18 +364,16 @@
       <g class="cluster-map-content" :transform="cameraTransform">
         <MapAnnotationLayer
           :annotations="props.cluster.annotations"
-          :draft="annotationDraftSystemId ? null : props.annotationDraft"
-          :cursor="annotationDraftSystemId ? null : annotationCursor"
+          :suppressed-id="props.annotationDraft?.editingId"
           :selected-id="props.selectedAnnotationId"
           :screen-scale="svgPixelScale * viewport.k"
         />
         <MapAnnotationLayer
-          v-for="{ system, projection, detailed } in annotationZoneLayers"
+          v-for="{ system, projection } in annotationZoneLayers"
           :key="system.id"
           :transform="systemTransform(projection)"
-          :annotations="detailed ? system.annotations : []"
-          :draft="annotationDraftSystemId === system.id ? props.annotationDraft : null"
-          :cursor="annotationDraftSystemId === system.id ? zoneAnnotationCursor : null"
+          :annotations="system.annotations"
+          :suppressed-id="props.annotationDraft?.editingId"
           :selected-id="props.selectedAnnotationId"
           :screen-scale="svgPixelScale * viewport.k * projection.scale"
         />
@@ -533,6 +531,25 @@
             </foreignObject>
           </template>
         </g>
+      <g v-if="props.annotationDraft" :transform="cameraTransform">
+        <MapAnnotationLayer
+          v-if="annotationDraftProjection"
+          :transform="systemTransform(annotationDraftProjection)"
+          :annotations="[]"
+          :draft="props.annotationDraft"
+          :cursor="zoneAnnotationCursor"
+          :selected-id="props.selectedAnnotationId"
+          :screen-scale="svgPixelScale * viewport.k * annotationDraftProjection.scale"
+        />
+        <MapAnnotationLayer
+          v-else-if="!annotationDraftSystemId"
+          :annotations="[]"
+          :draft="props.annotationDraft"
+          :cursor="annotationCursor"
+          :selected-id="props.selectedAnnotationId"
+          :screen-scale="svgPixelScale * viewport.k"
+        />
+      </g>
     </svg>
     <div
       v-if="selectedObjectDragPreview"
@@ -615,7 +632,9 @@ import type { ClientRectBounds } from '../utils/map-usable-area'
 import { createMapTouchNavigation } from './maps/map-touch-navigation'
 import { useWardenMapDom } from './maps/useWardenMapDom'
 import type { MapImageExportOptions, MapImageFormat, MapImagePalette } from '../utils/map-image-export'
-import { mapImageContextKey, type MapImageScope } from '../utils/map-image-scope'
+import { annotationGeometryPoints } from '../domain/map-annotations'
+import { mapAnnotationShape } from '../utils/map-annotation-geometry'
+import { mapImageContextKey, type MapImageContextSnapshot, type MapImageScope } from '../utils/map-image-scope'
 import { exportContinuousWardenMapImage } from '../utils/continuous-warden-image-export'
 import { prepareFittedCatalogueObjectTransfer, projectZoneObjectBranch } from '../utils/zone-object-branch'
 import { resolveSystemObjectTransferMapPlacement } from '../utils/system-object-transfer-map-placement'
@@ -1125,11 +1144,13 @@ const annotationDraftSystemId = computed(() => {
   const owner = props.annotationDraft?.owner
   return owner?.kind === 'system' ? owner.id : undefined
 })
+const annotationDraftProjection = computed(() => annotationDraftSystemId.value
+  ? presentationProjectionById.value.get(annotationDraftSystemId.value)
+  : undefined)
 const annotationZoneLayers = computed(() => props.cluster.systems.flatMap(system => {
-  const detailed = detailSystemIds.value.has(system.id)
-  if (annotationDraftSystemId.value !== system.id && (!detailed || !system.annotations.length)) return []
+  if (!detailSystemIds.value.has(system.id) || !system.annotations.length) return []
   const projection = presentationProjectionById.value.get(system.id)
-  return projection ? [{ system, projection, detailed }] : []
+  return projection ? [{ system, projection }] : []
 }))
 const zoneAnnotationCursor = computed(() => {
   if (!annotationCursor.value || !annotationDraftSystemId.value) return null
@@ -2587,6 +2608,39 @@ function revealHistoryTarget(target: MapHistoryTarget, usableRect?: SvgViewportR
   if (Math.abs(next.x - current.x) < 0.01 && Math.abs(next.y - current.y) < 0.01
     && next.k === current.k) return true
   setViewport(next)
+  return true
+}
+
+function revealHistoryAnnotation(id: string, ownerSystemId: string | undefined, usableRect: SvgViewportRect): boolean {
+  if (!svgElement.value || !zoomBehavior) return false
+  const rect = normalizeSvgViewportRect(usableRect)
+  if (!rect) return false
+  const system = props.cluster.systems.find(candidate => candidate.id === ownerSystemId)
+  const projection = ownerSystemId ? presentationProjectionById.value.get(ownerSystemId) : undefined
+  if (system && (!projection || !detailSystemIds.value.has(system.id))) {
+    return revealHistoryTarget({ kind: 'system', id: system.id }, rect)
+  }
+
+  const annotation = (system?.annotations ?? props.cluster.annotations).find(mark => mark.id === id)
+  const shape = annotation && mapAnnotationShape(annotation.geometry.kind, annotationGeometryPoints(annotation.geometry), true)
+  if (!shape) {
+    return system ? revealHistoryTarget({ kind: 'system', id: system.id }, rect) : revealHistoryCluster(rect)
+  }
+
+  const current = getViewport()
+  const delta = projection ? anchorDelta(projection) : { x: 0, y: 0 }
+  const point = projection ? projection.projectLocalPoint(shape.label) : shape.label
+  const x = point.x + delta.x
+  const y = point.y + delta.y
+  const screenX = current.x + x * current.k
+  const screenY = current.y + y * current.k
+  if (screenX >= rect.x && screenX <= rect.x + rect.width
+    && screenY >= rect.y && screenY <= rect.y + rect.height) return true
+  const margin = 24 / (current.k * svgPixelScale.value)
+  const bounds = { x: x - margin, y: y - margin, width: margin * 2, height: margin * 2 }
+  const next = minimumHistoryRevealViewport({ current, targetBounds: bounds, usableRect: rect })
+  if (!next) return false
+  if (Math.abs(next.x - current.x) >= 0.01 || Math.abs(next.y - current.y) >= 0.01) setViewport(next)
   return true
 }
 
@@ -4879,8 +4933,8 @@ function exportImage(
   })
 }
 
-function getImageContextKey(scope: MapImageScope | null = 'viewport'): string {
-  return mapImageContextKey(scope, {
+function getMapImageContextSnapshot(): MapImageContextSnapshot {
+  return {
     clusterId: props.cluster.id,
     viewport: getViewport(),
     viewportRect: { ...svgViewport.value },
@@ -4891,7 +4945,11 @@ function getImageContextKey(scope: MapImageScope | null = 'viewport'): string {
     selectedRouteObjectId: props.inspectedTarget?.kind === 'route-object' ? props.inspectedTarget.objectId : undefined,
     detailZoomPercent: props.detailZoomPercent,
     compactLabelObjectIds: props.compactLabels ? props.selectedObjectIds : undefined,
-  })
+  }
+}
+
+function getImageContextKey(scope: MapImageScope | null = 'viewport'): string {
+  return mapImageContextKey(scope, getMapImageContextSnapshot())
 }
 
 function cancelActiveGesture(): void {
@@ -5105,6 +5163,7 @@ watch(projections, () => {
 defineExpose({
   exportImage,
   getImageContextKey,
+  getMapImageContextSnapshot,
   getRenderedSystemProjections,
   getObjectIdsWithinClientRect,
   getMinimumZoomScale: () => minimumZoomScale.value,
@@ -5121,6 +5180,7 @@ defineExpose({
   dismissSearchLocator,
   revealHistoryTarget,
   revealHistoryCluster,
+  revealHistoryAnnotation,
   focusMap,
   cancelActiveGesture,
   ownsPointerClick: () => suppressNextMapClick || pendingMapClickTarget !== null,

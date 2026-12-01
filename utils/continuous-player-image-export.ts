@@ -35,12 +35,12 @@ import type { PlayerInspectionTarget } from './player-inspection'
 import { projectPlayerRouteBranch } from './player-route-branch-geometry'
 import { routeBranchShowsDetail } from './route-object-geometry'
 import {
-  annotationLabelBaselinePixels,
-  annotationLabelFontFamily,
   annotationPaintBounds,
   projectMapImageAnnotations,
   type MapImageAnnotation,
 } from './map-image-annotations'
+import { annotationFillOpacity, annotationLabelBaselinePixels, annotationLabelFill, annotationLabelFontFamily, annotationLabelFontWeight, annotationOutlinePixels, annotationStrokePixels } from './map-annotation-paint'
+import { xmlSafeText } from './xml-text'
 
 const exportPadding = 24
 const routeStubLength = 60
@@ -316,24 +316,24 @@ function annotationsSvg(annotations: readonly MapImageAnnotation[], scale: numbe
   const marks = annotations.map(({ shape, label, color, labelMetrics }) => {
     const geometry = shape.tag === null ? '' : [
       svgElement(shape.tag, {
-        ...shape.attributes, fill: 'none', stroke: paint.mapBackground, 'stroke-width': 4 / scale,
+        ...shape.attributes, fill: 'none', stroke: paint.mapBackground, 'stroke-width': annotationOutlinePixels / scale,
       }),
       svgElement(shape.tag, {
         ...shape.attributes, class: shape.paintClass, fill: shape.closed ? color : 'none',
-        'fill-opacity': .08, stroke: color, 'stroke-width': 2 / scale,
+        'fill-opacity': annotationFillOpacity, stroke: color, 'stroke-width': annotationStrokePixels / scale,
       }),
     ].join('')
     const text = labelMetrics ? svgElement('text', {
       transform: `translate(${shape.label.x} ${shape.label.y}) scale(${1 / scale})`,
       y: annotationLabelBaselinePixels,
       'text-anchor': shape.tag === null ? 'start' : 'middle',
-      fill: shape.tag === null ? color : paint.mapText,
+      fill: annotationLabelFill(color, paint.mapText, shape.tag === null),
       stroke: paint.mapBackground,
-      'stroke-width': 4,
+      'stroke-width': annotationOutlinePixels,
       'paint-order': 'stroke fill',
       'font-size': labelMetrics.fontSize,
       'font-family': annotationLabelFontFamily,
-      'font-weight': 600,
+      'font-weight': annotationLabelFontWeight,
     }, xml(label)) : ''
     return svgElement('g', { class: 'map-annotation' }, geometry + text)
   })
@@ -704,7 +704,6 @@ function svgElement(tag: string, attributes: Record<string, string | number | un
 }
 
 function xml(value: string): string {
-  // eslint-disable-next-line no-control-regex -- XML 1.0 cannot include these characters, even as character references.
-  return value.replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\uD800-\uDFFF\uFFFE\uFFFF]/gu, '\uFFFD')
+  return xmlSafeText(value)
     .replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;')
 }

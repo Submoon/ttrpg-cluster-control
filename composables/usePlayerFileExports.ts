@@ -20,7 +20,7 @@ interface PreparedPlayerExport extends PlayerExportContext {
 }
 
 interface PreparedScopedPlayerImage extends PlayerExportContext {
-  image: ContinuousPlayerImageScope
+  image: ContinuousPlayerImageScope | null
 }
 
 interface PlayerFileExportsOptions {
@@ -174,6 +174,11 @@ export function usePlayerFileExports({ prepare, prepareImage, onPlayerLinkReady,
       prepared = await capture()
       if (!prepared || !isCurrent(activeOperation, prepared)) return
       const { document, image } = prepared
+      if (!image) {
+        publishFixedError(activeOperation, SYSTEM_NOT_REVEALED_ERROR, prepared)
+        return
+      }
+      const selectedZone = image.scope === 'system' ? document.systems.find(system => system.id === image.systemId) : null
       if (!playerClusterHasPublicFeatures(document)) {
         publishFixedError(activeOperation, EMPTY_IMAGE_ERROR, prepared)
         return
@@ -185,9 +190,7 @@ export function usePlayerFileExports({ prepare, prepareImage, onPlayerLinkReady,
       const blob = format === 'svg' ? svg : await rasterizeMapSvg(svg, scene.width, scene.height)
       if (!isCurrent(activeOperation, prepared)) return
 
-      const name = image.scope === 'system'
-        ? document.systems.find(system => system.id === image.systemId)?.label ?? document.title
-        : document.title
+      const name = selectedZone?.label ?? document.title
       const suffix = image.scope === 'viewport' ? '-player-viewport' : '-player'
       const filename = exportFileName(name + suffix, image.scope === 'system' ? 'star-system' : 'jump-cluster', format)
       downloadBlob(filename, blob)
@@ -296,6 +299,7 @@ export function usePlayerFileExports({ prepare, prepareImage, onPlayerLinkReady,
     playerLinkStatus,
     downloadPlayerJson,
     downloadPlayerImage,
+    downloadScopedImage,
     generatePlayerLink,
     copyPlayerLink,
     dispose,

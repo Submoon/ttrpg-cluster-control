@@ -62,6 +62,11 @@ export function useMapAnnotations(
     return drawing?.kind === 'polygon' && !drawing.finished
       && annotationGeometryFromPoints('polygon', drawing.points) !== null
   })
+  const canSave = computed(() => {
+    const drawing = draft.value
+    return !!drawing?.owner && drawing.finished && drawing.movingPoint === null && !busy.value
+      && (drawing.kind !== 'text' || drawing.label.trim() !== '')
+  })
   let contextGeneration = 0
 
   watch([() => workspace.value?.id, () => workspace.value?.cluster.id, isActive], () => {
@@ -192,20 +197,20 @@ export function useMapAnnotations(
     }
   }
 
-  async function save(): Promise<void> {
+  async function save(onApplied?: () => void): Promise<boolean> {
     const current = workspace.value
     const drawing = draft.value
     const owner = drawing?.owner
-    if (!isActive() || !current || !owner || !drawing.finished || drawing.movingPoint !== null || busy.value) return
+    if (!isActive() || !current || !owner || !canSave.value) return false
     const geometry = annotationGeometryFromPoints(drawing.kind, drawing.points)
     if (!geometry) {
       error.value = invalidPointMessage[drawing.kind]
-      return
+      return false
     }
     const existing = saved.value.find(annotation => annotation.id === drawing.editingId)
     if (drawing.editingId && !existing) {
       error.value = 'This annotation is no longer available.'
-      return
+      return false
     }
     const label = drawing.label.trim()
     const annotation: MapAnnotation = {
@@ -219,9 +224,10 @@ export function useMapAnnotations(
       error.value = drawing.kind === 'text'
         ? (label ? 'Choose shorter text.' : 'Enter text for the annotation.')
         : 'Choose a shorter label.'
-      return
+      return false
     }
     const completed = await commit({
+      onApplied,
       action: {
         kind: existing ? 'update' : 'create',
         label: `${existing ? 'Edit' : 'Create'} ${drawing.kind} annotation`,
@@ -238,6 +244,7 @@ export function useMapAnnotations(
       draft.value = null
       selectedId.value = annotation.id
     }
+    return completed
   }
 
   async function removeSelected(): Promise<void> {
@@ -279,7 +286,7 @@ export function useMapAnnotations(
   }
 
   return {
-    draft, saved, selectedId, ownerName, error, busy, canFinish,
+    draft, saved, selectedId, ownerName, error, busy, canFinish, canSave,
     start, editSelected, movePoint, placePoint, finish, setLabel, setColor, cancel, save, removeSelected, setSelectedPublication,
   }
 }

@@ -752,6 +752,7 @@
       v-if="workspace"
       :open="chartNamesDialogOpen"
       :guard-mode="transitionGuard"
+      :can-apply-annotation="annotations.canSave.value"
       :suppress-return-focus="catalogueTransferForm !== null"
       :has-modified-entity-session="hasModifiedEntitySession || hasModifiedRouteSession"
       @update:open="handleChartGuardOpenChange"
@@ -808,6 +809,9 @@ import { useDropboxRestore } from '../composables/useDropboxRestore'
 import { useDropboxSignIn } from '../composables/useDropboxSignIn'
 import { useGoogleDriveRestore } from '../composables/useGoogleDriveRestore'
 import { useGoogleDriveSignIn } from '../composables/useGoogleDriveSignIn'
+import type { ContinuousPlayerImageScope } from '../utils/continuous-player-image-export'
+import type { MapImageFormat, MapImagePalette } from '../utils/map-image-export'
+import type { MapImageScope } from '../utils/map-image-scope'
 import { usePlayerFileExports } from '../composables/usePlayerFileExports'
 import { useWorkspaceHistory } from '../composables/useWorkspaceHistory'
 import { useWorkspaceHistoryShortcuts } from '../composables/useWorkspaceHistoryShortcuts'
@@ -1116,6 +1120,7 @@ async function waitForSearchPresentation(signal: AbortSignal): Promise<SearchPre
 
 const workflows = useEditorWorkflows({
   workspace,
+  annotations,
   continuousMap,
   saveState,
   saveError,
@@ -1919,7 +1924,7 @@ async function chooseObjectCreationType(subtype: CatalogueSubtype): Promise<void
   if (resolvingRouteCreation) {
     if (!await resolveTransition({ leaveChart: false, leaveEntitySession: false }, isCurrent)) return
     routeMayBeClosed = true
-  } else if (!await beforeWorkspaceOperation() || !isCurrent()) {
+  } else if (!await resolveAnnotationTransition(isCurrent) || !await beforeWorkspaceOperation() || !isCurrent()) {
     return
   }
   if (!isCurrent()) return
@@ -2135,7 +2140,7 @@ async function chooseOrbitCreationType(): Promise<void> {
     && workspace.value.cluster.id === current.cluster.id
   if (routeSession.value?.routeId === null && hasModifiedRouteSession.value
     && !await resolveTransition({ leaveChart: false, leaveEntitySession: false }, isCurrent)) return
-  if (!await quitSystemAdd(isCurrent)) return
+  if (!await resolveAnnotationTransition(isCurrent) || !await quitSystemAdd(isCurrent)) return
   if (!isCurrent()) return
   const systems = workspace.value?.cluster.systems ?? []
   const owner = inspectorSelectedSystem.value ?? (systems.length === 1 ? systems[0] : undefined)
@@ -2195,7 +2200,7 @@ function chooseAddOwner(systemId: string): void {
 }
 
 async function armSystemAddAndClose(close: () => void): Promise<void> {
-  if (!await beforeWorkspaceOperation()) return
+  if (!await resolveAnnotationTransition() || !await beforeWorkspaceOperation()) return
   clearContinuousObjectAdd()
   if (orbitAddArmed.value && !await quitSystemAdd()) return
   armSystemAdd()
@@ -2203,6 +2208,7 @@ async function armSystemAddAndClose(close: () => void): Promise<void> {
 }
 
 async function beginRouteAndClose(close: () => void): Promise<void> {
+  if (!await resolveAnnotationTransition()) return
   clearContinuousObjectAdd()
   if (orbitAddArmed.value && !await quitSystemAdd()) return
   beginRoute()
@@ -2286,6 +2292,16 @@ async function handleClusterSystemMove(systemId: string, position: Point): Promi
       capturedMap?.setClusterSystemPositionPreview?.(systemId, null, previewVersion)
     }
   }
+}
+
+function resolveAnnotationTransition(isCurrent: () => boolean = () => true): Promise<boolean> {
+  const { id, cluster } = workspace.value ?? {}
+  const sourceMap = activeMapKey.value
+  const ownsTransition = () => isCurrent() && workspace.value?.id === id && workspace.value?.cluster.id === cluster?.id
+    && activeMapKey.value === sourceMap
+  return annotations.draft.value
+    ? resolveTransition({ leaveChart: false, leaveEntitySession: false, leaveRouteSession: false }, ownsTransition)
+    : Promise.resolve(ownsTransition())
 }
 
 async function changeMapMode(mode: 'select' | 'move' | 'annotate', isCurrent: () => boolean = () => true): Promise<void> {
@@ -2407,8 +2423,72 @@ const {
   playerLinkBusy,
   playerLinkStatus,
   downloadPlayerJson,
-  downloadPlayerImage,
 } = playerFileExports
+
+async function downloadPlayerImage(
+  format: MapImageFormat,
+  palette: MapImagePalette,
+  scope?: MapImageScope,
+  explicitSystemId: string | null = null,
+): Promise<void> {
+  if (!scope) {
+    await playerFileExports.downloadPlayerImage(format, palette)
+    return
+  }
+  await playerFileExports.downloadScopedImage(format, palette, async () => {
+    const map = clusterMapRef.value
+    const initialWorkspace = workspace.value
+    if (!map || !initialWorkspace || activeView.value !== 'cluster') return null
+
+    const selectedId = scope === 'system' ? explicitSystemId ?? continuousInspectorSystemId.value : null
+    const camera = scope === 'viewport' ? map.getMapImageContextSnapshot?.() : undefined
+    const viewportKey = scope === 'viewport' ? map.getImageContextKey?.('viewport') : undefined
+    if (scope === 'viewport' && !camera) return null
+    const ownsRequest = () => clusterMapRef.value === map && activeView.value === 'cluster'
+      && workspace.value?.id === initialWorkspace.id && workspace.value.cluster.id === initialWorkspace.cluster.id
+      && (scope !== 'system' || explicitSystemId !== null || continuousInspectorSystemId.value === selectedId)
+      && (scope !== 'viewport' || map.getImageContextKey?.('viewport') === viewportKey)
+    try {
+      if (!await beforeWorkspaceOperation()) return null
+    } catch (error) {
+      if (!ownsRequest()) return null
+      throw error
+    }
+    if (!ownsRequest()) return null
+    const appliedWorkspace = workspace.value
+    if (!appliedWorkspace) return null
+    const revision = appliedRevision.value
+    const document = projectPlayerCluster(appliedWorkspace)
+    const sourcePublicSystems = appliedWorkspace.cluster.systems.filter(system => system.publication !== 'hidden')
+    let image: ContinuousPlayerImageScope | null = null
+    if (scope === 'system') {
+      const index = sourcePublicSystems.findIndex(system => system.id === selectedId)
+      const marker = document.systems[index]
+      if (marker?.disclosure === 'revealed') image = { scope, systemId: marker.id }
+    } else if (scope === 'viewport' && camera) {
+      const detailOwners = new Set(camera.detailSystemIds)
+      image = {
+        scope,
+        snapshot: {
+          camera: camera.viewport,
+          drawable: camera.viewportRect,
+          nameViewport: camera.viewportRect,
+          svgPixelScale: camera.svgPixelScale,
+          detailSystemIds: document.systems.flatMap((marker, index) => {
+            const owner = sourcePublicSystems[index]
+            return marker.disclosure === 'revealed' && owner && detailOwners.has(owner.id) ? [marker.id] : []
+          }),
+          dimmedObjects: null,
+          selectedRouteId: null,
+        },
+      }
+    } else {
+      image = { scope: 'cluster' }
+    }
+
+    return { document, image, isCurrent: () => ownsRequest() && appliedRevision.value === revision }
+  })
+}
 
 function generatePlayerLink(): ReturnType<typeof playerFileExports.generatePlayerLink> {
   const baseUrl = new URL(runtimeConfig.app.baseURL, window.location.origin)
@@ -2492,11 +2572,13 @@ const workspaceFiles = useWorkspaceFiles({
   getFieldDefinitionImportConflict,
   resolveImportDefinitionChanges,
   beforeWorkspaceOperation,
+  beforeStandalonePlacement: resolveAnnotationTransition,
 })
 importReviewActions = workspaceFiles
 
 function draftConsentState(): { signature: string; hasDrafts: boolean } {
   const snapshot = {
+    annotation: annotations.draft.value,
     chart: {
       sessionId: charts.session.value?.id ?? null,
       editing: chartEditing.value,
@@ -2519,7 +2601,7 @@ function draftConsentState(): { signature: string; hasDrafts: boolean } {
   }
   return {
     signature: JSON.stringify(snapshot),
-    hasDrafts: hasUncommittedNames.value
+    hasDrafts: annotations.draft.value !== null || hasUncommittedNames.value
       || hasModifiedEntitySession.value
       || hasModifiedRouteSession.value
       || hasModifiedFieldDefinitionsSession.value
@@ -2939,7 +3021,8 @@ function warnBeforeLeaving(event: BeforeUnloadEvent): void {
   const changedInspectorDraft = hasModifiedEntitySession.value || hasModifiedRouteSession.value
   const changedFieldDefinitionsDraft = hasModifiedFieldDefinitionsSession.value
   const appliedWorkspaceIsNotDurable = !!workspace.value && (saveState.value === 'saving' || saveState.value === 'error')
-  if (!changedWelcomeDraft && !hasUncommittedNames.value && !changedInspectorDraft && !changedFieldDefinitionsDraft && !appliedWorkspaceIsNotDurable) return
+  if (!changedWelcomeDraft && !hasUncommittedNames.value && !changedInspectorDraft && !changedFieldDefinitionsDraft
+    && !annotations.draft.value && !appliedWorkspaceIsNotDurable) return
   event.preventDefault()
   event.returnValue = ''
 }
