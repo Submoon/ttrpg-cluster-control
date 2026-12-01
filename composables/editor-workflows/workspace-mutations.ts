@@ -124,6 +124,13 @@ function encodeCanonical(value: unknown): Uint8Array {
   return Uint8Array.from(encoded)
 }
 
+function workspaceForHistory(workspace: LocalWorkspace): LocalWorkspace {
+  if (!workspace.cluster.lastGeneratedPlayer) return workspace
+  const cluster = { ...workspace.cluster }
+  delete cluster.lastGeneratedPlayer
+  return { ...workspace, cluster }
+}
+
 interface PreparedMutation {
   request: WorkspaceMutationRequest
   action: WorkspaceMutationAction
@@ -187,7 +194,7 @@ function createWorkspaceMutationPipeline({
           return rejected('invalid', errorText(error))
         }
         if (!stillCurrent()) return rejected('stale', 'The workspace changed before this action could be applied.')
-        if (canonicalJson(before) === canonicalJson(after)) return { status: 'unchanged' }
+        if (canonicalJson(workspaceForHistory(before)) === canonicalJson(workspaceForHistory(after))) return { status: 'unchanged' }
 
         return { request, action, currentReference: current, revision, before, after }
       } catch (error) {
@@ -627,8 +634,8 @@ export function createWorkspaceHistoryCoordinator(
     if (!('action' in preparation)) return Promise.resolve(preparation)
 
     try {
-      const beforeBytes = encodeCanonical(preparation.before)
-      const afterBytes = encodeCanonical(preparation.after)
+      const beforeBytes = encodeCanonical(workspaceForHistory(preparation.before))
+      const afterBytes = encodeCanonical(workspaceForHistory(preparation.after))
       const actionBytes = encodeCanonical(historyDescriptor(preparation))
       const plan = planWorkspaceHistoryAppend(timeline, beforeBytes, afterBytes, actionBytes, limits)
       if (plan.status === 'stale') {
@@ -921,6 +928,8 @@ export function createWorkspaceHistoryCoordinator(
 
       let publication: { durable: Promise<void> }
       try {
+        const reference = live?.cluster.lastGeneratedPlayer
+        if (reference) workspace.cluster.lastGeneratedPlayer = reference
         publication = options.publishWorkspace(workspace)
       } catch (error) {
         if (options.getRevision() !== revision) {
