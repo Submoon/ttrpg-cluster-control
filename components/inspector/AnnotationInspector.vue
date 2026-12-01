@@ -31,48 +31,25 @@
           />
         </UFormField>
         <div v-if="draft.editingId" class="grid gap-2 border-y border-[var(--line-soft)] py-3">
-          <p v-if="draft.kind !== 'circle' && draft.kind !== 'text'" class="empty-copy m-0">Click an edge on the map to add a vertex.</p>
-          <template v-if="draft.kind === 'polygon' || draft.kind === 'polyline'">
-            <USelect
-              :model-value="draft.selectedVertex ?? undefined"
-              :items="vertexChoices"
-              aria-label="Select vertex"
-              placeholder="Select a vertex"
-              size="sm"
-              :disabled="busy"
-              @update:model-value="emit('select-vertex', $event)"
-            />
-            <div class="flex flex-wrap gap-2">
-              <UButton
-                size="sm"
-                color="neutral"
-                variant="outline"
-                :disabled="busy || draft.selectedVertex === null"
-                @click="emit('move-point', draft.selectedVertex!)"
-              >Move vertex</UButton>
-              <UButton
-                size="sm"
-                color="error"
-                variant="ghost"
-                :disabled="!canRemoveVertex"
-                @click="emit('remove-vertex')"
-              >Remove vertex</UButton>
-            </div>
-          </template>
-          <div v-else class="flex flex-wrap gap-2">
-            <UButton
-              v-for="(pointName, index) in annotationPointNames[draft.kind]"
-              :key="pointName"
-              size="sm"
-              color="neutral"
-              :variant="draft.movingPoint === index ? 'soft' : 'outline'"
-              :aria-pressed="draft.movingPoint === index"
-              :disabled="busy"
-              @click="emit('move-point', index)"
-            >
-              Move {{ pointName }}
-            </UButton>
-          </div>
+          <p class="empty-copy m-0">{{ vertexInstructions }}</p>
+          <USelect
+            :model-value="draft.selectedVertex ?? undefined"
+            :items="vertexChoices"
+            :aria-label="hasVertices ? 'Select vertex' : 'Select point'"
+            :placeholder="hasVertices ? 'Select a vertex' : 'Select a point'"
+            size="sm"
+            :disabled="busy"
+            @update:model-value="emit('select-vertex', $event)"
+          />
+          <UButton
+            v-if="hasVertices"
+            class="justify-self-start"
+            size="sm"
+            color="error"
+            variant="ghost"
+            :disabled="busy || !canRemoveVertex"
+            @click="emit('remove-vertex')"
+          >Remove vertex</UButton>
         </div>
       </template>
       <p v-else class="empty-copy m-0">Place the points on the map.</p>
@@ -83,7 +60,7 @@
           size="sm"
           color="primary"
           :loading="busy"
-          :disabled="!canSave"
+          :disabled="busy || !canSave"
           @click="emit('save')"
         >
           {{ draft.editingId ? 'Apply changes' : 'Save annotation' }}
@@ -128,6 +105,16 @@
         </UButton>
       </div>
     </template>
+    <UButton
+      v-else-if="selectionCount > 1"
+      class="justify-self-start"
+      icon="i-lucide-move"
+      color="neutral"
+      variant="outline"
+      size="sm"
+      :disabled="busy"
+      @click="emit('move')"
+    >Move selection</UButton>
     <p v-else class="empty-copy m-0">Select an annotation on the map or in Hierarchy.</p>
 
     <p v-if="error" class="m-0 text-sm error-text" role="alert">{{ error }}</p>
@@ -138,10 +125,11 @@
 import { computed, nextTick, ref, watch, type ComponentPublicInstance } from 'vue'
 import MarkerColorField from './MarkerColorField.vue'
 import { DEFAULT_ANNOTATION_COLOR, MAX_ANNOTATION_LABEL_LENGTH, annotationKindName, type MapAnnotation } from '../../domain/map-annotations'
-import { annotationPointNames, type AnnotationDraft } from '../../composables/editor-workflows/useMapAnnotations'
+import { annotationVertexName, type AnnotationDraft } from '../../composables/editor-workflows/useMapAnnotations'
 
 const props = defineProps<{
   annotation?: MapAnnotation
+  selectionCount: number
   draft: AnnotationDraft | null
   ownerName: string
   busy: boolean
@@ -152,7 +140,6 @@ const props = defineProps<{
 const emit = defineEmits<{
   edit: []
   move: []
-  'move-point': [index: number]
   'select-vertex': [index: number]
   'remove-vertex': []
   label: [label: string]
@@ -168,9 +155,17 @@ const title = computed(() => {
     if (props.draft.editingId) return 'Edit annotation'
     return `New ${annotationKindName(props.draft.kind).toLowerCase()} annotation`
   }
+  if (props.selectionCount > 1) return `${props.selectionCount} annotations selected`
   return props.annotation?.label || (props.annotation ? annotationKindName(props.annotation.geometry.kind) : 'Annotations')
 })
-const vertexChoices = computed(() => props.draft?.points.map((_, index) => ({ label: `Vertex ${index + 1}`, value: index })) ?? [])
+const hasVertices = computed(() => props.draft?.kind !== 'circle' && props.draft?.kind !== 'text')
+const vertexInstructions = computed(() => hasVertices.value
+  ? 'Select a vertex, then drag it. Click an edge to add a vertex.'
+  : 'Select a point, then drag it.')
+const vertexChoices = computed(() => {
+  const drawing = props.draft
+  return drawing?.points.map((_, index) => ({ label: annotationVertexName(drawing.kind, index), value: index })) ?? []
+})
 const editButton = ref<ComponentPublicInstance | null>(null)
 const labelInput = ref<{ inputRef?: HTMLInputElement } | null>(null)
 

@@ -177,7 +177,7 @@ test('the first corner fixes a Zone rectangle owner through a later point outsid
   }
 })
 
-test('editing a Zone annotation keeps its owner and uses local corners in overview @pure', async () => {
+test('editing a Zone annotation keeps its owner and uses local vertices @pure', async () => {
   const initial = createLocalWorkspace('Kestrel Reach', 'Vesper')
   const zone = initial.cluster.systems[0]!
   const original: MapAnnotation = {
@@ -195,8 +195,8 @@ test('editing a Zone annotation keeps its owner and uses local corners in overvi
     annotations.selectedId.value = original.id
     annotations.editSelected()
     expect(annotations.ownerName.value).toBe('Zone · Vesper')
-    annotations.movePoint(1)
-    annotations.placePoint({ x: 600, y: 400 }, undefined, { x: 1200, y: -80 })
+    annotations.selectVertex(1)
+    annotations.moveVertex({ index: 1, point: { x: 1200, y: -80 } })
     annotations.setLabel('Revised perimeter')
     await annotations.save()
 
@@ -209,6 +209,45 @@ test('editing a Zone annotation keeps its owner and uses local corners in overvi
     expect(harness.history.getStatus().undoDepth).toBe(1)
     await harness.history.undo()
     expect(harness.workspace.value!.cluster.systems[0]?.annotations).toEqual([original])
+  } finally {
+    harness.history.dispose()
+  }
+})
+
+test('moving an annotation selection across owners is atomic and undoable @pure', async () => {
+  const initial = createLocalWorkspace('Kestrel Reach', 'Vesper')
+  const mark = (id: string): MapAnnotation => ({
+    id, geometry: { kind: 'text', anchor: { x: 100, y: 120 } }, label: id, color: '#157c9e', playerShared: true,
+  })
+  initial.cluster.annotations.push(mark('cluster-mark'))
+  initial.cluster.systems[0]!.annotations.push(mark('zone-mark'))
+  const harness = makeFileActions(initial)
+  const annotations = useMapAnnotations(harness.workspace, harness.history, () => true)
+  try {
+    annotations.replaceSelection(['cluster-mark'])
+    annotations.toggleSelection('zone-mark')
+    expect(annotations.selectedIds.value).toEqual(['cluster-mark', 'zone-mark'])
+
+    await annotations.move(new Map([
+      ['cluster-mark', { x: 20, y: 40 }],
+      ['zone-mark', { x: 1000000000, y: 40 }],
+    ]))
+    expect(harness.workspace.value).toEqual(initial)
+    expect(harness.history.getStatus().undoDepth).toBe(0)
+
+    await annotations.move(new Map([
+      ['cluster-mark', { x: 20, y: 40 }],
+      ['zone-mark', { x: 10, y: 20 }],
+    ]))
+    expect(harness.workspace.value?.cluster.annotations[0]).toMatchObject({
+      geometry: { kind: 'text', anchor: { x: 120, y: 160 } }, playerShared: true,
+    })
+    expect(harness.workspace.value?.cluster.systems[0]?.annotations[0]).toMatchObject({
+      geometry: { kind: 'text', anchor: { x: 110, y: 140 } }, playerShared: true,
+    })
+    expect(harness.history.getStatus().undoDepth).toBe(1)
+    await harness.history.undo()
+    expect(harness.workspace.value).toEqual(initial)
   } finally {
     harness.history.dispose()
   }
@@ -233,8 +272,7 @@ test('a line edit can add a snapped vertex, bend it, then remove it as one undoa
     annotations.editSelected()
     annotations.addVertex(0, { x: 125, y: 106 })
     expect(annotations.draft.value?.points).toEqual([first, { x: 125, y: 100 }, second])
-    annotations.movePoint(1)
-    annotations.placePoint({ x: 125, y: 140 })
+    annotations.moveVertex({ index: 1, point: { x: 125, y: 140 } })
     await annotations.save()
     const [bent] = annotations.saved.value
     expect(bent).toEqual({ ...original, geometry: { kind: 'polyline', vertices: [first, { x: 125, y: 140 }, second] } })
@@ -268,8 +306,8 @@ test('editing rectangle geometry and text previews in place, cancels cleanly and
   try {
     annotations.selectedId.value = saved.id
     annotations.editSelected()
-    annotations.movePoint(0)
-    annotations.placePoint({ x: 20, y: 15 })
+    annotations.selectVertex(0)
+    annotations.moveVertex({ index: 0, point: { x: 20, y: 15 } })
     annotations.setLabel('Draft boundary')
     expect(annotations.draft.value).toMatchObject({
       points: [{ x: 20, y: 15 }, { x: 100, y: 110 }],
@@ -281,8 +319,8 @@ test('editing rectangle geometry and text previews in place, cancels cleanly and
     expect(harness.history.getStatus().undoDepth).toBe(0)
 
     annotations.editSelected()
-    annotations.movePoint(1)
-    annotations.placePoint({ x: 125, y: 140 })
+    annotations.selectVertex(1)
+    annotations.moveVertex({ index: 1, point: { x: 125, y: 140 } })
     annotations.setLabel('')
     annotations.setColor('#157c9e')
     annotations.setColor('#b45309')
@@ -352,16 +390,16 @@ test('standalone text keeps its Zone owner across undoable edits and deletion @p
 
     annotations.selectedId.value = text.id
     annotations.editSelected()
-    annotations.movePoint(0)
-    annotations.placePoint({ x: 516, y: 460 }, undefined, { x: 61, y: 112 })
+    annotations.selectVertex(0)
+    annotations.moveVertex({ index: 0, point: { x: 61, y: 112 } })
     annotations.setLabel('Pending change')
     annotations.cancel()
     expect(zoneAnnotations()).toEqual([boundary, text])
     expect(harness.history.getStatus().undoDepth).toBe(1)
 
     annotations.editSelected()
-    annotations.movePoint(0)
-    annotations.placePoint({ x: 527, y: 463 }, undefined, { x: 72, y: 115 })
+    annotations.selectVertex(0)
+    annotations.moveVertex({ index: 0, point: { x: 72, y: 115 } })
     annotations.setLabel('Survey marker <Beta>')
     annotations.setColor('#287c56')
     await annotations.save()
@@ -424,8 +462,8 @@ test('finishing and editing a Zone polygon each create one history entry under i
     expect(harness.history.getStatus().undoDepth).toBe(1)
 
     annotations.editSelected()
-    annotations.movePoint(2)
-    annotations.placePoint({ x: 400, y: 240 }, undefined, revised)
+    annotations.selectVertex(2)
+    annotations.moveVertex({ index: 2, point: revised })
     await annotations.save()
     const [updated] = annotations.saved.value
     expect(updated).toEqual({ ...saved, geometry: { kind: 'polygon', vertices: [first, second, revised] } })

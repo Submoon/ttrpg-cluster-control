@@ -419,7 +419,7 @@ test('touch takeover cancels Move previews, resumes Add Orbit after pinch, and p
         await dispatchTouch(annotationCdp, 'touchStart', [point])
         await dispatchTouch(annotationCdp, 'touchEnd', [])
       }
-      const tapControl = async (name: string, scope = dock) => {
+      const tapControl = async (name: string, scope: Locator | Page = dock) => {
         const control = scope.getByRole('button', { name, exact: true })
         await expect(control).toBeEnabled()
         await expect(control).toBeInViewport({ ratio: 1 })
@@ -480,6 +480,35 @@ test('touch takeover cancels Move previews, resumes Add Orbit after pinch, and p
       await waitForWorkspaceSaved(page)
       await expect(polygon).not.toHaveAttribute('points', beforeDrag)
       await expect(scene).toHaveAttribute('transform', beforeDragCamera!)
+
+      const mark = map.getByRole('button', { name: 'Select Polygon', exact: true })
+      const movedCenter = { ...dragStart, x: dragStart.x + 36 }
+      await dispatchTouch(annotationCdp, 'touchStart', [movedCenter])
+      await expect(mark).toHaveAttribute('aria-pressed', 'false')
+      await dispatchTouch(annotationCdp, 'touchEnd', [])
+      await expect(mark).toHaveAttribute('aria-pressed', 'false')
+      await tapPoint(movedCenter)
+      await expect(mark).toHaveAttribute('aria-pressed', 'true')
+      await tapControl('Inspect', page)
+      await tapControl('Edit annotation', page.getByRole('region', { name: 'Annotation details' }))
+      await hideWorkspaceInspector(page)
+
+      const vertex = map.getByRole('button', { name: 'Vertex 3', exact: true })
+      const position = await pointAtCenter(vertex)
+      await tapPoint(position)
+      await expect(vertex).toHaveAttribute('aria-pressed', 'true')
+      const readVertices = () => polygon.evaluate((element: SVGPolygonElement) =>
+        Array.from(element.points, point => ({ x: point.x, y: point.y })))
+      const originalVertices = await readVertices()
+      const beforeVertexDragCamera = await scene.getAttribute('transform')
+      await dispatchTouch(annotationCdp, 'touchStart', [position])
+      await dispatchTouch(annotationCdp, 'touchMove', [{ ...position, x: position.x + 22, y: position.y + 13 }])
+      await expect.poll(readVertices).not.toEqual(originalVertices)
+      await dispatchTouch(annotationCdp, 'touchEnd', [])
+      const updatedVertices = await readVertices()
+      expect(updatedVertices.slice(0, 2)).toEqual(originalVertices.slice(0, 2))
+      expect(updatedVertices[2]).not.toEqual(originalVertices[2])
+      await expect(scene).toHaveAttribute('transform', beforeVertexDragCamera!)
     } finally {
       await annotationCdp.detach()
     }

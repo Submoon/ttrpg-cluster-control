@@ -443,7 +443,7 @@
             <AnnotationHierarchy
               v-if="annotationMode"
               :cluster="workspace.cluster"
-              :selected-id="annotations.selectedId.value"
+              :selected-ids="annotations.selectedIds.value"
               :disabled="annotations.busy.value || annotations.draft.value !== null"
               @select="selectHierarchyAnnotation"
               @context="openAnnotationMenu"
@@ -495,7 +495,7 @@
                     :mode="mapMode"
                     :annotation-draft="annotations.draft.value"
                     :annotation-busy="annotations.busy.value"
-                    :selected-annotation-id="annotations.selectedId.value"
+                    :selected-annotation-ids="annotations.selectedIds.value"
                     :route-object-editing-id="routeObjectSession?.targetId"
                     :creation-type="standaloneImportPlacementEnabled ? null : mapCreationType"
                     :orbit-creation-preview="orbitCreationPreview"
@@ -514,8 +514,10 @@
                     :feedback-element="workspaceFeedbackRef"
                     @annotation-point="annotations.placePoint"
                     @annotation-hit="selectMapAnnotation"
+                    @annotation-selection="selectAnnotationGroup"
                     @annotation-move="annotations.move"
-                    @annotation-handle="moveAnnotationPoint"
+                    @annotation-handle="annotations.selectVertex"
+                    @annotation-vertex-move="annotations.moveVertex"
                     @annotation-edge="addAnnotationVertex"
                     @annotation-remove-vertex="annotations.removeVertex"
                     @finish-annotation="annotations.finish"
@@ -635,15 +637,15 @@
             <AnnotationInspector
               v-if="annotationMode"
               :annotation="selectedMapAnnotation"
+              :selection-count="annotations.selectedIds.value.length"
               :draft="annotations.draft.value"
               :owner-name="annotations.ownerName.value"
-              :busy="annotations.busy.value"
+              :busy="annotations.busy.value || editingGestureActive"
               :error="annotations.placementInstruction.value ? '' : annotations.error.value"
               :can-save="annotations.canSave.value"
               :can-remove-vertex="annotations.canRemoveVertex.value"
               @edit="editSelectedAnnotation"
               @move="activateAnnotationMove"
-              @move-point="moveAnnotationPoint"
               @select-vertex="annotations.selectVertex"
               @remove-vertex="annotations.removeVertex"
               @label="annotations.setLabel"
@@ -753,6 +755,7 @@
         <AnnotationContextMenu
           :point="annotationMenuPoint"
           :shared="selectedMapAnnotation?.playerShared ?? false"
+          :selection-count="annotations.selectedIds.value.length"
           @edit="editSelectedAnnotation"
           @move="activateAnnotationMove"
           @visibility="annotations.setSelectedPublication"
@@ -2402,15 +2405,30 @@ async function startAnnotation(kind: Exclude<AnnotationKind, 'polyline'>, close:
   mapControls.focusActiveMap()
 }
 
-function selectMapAnnotation(id: string): void {
+function selectMapAnnotation(id?: string, toggle = false): void {
   if (annotations.busy.value || annotations.draft.value) return
-  annotations.selectedId.value = id
-  if (!isCompactViewport.value) requestPanel('inspector')
+  if (!id) {
+    if (!toggle && mapMode.value === 'annotate') annotations.replaceSelection([])
+    return
+  }
+  if (toggle && mapMode.value === 'annotate') annotations.toggleSelection(id)
+  else annotations.replaceSelection([id])
+  if (annotations.selectedIds.value.length && !isCompactViewport.value) requestPanel('inspector')
 }
 
-function selectHierarchyAnnotation(id: string, zoneId?: string): void {
+function selectAnnotationGroup(ids: readonly string[]): void {
+  annotations.replaceSelection(ids)
+  if (annotations.selectedIds.value.length && !isCompactViewport.value) requestPanel('inspector')
+}
+
+function selectHierarchyAnnotation(id: string, zoneId?: string, toggle = false): void {
   if (annotations.busy.value || annotations.draft.value) return
-  annotations.selectedId.value = id
+  if (toggle && mapMode.value === 'annotate') {
+    annotations.toggleSelection(id)
+    if (annotations.selectedIds.value.length && !isCompactViewport.value) requestPanel('inspector')
+    return
+  }
+  annotations.replaceSelection([id])
   clusterMapRef.value?.revealHistoryAnnotation?.(id, zoneId)
   requestPanel('inspector')
 }
@@ -2424,7 +2442,7 @@ function editSelectedAnnotation(): void {
 
 function openAnnotationMenu(id: string, point: Point, opener?: HTMLElement): void {
   if (annotations.busy.value || annotations.draft.value) return
-  annotations.selectedId.value = id
+  if (!annotations.selectedIds.value.includes(id)) annotations.replaceSelection([id])
   annotationMenuOpener = opener
   annotationMenuPoint.value = point
 }
@@ -2440,23 +2458,20 @@ function restoreAnnotationMenuFocus(): void {
 }
 
 async function activateAnnotationMove(): Promise<void> {
-  const id = annotations.selectedId.value
+  const selection = annotations.selectedIds.value
   const source = workspace.value
-  const isCurrent = () => annotations.selectedId.value === id && workspace.value === source
+  const isCurrent = () => annotations.selectedIds.value === selection && workspace.value === source
   annotationMenuPoint.value = null
   await changeMapMode('move-annotation', isCurrent)
-  if (id && source && isCurrent() && mapMode.value === 'move-annotation') {
+  if (selection.length && source && isCurrent() && mapMode.value === 'move-annotation') {
     if (isCompactViewport.value && compactPanel.value) closePanel(compactPanel.value)
-    const owner = annotationOwner(source, id)
-    clusterMapRef.value?.revealHistoryAnnotation?.(id, owner?.kind === 'system' ? owner.id : undefined)
+    if (selection.length === 1) {
+      const id = selection[0]!
+      const owner = annotationOwner(source, id)
+      clusterMapRef.value?.revealHistoryAnnotation?.(id, owner?.kind === 'system' ? owner.id : undefined)
+    }
     mapControls.focusActiveMap()
   }
-}
-
-function moveAnnotationPoint(index: number): void {
-  annotations.movePoint(index)
-  if (isCompactViewport.value && compactPanel.value === 'inspector') closePanel('inspector')
-  mapControls.focusActiveMap()
 }
 
 function addAnnotationVertex(index: number, near?: Point): void {

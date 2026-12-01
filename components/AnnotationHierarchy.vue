@@ -10,13 +10,14 @@
         :key="annotation.id"
         block
         color="neutral"
-        :variant="annotation.id === selectedId ? 'soft' : 'ghost'"
-        :aria-current="annotation.id === selectedId ? 'true' : undefined"
+        :variant="selection.has(annotation.id) ? 'soft' : 'ghost'"
+        :aria-current="selection.size === 1 && selection.has(annotation.id) ? 'true' : undefined"
+        :aria-pressed="selection.has(annotation.id)"
         :aria-description="annotation.playerShared ? 'Shared with players' : 'Private'"
         aria-keyshortcuts="Shift+F10"
         class="min-h-10 justify-start text-left"
         :disabled="disabled"
-        @click="emit('select', annotation.id, group.id)"
+        @click="emit('select', annotation.id, group.id, $event.ctrlKey || $event.metaKey || $event.shiftKey)"
         @contextmenu.prevent="openMenu($event, annotation.id)"
         @keydown="openMenuFromKeyboard($event, annotation.id)"
       >
@@ -34,15 +35,16 @@ import { computed } from 'vue'
 import { annotationKindName } from '../domain/map-annotations'
 import type { LocalWorkspace, Point } from '../domain/workspace'
 
-const props = defineProps<{ cluster: LocalWorkspace['cluster'], selectedId?: string, disabled: boolean }>()
+const props = defineProps<{ cluster: LocalWorkspace['cluster'], selectedIds: readonly string[], disabled: boolean }>()
 const emit = defineEmits<{
-  select: [id: string, zoneId?: string]
+  select: [id: string, zoneId?: string, toggle?: boolean]
   context: [id: string, point: Point, opener: HTMLElement]
 }>()
 const groups = computed(() => ([
   { id: undefined, name: `Jump Cluster · ${props.cluster.name}`, annotations: props.cluster.annotations },
   ...props.cluster.systems.map(zone => ({ id: zone.id, name: `Zone · ${zone.name}`, annotations: zone.annotations })),
 ].filter(group => group.annotations.length)))
+const selection = computed(() => new Set(props.selectedIds))
 
 function openMenu(event: MouseEvent, id: string): void {
   if (!props.disabled && event.currentTarget instanceof HTMLElement) {

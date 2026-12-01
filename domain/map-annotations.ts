@@ -58,10 +58,8 @@ export function annotationGeometryPoints(geometry: AnnotationGeometry): readonly
   }
 }
 
-export function translateAnnotationPoints(points: readonly Point[], from: Point, to: Point): Point[] {
-  const dx = to.x - from.x
-  const dy = to.y - from.y
-  return points.map(({ x, y }) => ({ x: x + dx, y: y + dy }))
+export function translateAnnotationPoints(points: readonly Point[], offset: Point): Point[] {
+  return points.map(({ x, y }) => ({ x: x + offset.x, y: y + offset.y }))
 }
 
 /** Copies only the defining coordinates and their order for an independent annotation. */
