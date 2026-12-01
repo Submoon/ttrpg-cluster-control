@@ -28,7 +28,7 @@ test('a mixed discovery changes newly generated player links while original link
   const falseLead = 'Survey cache'
   const { root } = workspaceWithRouteObjects()
   const campaign = restoreJumpClusterBackup(campaignBaselineFixture)
-  campaign.cluster.preparedDiscoveries = Array.from({ length: 10 }, (_, index) => ({
+  campaign.cluster.preparedDiscoveries = Array.from({ length: 30 }, (_, index) => ({
     id: `expedition-${index + 1}`,
     name: `Expedition ${index + 1} discovery`,
     changes: [],
@@ -102,6 +102,10 @@ test('a mixed discovery changes newly generated player links while original link
   await openDiscoverySubmenu(route)
   const filter = page.getByPlaceholder('Filter discoveries…')
   await expect(filter).toBeFocused()
+  const discoveryOptions = page.getByRole('menu').filter({ has: filter }).locator('[data-slot="viewport"]')
+  await discoveryOptions.hover()
+  await page.mouse.wheel(0, 200)
+  await expect.poll(() => discoveryOptions.evaluate(element => element.scrollTop)).toBeGreaterThan(0)
   await filter.fill('expedition 1 discovery')
   await expect(page.getByRole('menuitem', { name: 'Expedition 1 discovery', exact: true })).toBeVisible()
   await expect(page.getByRole('menuitem', { name: 'Arrival at Vesper', exact: true })).toHaveCount(0)
