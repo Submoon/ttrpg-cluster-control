@@ -85,12 +85,13 @@ export function useMapAnnotations(
     const cluster = workspace.value?.cluster
     return cluster ? [...cluster.annotations, ...cluster.systems.flatMap(system => system.annotations)] : []
   })
+  const savedById = computed(() => new Map(saved.value.map(annotation => [annotation.id, annotation])))
+  const selectedAnnotation = computed(() => selectedId.value === undefined ? undefined : savedById.value.get(selectedId.value))
   const selectedPublication = computed(() => {
-    const ids = new Set(selectedIds.value)
-    if (!ids.size) return undefined
-    const selected = saved.value.filter(annotation => ids.has(annotation.id))
-    const value = selected[0]?.playerShared
-    return selected.every(annotation => annotation.playerShared === value) ? value : undefined
+    const ids = selectedIds.value
+    const lookup = savedById.value
+    const value = ids[0] === undefined ? undefined : lookup.get(ids[0])?.playerShared
+    return ids.every(id => lookup.get(id)?.playerShared === value) ? value : undefined
   })
   const canFinish = computed(() => {
     const drawing = draft.value
@@ -125,15 +126,14 @@ export function useMapAnnotations(
     error.value = ''
     busy.value = false
   }, { flush: 'sync' })
-  watch(saved, annotations => {
-    const available = new Set(annotations.map(annotation => annotation.id))
+  watch(savedById, available => {
     const remaining = selectedIds.value.filter(id => available.has(id))
     if (remaining.length !== selectedIds.value.length) selectedIds.value = remaining
   })
 
   function replaceSelection(ids: readonly string[]): void {
     if (!isActive() || draft.value || busy.value) return
-    const available = new Set(saved.value.map(annotation => annotation.id))
+    const available = savedById.value
     selectedIds.value = [...new Set(ids)].filter(id => available.has(id))
     error.value = ''
   }
@@ -159,7 +159,7 @@ export function useMapAnnotations(
 
   function editSelected(): AnnotationDraft | undefined {
     const current = workspace.value
-    const annotation = saved.value.find(candidate => candidate.id === selectedId.value)
+    const annotation = selectedAnnotation.value
     if (!isActive() || !current || !annotation || draft.value || busy.value) return
     const owner = annotationOwner(current, annotation.id)
     if (!owner) return
@@ -237,10 +237,11 @@ export function useMapAnnotations(
     if (!isActive() || !current || draft.value || busy.value || !translations.size
       || [...translations.values()].every(offset => !offset.x && !offset.y)) return
     const moved = new Map<string, MapAnnotation['geometry']>()
-    const annotations = saved.value.filter(annotation => translations.has(annotation.id))
-    if (annotations.length !== translations.size) return
-    for (const annotation of annotations) {
-      const points = translateAnnotationPoints(annotationGeometryPoints(annotation.geometry), translations.get(annotation.id)!)
+    const lookup = savedById.value
+    for (const [id, offset] of translations) {
+      const annotation = lookup.get(id)
+      if (!annotation) return
+      const points = translateAnnotationPoints(annotationGeometryPoints(annotation.geometry), offset)
       const geometry = annotationGeometryFromPoints(annotation.geometry.kind, points)
       if (!geometry) {
         error.value = 'Drop the selection within the map bounds.'
@@ -249,8 +250,8 @@ export function useMapAnnotations(
       moved.set(annotation.id, geometry)
     }
     replaceSelection([...translations.keys()])
-    const [first] = annotations
-    const single = annotations.length === 1 ? first : undefined
+    const [first] = translations.keys()
+    const single = translations.size === 1 && first !== undefined ? lookup.get(first) : undefined
     const owner = single ? annotationOwner(current, single.id) : null
     const clusterTarget = { kind: 'cluster' as const, id: current.cluster.id }
     await commit({
@@ -347,7 +348,7 @@ export function useMapAnnotations(
       error.value = invalidPointMessage[drawing.kind]
       return false
     }
-    const existing = saved.value.find(annotation => annotation.id === drawing.editingId)
+    const existing = drawing.editingId ? savedById.value.get(drawing.editingId) : undefined
     if (drawing.editingId && !existing) {
       error.value = 'This annotation is no longer available.'
       return false
@@ -391,7 +392,7 @@ export function useMapAnnotations(
     const current = workspace.value
     const id = selectedId.value
     if (!isActive() || !current || !id || draft.value || busy.value) return
-    const annotation = saved.value.find(candidate => candidate.id === id)
+    const annotation = selectedAnnotation.value
     const owner = annotationOwner(current, id)
     if (!annotation || !owner) return
     await commit({
@@ -425,7 +426,7 @@ export function useMapAnnotations(
   }
 
   return {
-    draft, saved, selectedId, selectedIds, selectedPublication, ownerName, error, busy, canFinish, canSave, canRemoveVertex, placementInstruction,
+    draft, saved, selectedId, selectedIds, selectedAnnotation, selectedPublication, ownerName, error, busy, canFinish, canSave, canRemoveVertex, placementInstruction,
     replaceSelection, toggleSelection, start, editSelected, move, moveVertex, selectVertex, addVertex, removeVertex, placePoint, finish,
     setLabel, setColor, cancel, save, removeSelected, setSelectedPublication,
   }

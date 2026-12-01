@@ -466,6 +466,8 @@ test('touch takeover cancels Move previews, resumes Add Orbit after pinch, and p
 
       const beforeDrag = await polygon.getAttribute('points')
       if (beforeDrag === null) throw new Error('Expected the saved polygon coordinates.')
+      const beforeDragBounds = await polygon.boundingBox()
+      if (!beforeDragBounds) throw new Error('The saved polygon must be visible before the drag.')
       const dragStart = await polygon.evaluate((element: SVGPolygonElement) => {
         const vertices = Array.from(element.points)
         const [x, y] = vertices.reduce(([x, y], vertex) => [x + vertex.x / vertices.length, y + vertex.y / vertices.length], [0, 0])
@@ -475,7 +477,7 @@ test('touch takeover cancels Move previews, resumes Add Orbit after pinch, and p
       const beforeDragCamera = await scene.getAttribute('transform')
       await dispatchTouch(annotationCdp, 'touchStart', [dragStart])
       await dispatchTouch(annotationCdp, 'touchMove', [{ ...dragStart, x: dragStart.x + 36 }])
-      await expect(polygon).not.toHaveAttribute('points', beforeDrag)
+      await expect.poll(async () => (await polygon.boundingBox())?.x ?? 0).toBeGreaterThan(beforeDragBounds.x + 30)
       await dispatchTouch(annotationCdp, 'touchEnd', [])
       await waitForWorkspaceSaved(page)
       await expect(polygon).not.toHaveAttribute('points', beforeDrag)
