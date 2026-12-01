@@ -16,7 +16,7 @@ test('a Warden downloads the Cluster overview and the named Zone interior', asyn
     {
       id: 'trade-limit',
       geometry: { kind: 'line', endpoints: [{ x: 130, y: 370 }, { x: 430, y: 370 }] },
-      label: 'Private <trade> boundary', color: '#157c9e', playerShared: false,
+      label: 'Private <trade> boundary\u0001 🌌', color: '#157c9e', playerShared: false,
     },
     {
       id: 'corridor',
@@ -48,7 +48,7 @@ test('a Warden downloads the Cluster overview and the named Zone interior', asyn
   const tools = workspaceNavigation(page)
   await tools.getByRole('button', { name: 'Annotate map' }).click()
   await tools.getByRole('combobox', { name: 'Saved annotations' }).click()
-  await page.getByRole('option', { name: 'Private <trade> boundary' }).click()
+  await page.getByRole('option', { name: /Private <trade> boundary/ }).click()
   await tools.getByRole('button', { name: 'Edit annotation' }).click()
   await tools.getByRole('textbox', { name: 'Annotation label' }).fill('Unapplied trade draft')
   await expect(wardenMap(page).getByText('Unapplied trade draft', { exact: true })).toBeVisible()
@@ -85,7 +85,7 @@ test('a Warden downloads the Cluster overview and the named Zone interior', asyn
   })
   expect(clusterText).not.toContain(root.description)
   expect(await readAnnotationPaint(page, clusterText)).toEqual([
-    { shape: 'line', text: 'Private <trade> boundary', color: 'rgb(21, 124, 158)', halo: 'rgb(12, 23, 25)' },
+    { shape: 'line', text: 'Private <trade> boundary� 🌌', color: 'rgb(21, 124, 158)', halo: 'rgb(12, 23, 25)' },
     { shape: 'polygon', text: 'Shared corridor', color: 'rgb(139, 84, 191)', halo: 'rgb(12, 23, 25)' },
   ])
   await tools.getByRole('button', { name: 'Cancel', exact: true }).click()
@@ -162,6 +162,52 @@ test('a Warden downloads the Cluster overview and the named Zone interior', asyn
   }, bytes.toString('base64'))
   expect(beaconStrokePixels).toBeGreaterThan(10)
   await testInfo.attach('annotated-warden-zone-print', { body: bytes, contentType: 'image/png' })
+})
+
+test('direct Player downloads use the chosen image scope and the public scene', async ({ page }) => {
+  const campaign = restoreJumpClusterBackup(campaignBaselineFixture)
+  const zone = campaign.cluster.systems.find(system => system.name === 'Vesper Prime')!
+  zone.publication = 'revealed'
+  zone.annotations.push({
+    id: 'public-zone-note', label: 'Public survey note', color: '#287c56', playerShared: true,
+    geometry: { kind: 'text', anchor: { x: 400, y: 380 } },
+  })
+  campaign.cluster.annotations.push(
+    {
+      id: 'public-cluster-note', label: 'Public chart note', color: '#8b54bf', playerShared: true,
+      geometry: { kind: 'text', anchor: { x: 500, y: 330 } },
+    },
+    {
+      id: 'private-cluster-note', label: 'Private chart note', color: '#157c9e', playerShared: false,
+      geometry: { kind: 'text', anchor: { x: -20000, y: 20000 } },
+    },
+  )
+  await importCampaignWorkspace(page, exportJumpCluster(campaign))
+
+  async function downloadPlayerSvg(scope: 'Entire Cluster' | 'Current viewport' | 'Vesper Prime') {
+    const menu = await openMapFilesSection(page, 'Export an image')
+    await menu.getByRole('menuitem', { name: scope === 'Vesper Prime' ? 'Export a Zone…' : /^Image scope/ }).hover()
+    await page.getByRole('menuitem', { name: scope, exact: true }).click()
+    const download = page.waitForEvent('download')
+    await menu.getByRole('menuitem', { name: 'Player SVG', exact: true }).click()
+    const file = await download
+    const text = await readFile(await file.path(), 'utf8')
+    expect(text).not.toContain('Private chart note')
+    return { text, filename: file.suggestedFilename() }
+  }
+
+  const cluster = await downloadPlayerSvg('Entire Cluster')
+  expect(cluster.text).toContain('Public chart note')
+  expect(cluster.text).not.toContain('Public survey note')
+
+  const selectedZone = await downloadPlayerSvg('Vesper Prime')
+  expect(selectedZone.filename).toBe('Vesper Prime-player-star-system.svg')
+  expect(selectedZone.text).toContain('Public survey note')
+  expect(selectedZone.text).not.toContain('Public chart note')
+
+  const viewport = await downloadPlayerSvg('Current viewport')
+  expect(viewport.filename).toMatch(/-player-viewport-jump-cluster\.svg$/)
+  expect(viewport.text).toContain('Current viewport')
 })
 
 async function readAnnotationPaint(page: import('@playwright/test').Page, source: string) {

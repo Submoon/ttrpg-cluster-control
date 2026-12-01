@@ -142,7 +142,7 @@ const emit = defineEmits<{
   'export-system-json': []
   'export-warden-image': [format: MapImageFormat, lightForPrinting: boolean, scope: MapImageScope, explicitSystemId: string | null, systemImageTarget: 'inspected' | 'explicit']
   'export-player-json': []
-  'export-player-image': [format: MapImageFormat, lightForPrinting: boolean]
+  'export-player-image': [format: MapImageFormat, lightForPrinting: boolean, scope: MapImageScope, explicitSystemId: string | null]
   'preview-player-view': [focusMapFiles: () => void]
   'import-system': []
   'restore-cluster': []
@@ -244,7 +244,7 @@ const items = computed<MenuItem[][]>(() => {
 
   const wardenImageScopeItem: MenuItem = {
     menuValue: 'warden-image-scope',
-    label: `Warden image scope · ${selectedImageScopeLabel.value}`,
+    label: `Image scope · ${selectedImageScopeLabel.value}`,
     icon: 'i-lucide-crop',
     content,
     children: imageScopeChoices.map(choice => ({
@@ -284,7 +284,7 @@ const items = computed<MenuItem[][]>(() => {
     label: `${audience} ${format.toUpperCase()}`,
     icon: format === 'png' ? 'i-lucide-image' : 'i-lucide-shapes',
     disabled: !props.imageAvailable,
-    hint: `${props.scope} · ${audience === 'Warden' && props.continuousMap ? `${selectedImageScopeLabel.value} · ` : ''}${audience} image · ${format}. ${audience === 'Warden' ? 'Includes private Warden content.' : 'Includes only player-visible content.'}`,
+    hint: `${props.scope} · ${props.continuousMap ? `${selectedImageScopeLabel.value} · ` : ''}${audience} image · ${format}. ${audience === 'Warden' ? 'Includes private Warden content.' : 'Includes only player-visible content.'}`,
     onSelect: () => exportImage(audience, format),
   })
 
@@ -545,7 +545,7 @@ function exportImage(audience: 'Warden' | 'Player', format: MapImageFormat): voi
   if (audience === 'Warden') {
     emit('export-warden-image', format, lightForPrinting, activeWardenImageScope.value, explicitImageSystem.value?.id ?? null, explicitImageSystem.value ? 'explicit' : 'inspected')
   }
-  else emit('export-player-image', format, lightForPrinting)
+  else emit('export-player-image', format, lightForPrinting, activeWardenImageScope.value, explicitImageSystem.value?.id ?? null)
 }
 
 function exportPlayerJsonFallback(): void {

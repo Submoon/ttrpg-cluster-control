@@ -271,7 +271,7 @@ const emit = defineEmits<{
     systemImageTarget: 'inspected' | 'explicit',
   ]
   'export-player-json': []
-  'export-player-image': [format: MapImageFormat, palette: MapImagePalette]
+  'export-player-image': [format: MapImageFormat, palette: MapImagePalette, scope?: MapImageScope, explicitSystemId?: string | null]
   'preview-player-view': [focusMapFiles: () => void]
   'copy-player-link': []
   'import-file': [event: Event]
@@ -360,9 +360,9 @@ function exportMapImage(
   emit('export-map-image', map, kind, format, palette, continuousMap ? imageScope : null, selectedSystemId, systemImageTarget)
 }
 
-function exportPlayerImage(format: MapImageFormat, lightForPrinting: boolean): void {
+function exportPlayerImage(format: MapImageFormat, lightForPrinting: boolean, scope: MapImageScope, explicitSystemId: string | null): void {
   const palette: MapImagePalette = lightForPrinting ? 'print-light' : 'active'
-  emit('export-player-image', format, palette)
+  emit('export-player-image', format, palette, props.continuousMap ? scope : undefined, explicitSystemId)
 }
 
 function openSystemImportPicker(): void {

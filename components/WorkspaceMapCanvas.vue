@@ -2022,6 +2022,12 @@ function revealHistoryCluster(): boolean {
   return continuousWardenMapRef.value?.revealHistoryCluster(usableRect) ?? false
 }
 
+function revealHistoryAnnotation(id: string, ownerSystemId?: string): boolean {
+  const map = continuousWardenMapRef.value
+  const usableRect = measureUnobstructedViewport()
+  return map && usableRect ? map.revealHistoryAnnotation(id, ownerSystemId, usableRect) : false
+}
+
 function whenReady(): Promise<boolean> {
   return mapReadinessResult === undefined ? mapReadiness : Promise.resolve(mapReadinessResult)
 }
@@ -2208,6 +2214,7 @@ defineExpose({
     return currentMap()?.exportImage(format, palette)
       ?? Promise.reject(new Error('The map is not ready to export.'))
   },
+  getMapImageContextSnapshot: () => continuousWardenMapRef.value?.getMapImageContextSnapshot(),
   getImageContextKey: (scope?: MapImageScope | null) => continuousWardenMapRef.value?.getImageContextKey(scope ?? null) ?? '',
   getViewport: () => currentMap()?.getViewport() ?? { x: 0, y: 0, k: 1 },
   getMinimumZoomScale: () => props.activeView === 'cluster'
@@ -2226,6 +2233,7 @@ defineExpose({
     return currentMap()?.revealHistoryTarget?.(target, usableRect) ?? false
   },
   revealHistoryCluster,
+  revealHistoryAnnotation,
   whenReady,
   frameSearchTarget,
   isSystemTransferDestination,

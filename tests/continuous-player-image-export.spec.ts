@@ -116,6 +116,17 @@ test('the entire player image frames all five published annotation kinds in an o
   expect(top! + height!).toBeGreaterThan(156)
 })
 
+test('player SVG preserves Unicode and replaces invalid XML characters in annotation text @pure', () => {
+  const document = publicDocument()
+  document.annotations = [{
+    id: 'annotation-1', label: 'Gate\u0001 & 🌌\ud800', color: '#b45309',
+    geometry: { kind: 'text', anchor: { x: 25, y: 30 } },
+  }]
+  const { svg } = serializeContinuousPlayerMapImage(document, { scope: 'cluster' }, 'print-light')
+  expect(svg).toContain('Gate� &amp; 🌌�')
+  expect(svg).toMatch(/fill="color-mix\(in srgb, #b45309 80%, /)
+})
+
 test('the entire player image shows published names, attached routes and the anonymous exit @pure', () => {
   const image = serializeContinuousPlayerMapImage(publicDocument(), { scope: 'cluster' }, 'print-light')
 
