@@ -28,6 +28,11 @@ test('a mixed discovery changes newly generated player links while original link
   const falseLead = 'Survey cache'
   const { root } = workspaceWithRouteObjects()
   const campaign = restoreJumpClusterBackup(campaignBaselineFixture)
+  campaign.cluster.preparedDiscoveries = Array.from({ length: 10 }, (_, index) => ({
+    id: `expedition-${index + 1}`,
+    name: `Expedition ${index + 1} discovery`,
+    changes: [],
+  }))
   const [vesper, harrow] = campaign.cluster.systems
   vesper!.publication = 'known-type'
   vesper!.objects[0]!.publication = 'hidden'
@@ -94,8 +99,20 @@ test('a mixed discovery changes newly generated player links while original link
   await savePlannedChange('Revealed')
   await expect(objectMark).toBeFocused()
   const route = hierarchy.getByRole('treeitem', { name: /^Select Jump Level 1:/ })
-  await stageFromMenu(route, 'Find a discovery…')
-  await savePlannedChange('Shared with players', true)
+  await openDiscoverySubmenu(route)
+  const filter = page.getByPlaceholder('Filter discoveries…')
+  await expect(filter).toBeFocused()
+  await filter.fill('expedition 1 discovery')
+  await expect(page.getByRole('menuitem', { name: 'Expedition 1 discovery', exact: true })).toBeVisible()
+  await expect(page.getByRole('menuitem', { name: 'Arrival at Vesper', exact: true })).toHaveCount(0)
+  await filter.fill('No matching discovery')
+  await expect(page.getByText('No matching discoveries.', { exact: true })).toBeVisible()
+  await expect(page.getByRole('menuitem', { name: 'New discovery…', exact: true })).toBeVisible()
+  await filter.fill('vesper')
+  await filter.press('ArrowDown')
+  await page.keyboard.press('Enter')
+  await expect(preparation.getByRole('button', { name: 'Discovery', exact: true })).toContainText('Arrival at Vesper')
+  await savePlannedChange('Shared with players')
   await route.getByRole('button', { name: 'Expand Jump Level 1', exact: true }).click()
   const routeObject = hierarchy.getByRole('treeitem', { name: /Select VES-01, Survey vessel/ })
   await routeObject.click()
@@ -217,9 +234,13 @@ test('a mixed discovery changes newly generated player links while original link
     await context.close()
   }
 
-  async function stageFromMenu(item: typeof zone, destination = 'Arrival at Vesper'): Promise<void> {
+  async function openDiscoverySubmenu(item: typeof zone): Promise<void> {
     await item.click({ button: 'right' })
     await actions.getByRole('menuitem', { name: 'Add to discovery', exact: true }).press('ArrowRight')
+  }
+
+  async function stageFromMenu(item: typeof zone, destination = 'Arrival at Vesper'): Promise<void> {
+    await openDiscoverySubmenu(item)
     await page.getByRole('menuitem', { name: destination, exact: true }).click()
   }
 

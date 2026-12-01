@@ -156,7 +156,7 @@ const { discoveries, busy } = props.commands
 const view = ref<View>('list')
 const viewStart = useTemplateRef<HTMLElement>('viewStart')
 const selectedId = ref<string | null>(null)
-const destinationId = ref<string | undefined>('new')
+const destinationId = ref('new')
 const mode = ref<VisibilityValue>('revealed')
 const name = ref('')
 const filter = ref('')
@@ -186,8 +186,7 @@ watch(() => props.entry, (entry) => {
   view.value = 'list'
   selectedId.value = null
   const destination = entry?.kind === 'stage' ? entry.destination : undefined
-  destinationId.value = destination?.kind === 'existing' ? `pending:${destination.id}`
-    : destination?.kind === 'find' ? undefined : 'new'
+  destinationId.value = destination?.kind === 'existing' ? `pending:${destination.id}` : 'new'
   name.value = ''
   filter.value = ''
   saved.value = false
