@@ -1,6 +1,6 @@
 ---
 title: Map annotations on the Jump Cluster and Zone maps
-status: open
+status: closed
 triage_labels:
   - enhancement
   - ready-for-agent
@@ -112,3 +112,9 @@ The [approved framing](framing.md) records the product decisions. [ADR 0005](../
 ## Baseline
 
 The specification uses fetched origin/main at ef176ef570b436c07d518077fb90a212a884694d. Local main and the detached worktree match that commit. The approved glossary, framing, and ADR 0005 are local planning inputs on this base.
+
+## Resolution
+
+All eight implementation tickets are closed on branch `codex/issue-11-map-annotations`. The two-axis review covered the change from the recorded baseline. Commit `68ae2ef5` addresses the four standards findings and three specification findings, including draft consent, annotation history reveal, scoped Player downloads, safe SVG text, visible edit handles, consistent paint, and focused browser coverage.
+
+The integrated source candidate `2d85ed7858ed636be5f215f6204a05e10d63f91b` passed ESLint, Nuxt type checking, and the Nuxt production build with the node-server preset on 2026-12-01. The full pure project passed 783 tests. The full local Chrome run passed 26 tests across the browser and development-storage projects. The Chrome run used two workers and a local timeout ceiling of 90 seconds per test. Logs and earlier troubleshooting artifacts are retained under the workspace's test results.
