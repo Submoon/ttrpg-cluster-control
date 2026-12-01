@@ -4,7 +4,7 @@
     :items="items"
     :modal="true"
     :content="contentOptions"
-    :ui="{ content: 'min-w-48' }"
+    :ui="{ content: 'publication-menu-surface min-w-48' }"
     @update:open="onOpenChange"
   >
     <template #default>
