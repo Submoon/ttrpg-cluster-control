@@ -108,6 +108,12 @@ test('the default player reader opens shared links and files with one camera and
   }
   Object.assign(harborWorld, { markerColor: '#A13B7C' })
   Object.assign(publicStation, { markerColor: '#35A7C2' })
+  publicSystem.annotations.push({
+    id: 'annotation-1',
+    geometry: { kind: 'line', endpoints: [{ x: 30, y: 440 }, { x: 410, y: 440 }] },
+    label: 'Survey boundary <east>',
+    color: '#D122EF',
+  })
   document.systems.push({
     id: 'system-2',
     position: { x: 620, y: 360 },
@@ -364,6 +370,7 @@ test('the default player reader opens shared links and files with one camera and
     expect(exportedSvg).toContain(publicName)
   }
   expect(exportedSvg).toContain('fill="#A13B7C"')
+  expect(exportedSvg).toContain('Survey boundary &lt;east&gt;')
   expect(exportedSvg).not.toContain('map-search-locator')
   const jumpCaptions = await page.evaluate(source => {
     const svg = new DOMParser().parseFromString(source, 'image/svg+xml')
@@ -371,6 +378,27 @@ test('the default player reader opens shared links and files with one camera and
       .map(caption => [...caption.querySelectorAll('text')].map(line => line.textContent))
   }, exportedSvg)
   expect(jumpCaptions).toContainEqual(['Jump-3', 'Remote System'])
+  const pendingDownload = page.waitForEvent('download')
+  await imageFiles.getByRole('button', { name: 'Export Selected Zone PNG', exact: true }).click()
+  const download = await pendingDownload
+  expect(download.suggestedFilename()).toMatch(/\.png$/i)
+  const png = await readFile(await download.path())
+  expect(png.subarray(0, 8)).toEqual(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]))
+  const hasAnnotationStroke = await page.evaluate(async (bytes) => {
+    const bitmap = await createImageBitmap(new Blob([new Uint8Array(bytes)], { type: 'image/png' }))
+    try {
+      const canvas = new OffscreenCanvas(bitmap.width, bitmap.height)
+      const context = canvas.getContext('2d')
+      if (!context) throw new Error('Cannot inspect the downloaded PNG.')
+      context.drawImage(bitmap, 0, 0)
+      const pixels = context.getImageData(0, 0, bitmap.width, bitmap.height).data
+      return pixels.some((channel, index) => index % 4 === 0
+        && channel === 209 && pixels[index + 1] === 34 && pixels[index + 2] === 239 && pixels[index + 3] === 255)
+    } finally {
+      bitmap.close()
+    }
+  }, [...png])
+  expect(hasAnnotationStroke).toBe(true)
   await expect(searchLocator).toBeVisible()
   await page.getByRole('button', { name: 'Map files', exact: true }).click()
 
@@ -427,13 +455,7 @@ test('the default player reader opens shared links and files with one camera and
   expect(overviewSvg).toContain('Remote System')
   expect(overviewSvg).toContain('class="cluster-route-line"')
   expect(overviewSvg).not.toContain('Harbor World')
-  await imageFiles.getByRole('radio', { name: /^selected Zone$/i }).click()
-  const pendingDownload = page.waitForEvent('download')
-  await imageFiles.getByRole('button', { name: 'Export Selected Zone PNG', exact: true }).click()
-  const download = await pendingDownload
-  expect(download.suggestedFilename()).toMatch(/\.png$/i)
-  expect((await readFile(await download.path())).subarray(0, 8))
-    .toEqual(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]))
+  expect(overviewSvg).not.toContain('Survey boundary')
 
   await page.getByRole('button', { name: 'Filters', exact: true }).click()
   const remoteFilters = page.getByRole('dialog', { name: /^Filters(?: \(1 active criterion\))?$/ })

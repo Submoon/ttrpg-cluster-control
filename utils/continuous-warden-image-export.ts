@@ -17,9 +17,8 @@ import type { ContinuousSystemRouteCaptionLayout } from './continuous-system-rou
 import { catalogueObjectLabel } from './catalogue-labels'
 import { objectMark } from './catalogue-marks'
 import { routeObjectMarkerRadiusPixels } from './route-object-geometry'
+import { annotationLabelBaselinePixels, annotationLabelFontFamily } from './map-image-annotations'
 import {
-  annotationLabelBaselinePixels,
-  annotationLabelFontFamily,
   prepareContinuousWardenImageScene,
   type ContinuousWardenImageScene,
   type ContinuousWardenImageSceneLabel,
