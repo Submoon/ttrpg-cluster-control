@@ -2386,7 +2386,7 @@ async function preparePlayerExport() {
       .findIndex(system => system.id === requestedSystemId)
     const marker = publicSystemIndex >= 0 ? document.systems[publicSystemIndex] : undefined
     if (marker?.disclosure === 'revealed' && marker.map) {
-      scene = { kind: 'star-system', document: marker.map, label: marker.label, annotations: marker.annotations }
+      scene = { kind: 'star-system', document, zone: marker }
     }
   }
 
