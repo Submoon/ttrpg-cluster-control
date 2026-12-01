@@ -1277,7 +1277,7 @@ export async function addClusterSystem(
 }
 
 async function dismissAddChooser(page: import('@playwright/test').Page): Promise<void> {
-  const addToggle = page.getByRole('button', { name: 'Add to map', exact: true, includeHidden: true })
+  const addToggle = page.getByRole('button', { name: /^(Add to map|Add annotation)$/, includeHidden: true })
   if (await addToggle.getAttribute('aria-expanded') === 'true') {
     // Its outside-dismiss capture consumes the first pointer gesture on another control.
     // Dismiss only the chooser; Add remains armed until Confirm or Quit Add.
