@@ -1,8 +1,8 @@
 import { computed, onScopeDispose, ref, type Ref } from 'vue'
 import { reviewPreparedDiscovery } from '../../domain/player-discovery-review'
-import { proposePreparedDiscovery } from '../../domain/workspace-discoveries'
+import { currentDiscoveryChange, proposePreparedDiscovery } from '../../domain/workspace-discoveries'
 import type { LocalWorkspace, PreparedDiscovery, PreparedDiscoveryChange } from '../../domain/workspace-model'
-import { validName } from '../../domain/workspace-validation'
+import { maxNameLength, validName } from '../../domain/workspace-validation'
 import type { useEditorTransitions } from './useEditorTransitions'
 import type { WorkspaceMutationAction, WorkspaceMutationExecutor, WorkspaceMutationResult } from './workspace-mutations'
 
@@ -79,9 +79,9 @@ export function usePreparedDiscoveryWorkflows({ workspace, mutations, transition
     const name = 'name' in destination ? destination.name : null
     const label = id === null ? 'Prepare discovery' : 'Update prepared discovery'
     return execute(id === null ? 'create' : 'update', label, id, latest => {
-      const zone = latest.cluster.systems.find(candidate => candidate.id === change.id)
-      if (!zone) throw new Error('The selected Zone is no longer available.')
-      const planned = { ...change, targetLabel: zone.name }
+      const target = currentDiscoveryChange(latest, change)
+      if (!target) throw new Error('The selected target is no longer available.')
+      const planned = { ...change, targetLabel: target.targetLabel?.slice(0, maxNameLength).trimEnd() }
       if (name !== null) {
         return withDiscoveries(latest, [...latest.cluster.preparedDiscoveries, {
           id: crypto.randomUUID(),
