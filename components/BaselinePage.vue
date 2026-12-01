@@ -587,6 +587,7 @@
               :selected-object="inspectorSelectedObject"
               :route-object-context="routeSession?.routeId === null ? undefined : inspectorRouteObjectContext"
               :route-object-session="routeObjectSession"
+              @stage-route-object-discovery="stageDiscoveryForInspectedRouteObject"
               :selected-object-count="selectedObjectIds.length"
               :object-focus-request="objectInspectorFocusRequest"
               :inspector-visible="inspectorPanelVisible"
@@ -769,8 +770,10 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, toRaw,
 import { useWardenDisplayPreferences } from '../composables/useWardenDisplayPreferences'
 import type { MapViewport } from '../utils/map-zoom'
 import type { DropdownMenuItem } from '@nuxt/ui'
-import { catalogueTypes, projectPlayerCluster, routeContentsFor, type CatalogueObjectTransferReview, type CatalogueTransferSource, type CatalogueSubtype, type JumpRoute, type LocalWorkspace, type ObjectFamily, type Point, type PublicationMode, type SystemFrameInsets } from '../domain/workspace'
+import { catalogueTypes, projectPlayerCluster, routeContentsFor, type CatalogueObjectTransferReview, type CatalogueTransferSource, type CatalogueSubtype, type JumpRoute, type LocalWorkspace, type ObjectFamily, type Point, type SystemFrameInsets } from '../domain/workspace'
 import { validName } from '../domain/workspace-validation'
+import { currentDiscoveryChange } from '../domain/workspace-discoveries'
+import type { PreparedDiscoveryChange, PreparedDiscoveryTarget } from '../domain/workspace-model'
 import type { CurrentPlayerMapScene } from '../domain/player-scene'
 import type { EntityCommand, SearchPresentationSettlement, SelectMapObjectDragContext, SystemCreationCandidate, SystemCreationType } from '../composables/editor-workflows/types'
 import {
@@ -914,7 +917,7 @@ function onHelpActiveChange(active: boolean): void {
 }
 const playerPreviewOpen = ref(false)
 const preparedDiscoveriesEntry = shallowRef<
-  { kind: 'list' } | { kind: 'stage'; id: string; label: string; publication: PublicationMode } | null
+  { kind: 'list' } | { kind: 'stage'; change: PreparedDiscoveryChange } | null
 >(null)
 const preparedDiscoveriesOpener = shallowRef<HTMLElement | SVGElement | null>(null)
 const playerClusterDocument = computed(() => workspace.value ? projectPlayerCluster(workspace.value) : null)
@@ -1381,19 +1384,30 @@ function selectPublicationMenuMode(mode: import('../domain/workspace').Publicati
 async function stageDiscoveryFromMenu(): Promise<void> {
   const request = publicationMenuRequest.value
   const current = workspace.value
-  if (request?.target.kind !== 'system' || !current) return
-  const id = request.target.id
+  if (!request || request.target.kind === 'orbit' || !current) return
+  const { kind, id } = request.target
   const menuRevision = publicationMenuRevision
   publicationControls.closeMenu()
   await nextTick()
   await publicationContextMenu.value?.whenClosingFocusSettled()
   if (publicationMenuRevision !== menuRevision + 1 || publicationMenuRequest.value !== null
-    || workspace.value?.id !== current.id || workspace.value.cluster.id !== current.cluster.id
-    || preparedDiscoveriesEntry.value !== null) return
-  const zone = workspace.value.cluster.systems.find(candidate => candidate.id === id)
-  if (!zone) return
-  preparedDiscoveriesOpener.value = request.opener
-  preparedDiscoveriesEntry.value = { kind: 'stage', id, label: zone.name, publication: zone.publication }
+    || workspace.value?.id !== current.id || workspace.value.cluster.id !== current.cluster.id) return
+  openDiscoveryStaging({ kind: kind === 'system' ? 'zone' : kind, id }, request.opener)
+}
+
+function stageDiscoveryForInspectedRouteObject(opener: EventTarget | null): void {
+  const target = inspectedTarget.value
+  if (target?.kind === 'route-object' && opener instanceof HTMLElement) {
+    openDiscoveryStaging({ kind: 'object', id: target.objectId }, opener)
+  }
+}
+
+function openDiscoveryStaging(target: PreparedDiscoveryTarget, opener: HTMLElement | SVGElement): void {
+  if (!workspace.value || preparedDiscoveriesEntry.value !== null) return
+  const change = currentDiscoveryChange(workspace.value, target)
+  if (!change) return
+  preparedDiscoveriesOpener.value = opener
+  preparedDiscoveriesEntry.value = { kind: 'stage', change }
 }
 
 function shareRouteFromMenu(shared: boolean): void {

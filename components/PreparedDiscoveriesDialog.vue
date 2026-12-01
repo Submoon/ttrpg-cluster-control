@@ -18,7 +18,7 @@
   >
     <template #body>
       <div v-if="props.entry?.kind === 'stage'" class="grid gap-4">
-        <p class="m-0 text-sm font-medium [overflow-wrap:anywhere]">{{ props.entry.label }}</p>
+        <p class="m-0 text-sm font-medium [overflow-wrap:anywhere]">{{ labelFor(props.entry.change) }}</p>
         <UFormField v-if="discoveries.length > 0" label="Discovery">
           <USelect v-model="destinationId" :items="destinations" class="w-full" :disabled="busy" />
         </UFormField>
@@ -26,7 +26,7 @@
           <UInput v-model="name" class="w-full" :maxlength="maxNameLength" :disabled="busy" />
         </UFormField>
         <UFormField label="Planned visibility">
-          <USelect v-model="mode" :items="publicationItems" class="w-full" :disabled="busy" />
+          <USelect v-model="mode" :items="visibilityItems(props.entry.change)" class="w-full" :disabled="busy" />
         </UFormField>
       </div>
 
@@ -40,7 +40,22 @@
         >
           <template #description>
             <ul class="m-0 list-disc pl-5">
-              <li v-for="change in review.unavailable" :key="change.id">{{ change.targetLabel ?? 'Unavailable Zone' }}</li>
+              <li v-for="change in review.unavailable" :key="change.id">{{ labelFor(change) }}</li>
+            </ul>
+          </template>
+        </UAlert>
+        <UAlert
+          v-if="review.withheldObjects.length"
+          color="warning"
+          variant="soft"
+          icon="i-lucide-lock-keyhole"
+          title="Objects still withheld by their Zones"
+        >
+          <template #description>
+            <ul class="m-0 list-disc pl-5">
+              <li v-for="object in review.withheldObjects" :key="object.id">
+                {{ object.objectName }} stays withheld until {{ object.zoneName }} is Revealed.
+              </li>
             </ul>
           </template>
         </UAlert>
@@ -67,7 +82,7 @@
         </form>
         <section aria-label="Planned visibility changes" class="grid gap-2">
           <h3 class="m-0 text-base font-semibold">Planned visibility changes</h3>
-          <p v-if="selected.changes.length === 0" class="m-0 text-sm text-muted">Add a Zone from its map actions.</p>
+          <p v-if="selected.changes.length === 0" class="m-0 text-sm text-muted">Add a change from a Zone, object, or Jump Route.</p>
           <ul v-else class="m-0 grid list-none gap-2 p-0">
             <li
               v-for="change in selected.changes"
@@ -76,13 +91,13 @@
             >
               <span class="min-w-0 flex-1 text-sm font-medium [overflow-wrap:anywhere]">
                 {{ labelFor(change) }}
-                <span v-if="!zoneFor(change)" class="block text-xs text-warning">Unavailable</span>
+                <span v-if="!currentDiscoveryChange(props.workspace, change)" class="block text-xs text-warning">Unavailable</span>
               </span>
               <USelect
-                :model-value="change.publication"
+                :model-value="visibilityValue(change)"
                 :aria-label="`Planned visibility for ${labelFor(change)}`"
-                :items="publicationItems"
-                :disabled="busy || !zoneFor(change)"
+                :items="visibilityItems(change)"
+                :disabled="busy || !currentDiscoveryChange(props.workspace, change)"
                 @update:model-value="adjust(change, $event)"
               />
               <UButton
@@ -99,7 +114,7 @@
       </div>
 
       <div v-else class="grid gap-3" tabindex="-1" ref="viewStart">
-        <p v-if="discoveries.length === 0" class="m-0 text-sm text-muted">No prepared discoveries. Add a Zone from its map actions.</p>
+        <p v-if="discoveries.length === 0" class="m-0 text-sm text-muted">No prepared discoveries. Add a change from a Zone, object, or Jump Route.</p>
         <template v-else>
           <UInput v-model="filter" icon="i-lucide-search" aria-label="Find a discovery" placeholder="Find a discovery" />
           <ul v-if="filtered.length" class="m-0 grid list-none gap-1 p-0">
@@ -145,14 +160,16 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, useTemplateRef, watch } from 'vue'
 import type { usePreparedDiscoveryWorkflows } from '../composables/editor-workflows/usePreparedDiscoveryWorkflows'
+import { currentDiscoveryChange } from '../domain/workspace-discoveries'
 import type { LocalWorkspace, PreparedDiscovery, PreparedDiscoveryChange, PublicationMode } from '../domain/workspace-model'
 import { maxNameLength } from '../domain/workspace-validation'
 import { publicationModes, publicationPresentation } from '../utils/publication-presentation'
 import PlayerDiscoveryDifferences from './PlayerDiscoveryDifferences.vue'
 import PlayerDocumentView from './PlayerDocumentView.vue'
 
-type Entry = { kind: 'list' } | { kind: 'stage'; id: string; label: string; publication: PublicationMode }
+type Entry = { kind: 'list' } | { kind: 'stage'; change: PreparedDiscoveryChange }
 type View = 'list' | 'detail' | 'review'
+type VisibilityValue = PublicationMode | 'shared' | 'private'
 
 const props = defineProps<{
   entry: Entry | null
@@ -168,7 +185,7 @@ const view = ref<View>('list')
 const viewStart = useTemplateRef<HTMLElement>('viewStart')
 const selectedId = ref<string | null>(null)
 const destinationId = ref('new')
-const mode = ref<PublicationMode>('revealed')
+const mode = ref<VisibilityValue>('revealed')
 const name = ref('')
 const filter = ref('')
 const notice = ref('')
@@ -181,11 +198,15 @@ const destinations = computed(() => [
   ...discoveries.value.map(discovery => ({ label: discovery.name, value: `pending:${discovery.id}` })),
 ])
 const publicationItems = publicationModes.map(value => ({ value, label: publicationPresentation(value).label }))
+const routeSharingItems = [
+  { value: 'private' as const, label: 'Private' },
+  { value: 'shared' as const, label: 'Shared with players' },
+]
 const filtered = computed(() => discoveries.value.filter(discovery =>
   discovery.name.toLowerCase().includes(filter.value.trim().toLowerCase())))
 const title = computed(() => props.entry?.kind === 'stage' ? 'Add to discovery'
   : view.value === 'review' && selected.value ? `Review ${selected.value.name}` : 'Prepared discoveries')
-const description = computed(() => props.entry?.kind === 'stage' ? 'Save a Zone visibility change for later.'
+const description = computed(() => props.entry?.kind === 'stage' ? 'Save a visibility change for later.'
   : view.value === 'review' ? 'Review what players would see after applying this discovery.'
   : 'Manage pending changes to player visibility.')
 
@@ -198,7 +219,7 @@ watch(() => props.entry, (entry) => {
   saved.value = false
   error.value = ''
   notice.value = ''
-  if (entry?.kind === 'stage') mode.value = entry.publication
+  if (entry?.kind === 'stage') mode.value = visibilityValue(entry.change)
 }, { immediate: true })
 watch([destinationId, mode, name], () => { saved.value = false })
 
@@ -232,12 +253,26 @@ function openDiscovery(discovery: PreparedDiscovery): void {
   switchView('detail')
 }
 
-function zoneFor(change: PreparedDiscoveryChange) {
-  return props.workspace.cluster.systems.find(zone => zone.id === change.id)
+function visibilityItems(change: PreparedDiscoveryChange): { value: VisibilityValue; label: string }[] {
+  return change.kind === 'route' ? routeSharingItems : publicationItems
+}
+
+function visibilityValue(change: PreparedDiscoveryChange): VisibilityValue {
+  return change.kind === 'route' ? (change.playerShared ? 'shared' : 'private') : change.publication
+}
+
+function withVisibility(change: PreparedDiscoveryChange, value: VisibilityValue): PreparedDiscoveryChange | null {
+  if (change.kind === 'route') {
+    return value === 'shared' || value === 'private' ? { ...change, playerShared: value === 'shared' } : null
+  }
+  return value === 'shared' || value === 'private' ? null : { ...change, publication: value }
 }
 
 function labelFor(change: PreparedDiscoveryChange): string {
-  return zoneFor(change)?.name ?? change.targetLabel ?? 'Unavailable Zone'
+  const kindLabels = { zone: 'Zone', object: 'object', route: 'Jump Route' }
+  return currentDiscoveryChange(props.workspace, change)?.targetLabel
+    ?? change.targetLabel
+    ?? `Unavailable ${kindLabels[change.kind]}`
 }
 
 type Action = ReturnType<typeof props.commands.apply>
@@ -255,11 +290,13 @@ async function run(action: Action, complete: () => void): Promise<void> {
 function stage(): void {
   const entry = props.entry
   if (entry?.kind !== 'stage') return
+  const change = withVisibility(entry.change, mode.value)
+  if (!change) return
   const destination = destinationId.value === 'new'
     ? { name: name.value }
     : { id: destinationId.value.slice('pending:'.length) }
   void run(
-    props.commands.stage(destination, { kind: 'zone', id: entry.id, publication: mode.value }),
+    props.commands.stage(destination, change),
     () => {
       saved.value = true
       notice.value = 'Visibility change saved.'
@@ -280,9 +317,10 @@ function remove(change: PreparedDiscoveryChange): void {
   void run(props.commands.removeChange(selected.value.id, change.id), () => { notice.value = 'Planned change removed.' })
 }
 
-function adjust(change: PreparedDiscoveryChange, publication: PublicationMode): void {
-  if (!selected.value) return
-  void run(props.commands.stage({ id: selected.value.id }, { ...change, publication }), () => {
+function adjust(change: PreparedDiscoveryChange, value: VisibilityValue): void {
+  const planned = withVisibility(change, value)
+  if (!selected.value || !planned) return
+  void run(props.commands.stage({ id: selected.value.id }, planned), () => {
     notice.value = 'Planned visibility updated.'
   })
 }

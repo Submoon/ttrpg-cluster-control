@@ -1,5 +1,6 @@
 import { readFile } from 'node:fs/promises'
 import { exportJumpCluster, parsePlayerJson, restoreJumpClusterBackup } from '../domain/workspace'
+import { decodePlayerShareFragment } from '../utils/player-share-link'
 import { expect, test } from './fixtures'
 import {
   editMapObject,
@@ -9,6 +10,7 @@ import {
   openWorkspaceHierarchy,
   saveMapObject,
   selectDraftPublication,
+  setHeaderMapActionsOpen,
   waitForWorkspaceSaved,
   wardenMap,
 } from './helpers'
@@ -16,17 +18,29 @@ import campaignBaselineFixture from './fixtures/workspace-data-campaign-baseline
 import { workspaceWithRouteObjects } from './support/route-objects-fixture'
 import { importCampaignWorkspace } from './scenarios/campaign-workspace'
 
-test('published player content opens in a separate browser context and survives reload @preview-smoke', async ({
+test('a mixed discovery changes newly generated player links while original links stay readable @preview-smoke', async ({
   page, browser, previewCookies,
 }) => {
-  test.setTimeout(120_000)
+  test.setTimeout(180_000)
   const publicText = 'A sheltered landing basin.'
+  const updatedText = 'A charted landing basin.'
   const privateNotes = 'GM ONLY: smuggler entrance'
   const publicTitle = 'Survey chart'
+  const falseLead = 'Survey cache'
   const { root } = workspaceWithRouteObjects()
   const campaign = restoreJumpClusterBackup(campaignBaselineFixture)
+  const [vesper, harrow] = campaign.cluster.systems
+  vesper!.publication = 'known-type'
+  vesper!.objects[0]!.publication = 'hidden'
+  const iria = vesper!.objects[1]!
+  iria.publication = 'hidden'
+  iria.atmosphere = 'Breathable'
+  campaign.objectFieldSettings.nativePlayerSharing.atmosphere = true
+  harrow!.publication = 'revealed'
+  harrow!.objects[0] = { ...harrow!.objects[0]!, name: falseLead, publication: 'revealed' }
+  campaign.cluster.routes[0]!.playerShared = false
   campaign.cluster.routeContents[campaign.cluster.routes[0]!.id] = {
-    objects: [{ ...root, publication: 'revealed' }],
+    objects: [{ ...root, publication: 'hidden' }],
     orbits: [],
   }
   await importCampaignWorkspace(page, exportJumpCluster(campaign), { width: 1440, height: 900 })
@@ -61,13 +75,13 @@ test('published player content opens in a separate browser context and survives 
   await selectDraftPublication(inspector, 'Revealed')
   await expect(visibility).toHaveAccessibleDescription(/open this map until the system is Revealed/)
   await expect(inspector.getByText(/open this map until the system is Revealed/)).toBeVisible()
+  await selectDraftPublication(inspector, 'Known type')
   await saveMapObject(page)
   await expect(badge).toBeVisible()
   await expect(badge.locator('.gm-publication-badge-icon')).not.toHaveJSProperty('innerHTML', previousGlyph)
 
-  await hierarchy.getByRole('treeitem', { name: /^Select Jump Level 1:/ }).click()
-  await page.getByRole('button', { name: 'Set Jump Route visibility to Shared', exact: true }).click()
   await waitForWorkspaceSaved(page)
+  const oldUrl = await generateLink()
 
   const zone = hierarchy.getByRole('treeitem', { name: 'Vesper Prime', exact: true })
   await zone.click({ button: 'right' })
@@ -75,10 +89,22 @@ test('published player content opens in a separate browser context and survives 
   await actions.getByRole('menuitem', { name: 'Add to discovery', exact: true }).click()
   const preparation = page.getByRole('dialog', { name: 'Add to discovery', exact: true })
   await preparation.getByLabel('Discovery name', { exact: true }).fill('Arrival at Vesper')
-  await preparation.getByRole('combobox', { name: 'Planned visibility', exact: true }).click()
-  await page.getByRole('option', { name: 'Revealed', exact: true }).click()
-  await preparation.getByRole('button', { name: 'Save change', exact: true }).click()
-  await preparation.getByRole('button', { name: 'Close', exact: true }).click()
+  await savePlannedChange('Revealed')
+
+  await stageFromMenu(hierarchy.getByRole('treeitem', { name: /Select PL-01, Iria in Vesper Prime/ }))
+  await savePlannedChange('Revealed', true)
+  const route = hierarchy.getByRole('treeitem', { name: /^Select Jump Level 1:/ })
+  await stageFromMenu(route)
+  await savePlannedChange('Shared with players', true)
+  await route.getByRole('button', { name: 'Expand Jump Level 1', exact: true }).click()
+  const routeObject = hierarchy.getByRole('treeitem', { name: /Select VES-01, Survey vessel/ })
+  await routeObject.click()
+  await inspector.getByRole('button', { name: 'Add to discovery', exact: true }).click()
+  await savePlannedChange('Revealed', true)
+
+  await hierarchy.getByRole('treeitem', { name: 'Harrow', exact: true }).click()
+  await stageFromMenu(hierarchy.getByRole('treeitem', { name: /Select A, Survey cache in Harrow/ }))
+  await savePlannedChange('Hidden', true)
 
   const currentPreview = await openPlayerPreview(page)
   await expect(currentPreview.getByRole('button', { name: 'Inspect Vesper Prime', exact: true })).toHaveCount(0)
@@ -91,7 +117,10 @@ test('published player content opens in a separate browser context and survives 
   expect(appliedJson).not.toContain('Arrival at Vesper')
   expect(appliedJson).not.toContain(publicText)
   expect(appliedJson).not.toContain('Vesper Prime')
-
+  expect(appliedJson).toContain(falseLead)
+  const appliedBeforeDiscovery = parsePlayerJson(appliedJson)
+  expect(appliedBeforeDiscovery.routes).toEqual([])
+  expect(await decodePlayerShareFragment(new URL(oldUrl).hash)).toEqual(appliedBeforeDiscovery)
 
   const sharing = await openMapFilesSection(page, 'Share with players')
   await sharing.getByRole('menuitem', { name: 'Prepared discoveries', exact: true }).click()
@@ -102,8 +131,11 @@ test('published player content opens in a separate browser context and survives 
   const proposed = review.getByRole('region', { name: 'Proposed player view', exact: true })
   await expect(proposed).toBeVisible()
   await expect(proposed.getByRole('button', { name: 'Map files', exact: true })).toHaveCount(0)
-  await expect(review.getByRole('region', { name: 'Changes to the current player view', exact: true })).toContainText('Iria')
-  await expect(review.getByRole('region', { name: 'Changes to the current player view', exact: true })).toContainText(publicText)
+  const differences = review.getByRole('region', { name: 'Changes to the current player view', exact: true })
+  for (const fact of ['Iria', publicText, 'Atmosphere · Breathable', 'Jump Level 1', root.name, 'Orbit around Unknown presence']) {
+    await expect(differences).toContainText(fact)
+  }
+  await expect(differences.getByRole('listitem').filter({ hasText: falseLead })).toContainText('Removed')
   await review.getByRole('button', { name: 'Apply discovery', exact: true }).click()
   await discoveries.getByRole('button', { name: 'Close', exact: true }).click()
   await waitForWorkspaceSaved(page)
@@ -120,6 +152,7 @@ test('published player content opens in a separate browser context and survives 
   await previewMap.getByRole('button', { name: 'Inspect Iria', exact: true }).press('Enter')
   const publicInspector = preview.getByRole('region', { name: 'Player object details', exact: true })
   await expect(publicInspector).toContainText(publicText)
+  await expect(publicInspector).toContainText('Breathable')
   await expect(publicInspector).not.toContainText(privateNotes)
   await previewMap.getByRole('button', { name: `Inspect ${root.name}`, exact: true }).press('Enter')
   await expect(publicInspector).toContainText(root.playerText)
@@ -135,28 +168,88 @@ test('published player content opens in a separate browser context and survives 
   expect(document.routes).toHaveLength(1)
   expect(document.routeBranches[0]?.anchor).toEqual({ kind: 'route', routeId: document.routes[0]!.id, progression: 0.25 })
   expect(json).not.toContain(root.description)
+  expect(json).not.toContain(falseLead)
   expect(json).toContain(publicText)
   expect(json).not.toContain(privateNotes)
 
-  const links = await openMapFilesSection(page, 'Share with players', 'keyboard')
-  await links.getByRole('menuitem', { name: 'Generate player link', exact: true }).press('Enter')
-  const link = page.getByRole('dialog', { name: 'Player snapshot link', exact: true }).getByRole('textbox')
-  await expect(link).toHaveValue(/\/player#player=/)
-  const url = await link.inputValue()
+  const url = await generateLink()
+  expect(await decodePlayerShareFragment(new URL(url).hash)).toEqual(document)
+
+  await hierarchy.getByRole('treeitem', { name: 'Vesper Prime', exact: true }).click()
+  await hierarchy.getByRole('treeitem', { name: /Select PL-01, Iria in Vesper Prime/ }).click()
+  await editMapObject(page)
+  await inspector.getByLabel('Player text', { exact: true }).fill(updatedText)
+  await saveMapObject(page)
+  const updatedPreview = await openPlayerPreview(page)
+  const updatedMap = updatedPreview.getByRole('region', { name: 'Player-visible continuous map', exact: true })
+  await updatedMap.locator('.player-continuous-name-target')
+    .and(updatedMap.getByRole('button', { name: 'Inspect Vesper Prime', exact: true })).press('Enter')
+  await updatedMap.getByRole('button', { name: 'Center selection', exact: true }).click()
+  await updatedMap.getByRole('button', { name: 'Inspect Iria', exact: true }).press('Enter')
+  await expect(updatedPreview.getByRole('region', { name: 'Player object details', exact: true })).toContainText(updatedText)
+  await updatedPreview.getByRole('button', { name: 'Close player preview', exact: true }).click()
+  const updatedUrl = await generateLink()
+  expect(JSON.stringify(await decodePlayerShareFragment(new URL(updatedUrl).hash))).toContain(updatedText)
 
   const context = await browser.newContext()
   try {
     if (previewCookies.length) await context.addCookies(previewCookies)
     const player = await context.newPage()
+    await player.goto(oldUrl)
+    await expect(player.getByRole('heading', { name: publicTitle, exact: true })).toBeVisible({ timeout: 30_000 })
+    const map = player.getByRole('region', { name: 'Player-visible continuous map', exact: true })
+    await expect(map.locator('.player-continuous-name-target')
+      .and(map.getByRole('button', { name: 'Inspect Harrow', exact: true }))).toBeVisible()
+    await expect(map.getByRole('button', { name: 'Inspect Vesper Prime', exact: true })).toHaveCount(0)
+    await expect(map.getByRole('button', { name: /Jump Level 1 from/ })).toHaveCount(0)
+
     await player.goto(url)
     await expect(player.getByRole('heading', { name: publicTitle, exact: true })).toBeVisible({ timeout: 30_000 })
     await player.reload()
-    const map = player.getByRole('region', { name: 'Player-visible continuous map', exact: true })
+    await expect(player.getByRole('heading', { name: publicTitle, exact: true })).toBeVisible({ timeout: 30_000 })
     await expect(map.locator('.player-continuous-name-target')
       .and(map.getByRole('button', { name: 'Inspect Vesper Prime', exact: true }))).toBeVisible()
     await expect(map.getByRole('button', { name: /Jump Level 1 from/ })).toBeVisible()
     await expect(map.getByRole('button', { name: `Inspect ${root.name}`, exact: true })).toBeVisible()
+    await map.locator('.player-continuous-name-target')
+      .and(map.getByRole('button', { name: 'Inspect Vesper Prime', exact: true })).press('Enter')
+    await map.getByRole('button', { name: 'Center selection', exact: true }).click()
+    await map.getByRole('button', { name: 'Inspect Iria', exact: true }).press('Enter')
+    const sharedDetails = player.getByRole('region', { name: 'Player object details', exact: true })
+    await expect(sharedDetails).toContainText(publicText)
+    await expect(sharedDetails).toContainText('Breathable')
   } finally {
     await context.close()
+  }
+
+  async function stageFromMenu(item: typeof zone): Promise<void> {
+    await item.click({ button: 'right' })
+    await actions.getByRole('menuitem', { name: 'Add to discovery', exact: true }).click()
+  }
+
+  async function savePlannedChange(label: string, existing = false): Promise<void> {
+    if (existing) {
+      await preparation.getByRole('combobox', { name: 'Discovery', exact: true }).click()
+      await page.getByRole('option', { name: 'Arrival at Vesper', exact: true }).click()
+    }
+    await preparation.getByRole('combobox', { name: 'Planned visibility', exact: true }).click()
+    await page.getByRole('option', { name: label, exact: true }).click()
+    await preparation.getByRole('button', { name: 'Save change', exact: true }).click()
+    await expect(preparation.getByRole('status')).toHaveText('Visibility change saved.')
+    await preparation.getByRole('button', { name: 'Close', exact: true }).click()
+  }
+
+  async function generateLink(): Promise<string> {
+    const links = await openMapFilesSection(page, 'Share with players', 'keyboard')
+    const generate = links.getByRole('menuitem', { name: 'Generate player link', exact: true })
+    await generate.press('Enter')
+    const linkDialog = page.getByRole('dialog', { name: 'Player snapshot link', exact: true })
+    const link = linkDialog.getByRole('textbox')
+    await expect(link).toHaveValue(/\/player#player=/)
+    const url = await link.inputValue()
+    await linkDialog.getByRole('button', { name: 'Close', exact: true }).click()
+    await expect(generate).toBeFocused()
+    await setHeaderMapActionsOpen(page, false)
+    return url
   }
 })

@@ -61,3 +61,30 @@ test('a first review surfaces additions without a prior share and shows removals
   expect(secondReview.differences).toEqual([{ kind: 'zone', status: 'removed', before: { label: 'Vesper', disclosure: 'revealed' } }])
   expect(secondReview.document.systems).toEqual([])
 })
+
+test('review reports configured objects still withheld by their Zones and identifies missing targets @pure', () => {
+  const workspace = createLocalWorkspace('Kestrel Reach', 'Vesper')
+  const zone = workspace.cluster.systems[0]!
+  const station = { ...createSystemObject(zone, 'station'), name: 'Pilgrim Station', publication: 'hidden' as const }
+  zone.publication = 'known-type'
+  zone.objects.push(station)
+
+  const review = reviewPreparedDiscovery(workspace, {
+    id: 'arrival',
+    name: 'Arrival',
+    changes: [
+      { kind: 'object', id: station.id, publication: 'revealed' },
+      { kind: 'object', id: 'missing-object', publication: 'unknown', targetLabel: 'Missing Ship' },
+      { kind: 'route', id: 'missing-route', playerShared: true, targetLabel: 'Missing Shortcut' },
+    ],
+  })
+
+  expect(review).toMatchObject({
+    canApply: true,
+    unavailable: [{ kind: 'object', targetLabel: 'Missing Ship' }, { kind: 'route', targetLabel: 'Missing Shortcut' }],
+    withheldObjects: [{ objectName: 'Pilgrim Station', zoneName: 'Vesper' }],
+    differences: [],
+  })
+  expect(review.document.systems).toMatchObject([{ disclosure: 'known-type' }])
+  expect(JSON.stringify(review.document)).not.toContain('Pilgrim Station')
+})

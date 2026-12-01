@@ -134,7 +134,7 @@ const items = computed(() => [
           }),
         ],
   },
-  ...(props.request?.target.kind === 'system' ? [{
+  ...(props.request && props.request.target.kind !== 'orbit' ? [{
     label: 'Add to discovery',
     icon: 'i-lucide-list-plus',
     disabled: props.busy,

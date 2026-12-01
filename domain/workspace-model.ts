@@ -197,7 +197,12 @@ export interface RouteContents {
   orbits: Array<Extract<Orbit, { hostId: string }>>
 }
 
-export type PreparedDiscoveryChange = { kind: 'zone'; id: string; publication: PublicationMode; targetLabel?: string }
+export type PreparedDiscoveryChange = { id: string; targetLabel?: string } & (
+  | { kind: 'zone' | 'object'; publication: PublicationMode }
+  | { kind: 'route'; playerShared: boolean }
+)
+
+export type PreparedDiscoveryTarget = Pick<PreparedDiscoveryChange, 'kind' | 'id'>
 
 export interface PreparedDiscovery {
   id: string
