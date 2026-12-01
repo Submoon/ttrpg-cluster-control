@@ -2,13 +2,18 @@ import type { ComparablePlayerProjection, PlayerMapCorrespondence } from './play
 import type { PublicationMode } from './workspace-model'
 import type { PlayerFieldValue, PlayerSystemDocument } from './player-projection'
 
-interface PlayerFact {
+export type PlayerReviewMapTarget =
+  | { kind: 'route'; id: string }
+  | { kind: 'zone' | 'branch'; id: string; detail?: { kind: 'object' | 'orbit'; id: string } }
+
+export interface PlayerFact {
   label: string
   scope?: string
   disclosure?: Exclude<PublicationMode, 'hidden'>
   playerText?: string
   fields?: PlayerFieldValue[]
   associations?: Array<{ label: AssociationLabel; value: string }>
+  location?: PlayerReviewMapTarget
 }
 
 type FactKind = 'chart' | 'zone' | 'object' | 'orbit' | 'route' | 'route-branch'
@@ -54,6 +59,7 @@ function facts({ document, correspondence }: ComparablePlayerProjection): Map<st
 
   function addMap(
     map: PlayerSystemDocument, ids: PlayerMapCorrespondence, labelsById: Map<string, string>, ownerId: string, scope: string,
+    location: { kind: 'zone' | 'branch'; id: string },
   ): void {
     for (const { id, ...object } of map.objects) {
       const revealed = object.disclosure === 'revealed'
@@ -65,13 +71,19 @@ function facts({ document, correspondence }: ComparablePlayerProjection): Map<st
       const station = 'stationId' in object
         ? association('Station', object.stationId, ids, labelsById)
         : []
-      add('object', ids.objects[id]!, { label: object.label, scope, disclosure: object.disclosure, ...revealed }, {
+      add('object', ids.objects[id]!, {
+        label: object.label, scope, disclosure: object.disclosure, ...revealed,
+        location: { ...location, detail: { kind: 'object', id } },
+      }, {
         ...object, ownerId, placement, stationId: station[0]?.sourceId,
       }, station)
     }
     for (const { id, hostId, ...orbit } of map.orbits) {
       const host = hostId === null ? undefined : labelsById.get(hostId)
-      add('orbit', ids.orbits[id]!, { label: host ? `Orbit around ${host}` : 'Orbit', scope }, {
+      add('orbit', ids.orbits[id]!, {
+        label: host ? `Orbit around ${host}` : 'Orbit', scope,
+        location: { ...location, detail: { kind: 'orbit', id } },
+      }, {
         ...orbit, ownerId, hostId: hostId === null ? null : ids.objects[hostId],
       })
     }
@@ -84,11 +96,12 @@ function facts({ document, correspondence }: ComparablePlayerProjection): Map<st
     const sourceId = correspondence.zones[zone.id]!
     zoneLabels.set(zone.id, zone.label)
     const { label, disclosure, position } = zone
-    add('zone', sourceId, { label, disclosure }, { label, disclosure, position })
+    const location = { kind: 'zone', id: zone.id } as const
+    add('zone', sourceId, { label, disclosure, location }, { label, disclosure, position })
     if (zone.disclosure === 'revealed') {
       const labels = objectLabels(zone.map)
       zoneObjectLabels.set(zone.id, labels)
-      addMap(zone.map, correspondence.zoneMaps[zone.id]!, labels, sourceId, label)
+      addMap(zone.map, correspondence.zoneMaps[zone.id]!, labels, sourceId, label, location)
     }
   }
 
@@ -114,7 +127,7 @@ function facts({ document, correspondence }: ComparablePlayerProjection): Map<st
       : zoneLabels.get(route.destination.systemId)
     const label = `Jump Level ${route.jumpLevel} · ${zoneLabels.get(route.fromSystemId)} → ${destinationLabel}`
     routeLabels.set(route.id, label)
-    add('route', correspondence.routes[route.id]!, { label }, {
+    add('route', correspondence.routes[route.id]!, { label, location: { kind: 'route', id: route.id } }, {
       jumpLevel: route.jumpLevel,
       fromSystemId: correspondence.zones[route.fromSystemId],
       fromPointId: originPoint[0]?.sourceId,
@@ -127,8 +140,9 @@ function facts({ document, correspondence }: ComparablePlayerProjection): Map<st
     const anchor = branch.anchor.kind === 'route'
       ? { ...branch.anchor, routeId: correspondence.routes[branch.anchor.routeId] }
       : branch.anchor
-    add('route-branch', sourceId, { label }, anchor)
-    addMap(branch.map, correspondence.branchMaps[branch.id]!, objectLabels(branch.map), sourceId, label)
+    const location = { kind: 'branch', id: branch.id } as const
+    add('route-branch', sourceId, { label, location }, anchor)
+    addMap(branch.map, correspondence.branchMaps[branch.id]!, objectLabels(branch.map), sourceId, label, location)
   }
   return result
 }

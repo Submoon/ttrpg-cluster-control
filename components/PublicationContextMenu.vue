@@ -19,7 +19,7 @@
 <script setup lang="ts">
 import { computed, nextTick, shallowRef, watch } from 'vue'
 import type { PublicationMode } from '../domain/workspace'
-import type { PublicationMenuView } from '../composables/editor-workflows/publication-types'
+import type { DiscoveryMenuDestination, PublicationMenuView } from '../composables/editor-workflows/publication-types'
 import { useDialogCloseFocusBarrier } from '../composables/useDialogCloseFocusBarrier'
 import { publicationModes, publicationPresentation } from '../utils/publication-presentation'
 
@@ -32,12 +32,13 @@ const props = defineProps<{
   saving?: boolean
   busy?: boolean
   moveSelectionAvailable?: boolean
+  discoveries: ReadonlyArray<{ id: string; name: string }>
 }>()
 
 const emit = defineEmits<{
   select: [mode: PublicationMode]
   'share-route': [shared: boolean]
-  'stage-discovery': []
+  'stage-discovery': [destination: DiscoveryMenuDestination]
   edit: []
   delete: []
   'move-selection': []
@@ -138,7 +139,24 @@ const items = computed(() => [
     label: 'Add to discovery',
     icon: 'i-lucide-list-plus',
     disabled: props.busy,
-    onSelect: () => emit('stage-discovery'),
+    content: { prioritizePosition: true, collisionPadding: 8 },
+    children: [
+      ...props.discoveries.slice(-7).reverse().map(discovery => ({
+        label: discovery.name,
+        icon: 'i-lucide-list',
+        onSelect: () => emit('stage-discovery', { kind: 'existing', id: discovery.id }),
+      })),
+      ...(props.discoveries.length ? [{
+        label: 'Find a discovery…',
+        icon: 'i-lucide-search',
+        onSelect: () => emit('stage-discovery', { kind: 'find' }),
+      }] : []),
+      {
+        label: 'New discovery…',
+        icon: 'i-lucide-plus',
+        onSelect: () => emit('stage-discovery', { kind: 'new' }),
+      },
+    ],
   }] : []),
   {
     label: 'Delete',

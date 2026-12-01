@@ -665,6 +665,7 @@
           :saving="saveState === 'saving'"
           :busy="publicationBusy"
           :move-selection-available="publicationMenuMoveSelectionAvailable"
+          :discoveries="workspace.cluster.preparedDiscoveries"
           @select="selectPublicationMenuMode"
           @share-route="shareRouteFromMenu"
           @stage-discovery="stageDiscoveryFromMenu"
@@ -775,7 +776,7 @@ import { catalogueTypes, projectPlayerCluster, routeContentsFor, type CatalogueO
 import { projectComparablePlayerCluster, type PlayerClusterDocument } from '../domain/player-projection'
 import { validName } from '../domain/workspace-validation'
 import { currentDiscoveryChange } from '../domain/workspace-discoveries'
-import type { PreparedDiscoveryChange, PreparedDiscoveryTarget } from '../domain/workspace-model'
+import type { PreparedDiscoveryTarget } from '../domain/workspace-model'
 import type { CurrentPlayerMapScene } from '../domain/player-scene'
 import type { EntityCommand, SearchPresentationSettlement, SelectMapObjectDragContext, SystemCreationCandidate, SystemCreationType } from '../composables/editor-workflows/types'
 import {
@@ -786,7 +787,7 @@ import {
 } from '../utils/continuous-map-editing'
 import type { WorkspaceHistoryTraversalContext } from '../composables/editor-workflows/workspace-mutations'
 import { provideEditorCommands } from '../composables/editor-workflows/editor-command-context'
-import type { EntityContextTarget, PublicationMenuRequest } from '../composables/editor-workflows/publication-types'
+import type { DiscoveryMenuDestination, EntityContextTarget, PreparedDiscoveriesEntry, PublicationMenuRequest } from '../composables/editor-workflows/publication-types'
 import { orbitBranchObjects } from '../utils/map-hierarchy'
 import { useEditorWorkflows } from '../composables/useEditorWorkflows'
 import { useLocalWorkspace } from '../composables/useLocalWorkspace'
@@ -919,9 +920,7 @@ function onHelpActiveChange(active: boolean): void {
   if (!active) mobileHelpOpener.value = null
 }
 const playerPreviewOpen = ref(false)
-const preparedDiscoveriesEntry = shallowRef<
-  { kind: 'list' } | { kind: 'stage'; change: PreparedDiscoveryChange } | null
->(null)
+const preparedDiscoveriesEntry = shallowRef<PreparedDiscoveriesEntry | null>(null)
 const preparedDiscoveriesOpener = shallowRef<HTMLElement | SVGElement | null>(null)
 const playerClusterDocument = computed(() => workspace.value ? projectPlayerCluster(workspace.value) : null)
 const history = useWorkspaceHistory({
@@ -1388,11 +1387,11 @@ function selectPublicationMenuMode(mode: import('../domain/workspace').Publicati
   void publicationControls.set({ targets: [request.target], mode })
 }
 
-async function stageDiscoveryFromMenu(): Promise<void> {
+async function stageDiscoveryFromMenu(destination: DiscoveryMenuDestination): Promise<void> {
   const request = await closePublicationMenuForDialog()
   if (!request || request.target.kind === 'orbit' || deletionReview.value) return
   const { kind, id } = request.target
-  openDiscoveryStaging({ kind: kind === 'system' ? 'zone' : kind, id }, request.opener)
+  openDiscoveryStaging({ kind: kind === 'system' ? 'zone' : kind, id }, request.opener, destination)
 }
 
 function stageDiscoveryForInspectedRouteObject(opener: EventTarget | null): void {
@@ -1402,12 +1401,14 @@ function stageDiscoveryForInspectedRouteObject(opener: EventTarget | null): void
   }
 }
 
-function openDiscoveryStaging(target: PreparedDiscoveryTarget, opener: HTMLElement | SVGElement): void {
+function openDiscoveryStaging(
+  target: PreparedDiscoveryTarget, opener: HTMLElement | SVGElement, destination?: DiscoveryMenuDestination,
+): void {
   if (!workspace.value || preparedDiscoveriesEntry.value !== null) return
   const change = currentDiscoveryChange(workspace.value, target)
   if (!change) return
   preparedDiscoveriesOpener.value = opener
-  preparedDiscoveriesEntry.value = { kind: 'stage', change }
+  preparedDiscoveriesEntry.value = { kind: 'stage', change, destination }
 }
 
 function shareRouteFromMenu(shared: boolean): void {

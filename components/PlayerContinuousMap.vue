@@ -332,6 +332,7 @@ const props = withDefaults(defineProps<{
   dimmedObjectIds: ReadonlySet<string>
   getUsableClientRect?: PlayerUsableRectReader
   workspacePresentation?: boolean
+  preserveViewportOnDocumentChange?: boolean
 }>(), { active: true, selectedObjectId: null, selectedOrbitId: null, searchLocatorObjectId: null, workspacePresentation: false })
 
 const emit = defineEmits<{
@@ -504,7 +505,8 @@ watch(() => props.document, () => {
   suppressDetailFocusHandoff = true
   pendingDetailFocusHandoff = null
   detailSystemIds.value = new Set()
-  fitPlayerMap()
+  if (props.preserveViewportOnDocumentChange) updateDetailReveal(camera.value)
+  else fitPlayerMap()
   void nextTick().then(() => { suppressDetailFocusHandoff = false })
 }, { flush: 'post' })
 

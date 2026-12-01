@@ -83,18 +83,18 @@ test('a mixed discovery changes newly generated player links while original link
   const oldUrl = await generateLink()
 
   const zone = hierarchy.getByRole('treeitem', { name: 'Vesper Prime', exact: true })
-  await zone.click({ button: 'right' })
   const actions = page.getByRole('menu', { name: 'Map item actions', exact: true })
-  await actions.getByRole('menuitem', { name: 'Add to discovery', exact: true }).click()
+  await stageFromMenu(zone, 'New discovery…')
   const preparation = page.getByRole('dialog', { name: 'Add to discovery', exact: true })
   await preparation.getByLabel('Discovery name', { exact: true }).fill('Arrival at Vesper')
   await savePlannedChange('Revealed')
 
   await stageFromMenu(objectMark)
-  await savePlannedChange('Revealed', true)
+  await expect(preparation.getByRole('button', { name: 'Discovery', exact: true })).toContainText('Arrival at Vesper')
+  await savePlannedChange('Revealed')
   await expect(objectMark).toBeFocused()
   const route = hierarchy.getByRole('treeitem', { name: /^Select Jump Level 1:/ })
-  await stageFromMenu(route)
+  await stageFromMenu(route, 'Find a discovery…')
   await savePlannedChange('Shared with players', true)
   await route.getByRole('button', { name: 'Expand Jump Level 1', exact: true }).click()
   const routeObject = hierarchy.getByRole('treeitem', { name: /Select VES-01, Survey vessel/ })
@@ -104,7 +104,7 @@ test('a mixed discovery changes newly generated player links while original link
 
   await hierarchy.getByRole('treeitem', { name: 'Harrow', exact: true }).click()
   await stageFromMenu(hierarchy.getByRole('treeitem', { name: /Select A, Survey cache in Harrow/ }))
-  await savePlannedChange('Hidden', true)
+  await savePlannedChange('Hidden')
 
   const currentPreview = await openPlayerPreview(page)
   await expect(currentPreview.getByRole('button', { name: 'Inspect Vesper Prime', exact: true })).toHaveCount(0)
@@ -130,12 +130,22 @@ test('a mixed discovery changes newly generated player links while original link
   const review = page.getByRole('dialog', { name: 'Review Arrival at Vesper', exact: true })
   const proposed = review.getByRole('region', { name: 'Proposed player view', exact: true })
   await expect(proposed).toBeVisible()
+  await expect(proposed.getByRole('button', { name: 'Fit player map', exact: true })).toBeInViewport({ ratio: 1 })
   await expect(proposed.getByRole('button', { name: 'Map files', exact: true })).toHaveCount(0)
   const differences = review.getByRole('region', { name: 'Changes to the current player view', exact: true })
-  for (const fact of ['Iria', publicText, 'Atmosphere · Breathable', 'Jump Level 1', root.name, 'Orbit around Unknown presence']) {
+  for (const fact of ['Iria', publicText, 'Atmosphere', 'Breathable', 'Jump Level 1', root.name, 'Orbit around Unknown presence']) {
     await expect(differences).toContainText(fact)
   }
-  await expect(differences.getByRole('listitem').filter({ hasText: falseLead })).toContainText('Removed')
+  const removed = differences.getByRole('region', { name: 'Disappears', exact: true })
+  await differences.getByRole('button', { name: /^Disappears/ }).click()
+  await expect(removed.getByRole('listitem').filter({ hasText: falseLead })).toContainText('Not visible')
+  await expect(differences.getByRole('region', { name: 'Appears', exact: true })).toHaveCount(0)
+  await differences.getByRole('button', { name: /^All / }).click()
+  await review.getByRole('button', { name: 'Visible now', exact: true }).click()
+  const before = review.getByRole('region', { name: 'Before player view', exact: true })
+  await expect(before.getByRole('button', { name: 'Inspect Vesper Prime', exact: true })).toHaveCount(0)
+  await differences.getByRole('button', { name: 'Show Iria on map', exact: true }).click()
+  await expect(proposed.getByRole('button', { name: 'Inspect Iria', exact: true })).toBeVisible()
   await review.getByRole('button', { name: 'Apply discovery', exact: true }).click()
   await discoveries.getByRole('button', { name: 'Close', exact: true }).click()
   await expect(page.getByRole('button', { name: 'Map files', exact: true })).toBeFocused()
@@ -207,14 +217,16 @@ test('a mixed discovery changes newly generated player links while original link
     await context.close()
   }
 
-  async function stageFromMenu(item: typeof zone): Promise<void> {
+  async function stageFromMenu(item: typeof zone, destination = 'Arrival at Vesper'): Promise<void> {
     await item.click({ button: 'right' })
-    await actions.getByRole('menuitem', { name: 'Add to discovery', exact: true }).click()
+    await actions.getByRole('menuitem', { name: 'Add to discovery', exact: true }).press('ArrowRight')
+    await page.getByRole('menuitem', { name: destination, exact: true }).click()
   }
 
   async function savePlannedChange(label: string, existing = false): Promise<void> {
     if (existing) {
-      await preparation.getByRole('combobox', { name: 'Discovery', exact: true }).click()
+      await preparation.getByRole('button', { name: 'Discovery', exact: true }).click()
+      await page.getByPlaceholder('Filter discoveries…').fill('Arrival')
       await page.getByRole('option', { name: 'Arrival at Vesper', exact: true }).click()
     }
     await preparation.getByRole('combobox', { name: 'Planned visibility', exact: true }).click()

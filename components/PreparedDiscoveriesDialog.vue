@@ -9,9 +9,9 @@
     :content="{ onCloseAutoFocus: restoreFocus }"
     :ui="{
       content: view === 'review'
-        ? 'w-[min(96vw,72rem)] max-w-none max-h-[calc(100dvh-1rem)]'
+        ? 'h-[calc(100dvh-1rem)] w-[calc(100vw-1rem)] max-h-none max-w-none sm:max-w-none'
         : 'max-h-[calc(100dvh-1rem)]',
-      body: 'min-h-0 overflow-y-auto',
+      body: view === 'review' ? 'flex min-h-0 flex-col overflow-hidden p-3 sm:p-4' : 'min-h-0 overflow-y-auto',
       footer: 'shrink-0',
     }"
     @update:open="!$event && !busy && emit('close')"
@@ -19,8 +19,16 @@
     <template #body>
       <div v-if="props.entry?.kind === 'stage'" class="grid gap-4">
         <p class="m-0 text-sm font-medium [overflow-wrap:anywhere]">{{ labelFor(props.entry.change) }}</p>
-        <UFormField v-if="discoveries.length > 0" label="Discovery">
-          <USelect v-model="destinationId" :items="destinations" class="w-full" :disabled="busy" />
+        <UFormField v-if="discoveries.length > 0 && props.entry.destination?.kind !== 'new'" label="Discovery">
+          <USelectMenu
+            v-model="destinationId"
+            :items="destinations"
+            value-key="value"
+            placeholder="Choose a discovery"
+            :search-input="{ placeholder: 'Filter discoveries…' }"
+            class="w-full"
+            :disabled="busy"
+          />
         </UFormField>
         <UFormField v-if="destinationId === 'new'" label="Discovery name">
           <UInput v-model="name" class="w-full" :maxlength="maxNameLength" :disabled="busy" />
@@ -30,81 +38,8 @@
         </UFormField>
       </div>
 
-      <div v-else-if="view === 'review' && selected && review" class="grid gap-4" tabindex="-1" ref="viewStart">
-        <UAlert
-          v-if="review.unavailable.length"
-          color="warning"
-          variant="soft"
-          icon="i-lucide-triangle-alert"
-          :title="review.canApply ? 'Unavailable targets will be skipped' : 'There are no available targets to apply'"
-        >
-          <template #description>
-            <ul class="m-0 list-disc pl-5">
-              <li v-for="change in review.unavailable" :key="change.id">{{ labelFor(change) }}</li>
-            </ul>
-          </template>
-        </UAlert>
-        <UAlert
-          v-if="review.withheldObjects.length"
-          color="warning"
-          variant="soft"
-          icon="i-lucide-lock-keyhole"
-          title="Objects still withheld by their Zones"
-        >
-          <template #description>
-            <ul class="m-0 list-disc pl-5">
-              <li v-for="object in review.withheldObjects" :key="object.id">
-                {{ object.objectName }} stays withheld until {{ object.zoneName }} is Revealed.
-              </li>
-            </ul>
-          </template>
-        </UAlert>
-        <UAlert
-          v-if="review.withheldRoutes.length"
-          color="warning"
-          variant="soft"
-          icon="i-lucide-lock-keyhole"
-          title="Shared Jump Routes still withheld"
-        >
-          <template #description>
-            <ul class="m-0 list-disc pl-5">
-              <li v-for="route in review.withheldRoutes" :key="route.id">
-                {{ route.routeName }} stays withheld because
-                <template v-if="route.hiddenZoneNames.length === 1">{{ route.hiddenZoneNames[0] }} is Hidden.</template>
-                <template v-else>both {{ route.hiddenZoneNames.join(' and ') }} are Hidden.</template>
-              </li>
-            </ul>
-          </template>
-        </UAlert>
-        <UAlert
-          v-if="review.unchangedSettings.length"
-          color="neutral"
-          variant="soft"
-          title="Targets already using their planned settings"
-        >
-          <template #description>
-            <ul class="m-0 list-disc pl-5">
-              <li v-for="change in review.unchangedSettings" :key="change.id">{{ labelFor(change) }}</li>
-            </ul>
-          </template>
-        </UAlert>
-        <div class="grid items-start gap-4 xl:grid-cols-[minmax(0,2fr)_minmax(15rem,1fr)]">
-          <PlayerDocumentView
-            :document="review.document"
-            :active="!props.suspended"
-            hide-image-exports
-            aria-label="Proposed player view"
-            heading-level="h2"
-          />
-          <div class="grid min-w-0 gap-4">
-            <PlayerDiscoveryDifferences title="Changes to the current player view" :differences="review.differences" />
-            <PlayerDiscoveryDifferences
-              v-if="review.sinceLastLink"
-              title="Changes since the last generated link"
-              :differences="review.sinceLastLink"
-            />
-          </div>
-        </div>
+      <div v-else-if="view === 'review' && selected && review" ref="viewStart" class="min-h-0 flex-1" tabindex="-1">
+        <PreparedDiscoveryReview :review="review" :active="!props.suspended" :label-for="labelFor" />
       </div>
 
       <div v-else-if="view === 'detail' && selected" class="grid gap-4" tabindex="-1" ref="viewStart">
@@ -176,7 +111,7 @@
       <div class="flex w-full flex-wrap justify-end gap-2">
         <template v-if="props.entry?.kind === 'stage'">
           <UButton color="neutral" variant="ghost" :disabled="busy" @click="emit('close')">Close</UButton>
-          <UButton :loading="busy" :disabled="(destinationId === 'new' && !name.trim()) || saved" @click="stage">Save change</UButton>
+          <UButton :loading="busy" :disabled="!destinationId || (destinationId === 'new' && !name.trim()) || saved" @click="stage">Save change</UButton>
         </template>
         <template v-else-if="view === 'review' && selected">
           <UButton color="neutral" variant="ghost" :disabled="busy" @click="openDiscovery(selected)">Back to discovery</UButton>
@@ -195,21 +130,20 @@
 
 <script setup lang="ts">
 import { computed, nextTick, ref, useTemplateRef, watch } from 'vue'
+import type { PreparedDiscoveriesEntry } from '../composables/editor-workflows/publication-types'
 import type { usePreparedDiscoveryWorkflows } from '../composables/editor-workflows/usePreparedDiscoveryWorkflows'
 import { currentDiscoveryChange } from '../domain/workspace-discoveries'
 import type { LocalWorkspace, PreparedDiscovery, PreparedDiscoveryChange, PublicationMode } from '../domain/workspace-model'
 import { maxNameLength } from '../domain/workspace-validation'
 import { createDialogFocusTarget, restoreDialogFocus } from '../utils/dialog-focus'
 import { publicationModes, publicationPresentation } from '../utils/publication-presentation'
-import PlayerDiscoveryDifferences from './PlayerDiscoveryDifferences.vue'
-import PlayerDocumentView from './PlayerDocumentView.vue'
+import PreparedDiscoveryReview from './PreparedDiscoveryReview.vue'
 
-type Entry = { kind: 'list' } | { kind: 'stage'; change: PreparedDiscoveryChange }
 type View = 'list' | 'detail' | 'review'
 type VisibilityValue = PublicationMode | 'shared' | 'private'
 
 const props = defineProps<{
-  entry: Entry | null
+  entry: PreparedDiscoveriesEntry | null
   opener: HTMLElement | SVGElement | null
   fallbackFocusTarget: HTMLElement | null
   workspace: LocalWorkspace
@@ -222,7 +156,7 @@ const { discoveries, busy } = props.commands
 const view = ref<View>('list')
 const viewStart = useTemplateRef<HTMLElement>('viewStart')
 const selectedId = ref<string | null>(null)
-const destinationId = ref('new')
+const destinationId = ref<string | undefined>('new')
 const mode = ref<VisibilityValue>('revealed')
 const name = ref('')
 const filter = ref('')
@@ -251,7 +185,9 @@ const description = computed(() => props.entry?.kind === 'stage' ? 'Save a visib
 watch(() => props.entry, (entry) => {
   view.value = 'list'
   selectedId.value = null
-  destinationId.value = 'new'
+  const destination = entry?.kind === 'stage' ? entry.destination : undefined
+  destinationId.value = destination?.kind === 'existing' ? `pending:${destination.id}`
+    : destination?.kind === 'find' ? undefined : 'new'
   name.value = ''
   filter.value = ''
   saved.value = false
@@ -332,7 +268,7 @@ async function run(action: Action, complete: () => void): Promise<void> {
 
 function stage(): void {
   const entry = props.entry
-  if (entry?.kind !== 'stage') return
+  if (entry?.kind !== 'stage' || !destinationId.value) return
   const change = withVisibility(entry.change, mode.value)
   if (!change) return
   const destination = destinationId.value === 'new'

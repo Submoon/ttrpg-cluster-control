@@ -55,12 +55,16 @@ test('a first review surfaces additions without a prior share and shows removals
   const firstReview = reviewPreparedDiscovery(workspace, {
     id: 'arrival', name: 'Arrival', changes: [{ kind: 'zone', id: zone.id, publication: 'revealed' }],
   })
-  expect(firstReview.differences).toEqual([{ kind: 'zone', status: 'added', after: { label: 'Vesper', disclosure: 'revealed' } }])
+  expect(firstReview.differences).toEqual([{
+    kind: 'zone', status: 'added', after: { label: 'Vesper', disclosure: 'revealed', location: { kind: 'zone', id: 'system-1' } },
+  }])
   zone.publication = 'revealed'
   const secondReview = reviewPreparedDiscovery(workspace, {
     id: 'departure', name: 'Departure', changes: [{ kind: 'zone', id: zone.id, publication: 'hidden' }],
   })
-  expect(secondReview.differences).toEqual([{ kind: 'zone', status: 'removed', before: { label: 'Vesper', disclosure: 'revealed' } }])
+  expect(secondReview.differences).toEqual([{
+    kind: 'zone', status: 'removed', before: { label: 'Vesper', disclosure: 'revealed', location: { kind: 'zone', id: 'system-1' } },
+  }])
   expect(secondReview.document.systems).toEqual([])
 
   const noChange = reviewPreparedDiscovery(workspace, {
