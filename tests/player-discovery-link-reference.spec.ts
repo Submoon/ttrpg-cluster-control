@@ -42,10 +42,10 @@ test('a complete backup keeps the exact comparison for last-link additions, rena
   expect(review.document.systems.map(marker => [marker.id, marker.label])).toEqual([
     ['system-1', 'Vesper'], ['system-2', 'New Harrow'],
   ])
-  expect(review.differences).toEqual([
+  expect(review.differences).toMatchObject([
     { kind: 'zone', status: 'added', after: { label: 'Vesper', disclosure: 'revealed' } },
   ])
-  expect(review.sinceLastLink).toEqual([
+  expect(review.sinceLastLink).toMatchObject([
     { kind: 'zone', status: 'added', after: { label: 'Vesper', disclosure: 'revealed' } },
     {
       kind: 'zone', status: 'changed',

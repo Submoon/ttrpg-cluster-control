@@ -2,7 +2,10 @@
   <section
     ref="rootElement"
     class="player-document-view"
-    :class="props.workspacePresentation ? 'player-document-view--workspace' : 'player-document-view--embedded grid gap-3'"
+    :class="[
+      props.workspacePresentation ? 'player-document-view--workspace' : 'player-document-view--embedded grid gap-3',
+      { 'player-document-view--discovery-review': props.discoveryReview },
+    ]"
     :aria-label="props.ariaLabel"
   >
     <MapEditorLayout
@@ -264,7 +267,7 @@
         </div>
       </UDashboardToolbar>
 
-      <div class="player-inline-map-layout">
+      <div class="player-inline-map-layout" :class="{ 'player-inline-map-layout--wide': props.discoveryReview && !hierarchyVisible && !inspectorVisible }">
         <div class="player-inline-map-board">
           <PlayerContinuousMap
             ref="systemMapHandle"
@@ -279,6 +282,8 @@
             :dimmed-object-ids="dimmedObjectIds"
             :get-usable-client-rect="usableRectReader"
             :active="isActive"
+            :preserve-viewport-on-document-change="props.discoveryReview"
+            :class="{ 'player-review-canvas': props.discoveryReview }"
             @select-system="selectPublicSystem"
             @inspect-object="inspectContinuousObject"
             @inspect-orbit="inspectContinuousOrbit"
@@ -287,7 +292,7 @@
             @map-interaction="handlePlayerMapInteraction"
           />
         </div>
-        <aside class="player-inline-panels" aria-label="Player consultation panels">
+        <aside v-if="!props.discoveryReview || hierarchyVisible || inspectorVisible" class="player-inline-panels" aria-label="Player consultation panels">
           <section v-show="hierarchyVisible" class="player-inline-panel" aria-label="Player hierarchy">
             <PlayerSystemHierarchy
               v-if="selectedSystem"
@@ -383,6 +388,7 @@ import PlayerObjectInspector from './PlayerObjectInspector.vue'
 import PlayerOrbitInspector from './PlayerOrbitInspector.vue'
 import MapEditorLayout from './MapEditorLayout.vue'
 import PlayerMapTools from './PlayerMapTools.vue'
+import type { PlayerReviewMapTarget } from '../domain/player-projection-comparison'
 import PlayerJumpRouteInspector from './inspector/PlayerJumpRouteInspector.vue'
 import WorkspaceHeader from './WorkspaceHeader.vue'
 import { projectPlayerContinuousMap } from '../utils/player-continuous-map-projection'
@@ -397,6 +403,7 @@ const props = withDefaults(defineProps<{
   headingLevel?: 'h1' | 'h2'
   hideImageExports?: boolean
   workspacePresentation?: boolean
+  discoveryReview?: boolean
 }>(), {
   active: true,
   ariaLabel: 'Player document view',
@@ -450,8 +457,8 @@ const selectedRouteDocument = shallowRef<PlayerClusterDocument | null>(null)
 const systemMapHandle = ref<PlayerMapHandle | null>(null)
 const isCompactViewport = ref(false)
 const compactPanel = ref<'hierarchy' | 'inspector' | null>(null)
-const desktopHierarchyVisible = ref(true)
-const desktopInspectorVisible = ref(true)
+const desktopHierarchyVisible = ref(!props.discoveryReview)
+const desktopInspectorVisible = ref(!props.discoveryReview)
 const mapReaderEpoch = ref(0)
 const pendingReveal = shallowRef<PendingReveal | null>(null)
 const searchLocator = shallowRef<SearchLocator | null>(null)
@@ -835,6 +842,28 @@ function selectPublicSystem(publicSystemId: string): void {
   if (props.workspacePresentation && isCompactViewport.value) compactPanel.value = null
 }
 
+/** Reveals a document-local target without handing source identifiers to the player map. */
+async function locateReviewTarget(target: PlayerReviewMapTarget, document: PlayerClusterDocument): Promise<void> {
+  if (!props.discoveryReview || !isActive.value || props.document !== document) return
+  if (target.kind === 'zone') selectPublicSystem(target.id)
+  else if (target.kind === 'route') inspectContinuousRoute(target.id)
+  else {
+    const branch = document.routeBranches.find(candidate => candidate.id === target.id)
+    const firstObject = branch?.map.objects[0]
+    const detail = target.detail ?? (firstObject ? { kind: 'object' as const, id: firstObject.id } : undefined)
+    if (detail) inspectBranch(target.id, detail)
+  }
+  const request = requestNonce
+  await nextTick()
+  if (!isActive.value || props.document !== document || requestNonce !== request) return
+  if (target.kind === 'zone' && target.detail) await inspectTarget(target.detail, true)
+  else if (target.kind === 'zone') systemMapHandle.value?.centerSystem(target.id, document)
+  else if (target.kind === 'route') systemMapHandle.value?.centerRoute(target.id, document)
+  else systemMapHandle.value?.centerBranch(target.id, document)
+}
+
+defineExpose({ locateReviewTarget })
+
 function inspectContinuousObject(publicSystemId: string, publicObjectId: string): void {
   if (selectedSystemId.value !== publicSystemId) selectPublicSystem(publicSystemId)
   inspectObject(publicObjectId)
@@ -1175,7 +1204,16 @@ async function closeActivePanel(): Promise<void> {
 .player-document-view--embedded { min-width: 0; }
 .player-embedded-heading { display: grid; min-width: 0; gap: .1rem; }
 .player-inline-map-layout { display: grid; min-width: 0; align-items: start; gap: .75rem; grid-template-columns: minmax(0, 1fr) 17rem; }
+.player-inline-map-layout--wide { grid-template-columns: minmax(0, 1fr); }
 .player-inline-map-board { min-width: 0; }
+.player-document-view--discovery-review { display: flex; min-height: 0; flex: 1; flex-direction: column; }
+.player-document-view--discovery-review .player-embedded-heading,
+.player-document-view--discovery-review .player-embedded-toolbar { flex-shrink: 0; }
+.player-document-view--discovery-review .player-inline-map-layout { min-height: 0; flex: 1; align-items: stretch; grid-template-rows: minmax(0, 1fr); }
+.player-document-view--discovery-review .player-inline-map-board { min-height: 0; }
+.player-document-view--discovery-review .player-inline-panels { overflow: auto; align-content: start; }
+.player-review-canvas { height: 100%; }
+.player-review-canvas :deep(.player-continuous-map-scene) { height: 100%; min-height: 0; max-height: none; }
 .player-inline-panels { display: grid; min-width: 0; gap: .75rem; }
 .player-inline-panel { display: grid; min-width: 0; align-content: start; gap: .6rem; border: 1px solid var(--line-soft); border-radius: .35rem; padding: .75rem; background: var(--panel-bg); }
 
@@ -1184,5 +1222,8 @@ async function closeActivePanel(): Promise<void> {
   .player-embedded-toolbar { gap: .35rem; padding: .35rem; }
   .player-workspace-actions { flex: 1 1 100%; justify-content: flex-start; }
   .player-inline-map-layout { grid-template-columns: minmax(0, 1fr); }
+  .player-document-view--discovery-review .player-inline-map-layout { flex: 0 0 auto; grid-template-rows: auto; }
+  .player-review-canvas { height: auto; }
+  .player-review-canvas :deep(.player-continuous-map-scene) { height: clamp(17rem, 55dvh, 31rem); }
 }
 </style>

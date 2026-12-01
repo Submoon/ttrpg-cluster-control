@@ -36,6 +36,8 @@ export function reviewPreparedDiscovery(workspace: LocalWorkspace, discovery: Pr
   const reference = workspace.cluster.lastGeneratedPlayer
   return {
     document: proposed.document,
+    currentDocument: current.document,
+    lastLinkDocument: reference?.document ?? null,
     differences: comparePlayerProjections(current, proposed),
     sinceLastLink: reference ? comparePlayerProjections(reference, proposed) : null,
     canApply: proposal.valid.length > 0,

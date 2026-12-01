@@ -630,6 +630,8 @@ test('the default Warden map restores complete backups with retained layout and 
     const cumulative = review.getByRole('region', { name: 'Changes since the last generated link', exact: true })
     await expect(current).toContainText('Vesper Prime')
     await expect(current).not.toContainText('Arrival chart')
+    await review.getByRole('button', { name: 'Last generated link', exact: true }).click()
+    await expect(current).toHaveCount(0)
     await expect(cumulative).toContainText('Vesper Prime')
     await expect(cumulative).toContainText(generated.title)
     await expect(cumulative).toContainText('Arrival chart')
