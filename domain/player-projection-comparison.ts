@@ -8,20 +8,29 @@ interface PlayerFact {
   disclosure?: Exclude<PublicationMode, 'hidden'>
   playerText?: string
   fields?: PlayerFieldValue[]
+  associations?: Array<{ label: AssociationLabel; value: string }>
 }
 
 type FactKind = 'chart' | 'zone' | 'object' | 'orbit' | 'route' | 'route-branch'
+type AssociationLabel = 'Station' | 'Origin Jump Point' | 'Destination Jump Point'
+
+interface ComparableAssociation {
+  label: AssociationLabel
+  value: string
+  sourceId: string
+}
 
 interface ComparableFact {
   kind: FactKind
   summary: PlayerFact
   content: unknown
+  associations: ComparableAssociation[]
 }
 
 export type PlayerDifference =
   | { kind: FactKind; status: 'added'; after: PlayerFact }
   | { kind: FactKind; status: 'removed'; before: PlayerFact }
-  | { kind: FactKind; status: 'changed'; before: PlayerFact; after: PlayerFact }
+  | { kind: FactKind; status: 'changed'; before: PlayerFact; after: PlayerFact; reassigned?: AssociationLabel[] }
 
 export function samePlayerContent(left: unknown, right: unknown): boolean {
   if (left === right) return true
@@ -37,11 +46,15 @@ export function samePlayerContent(left: unknown, right: unknown): boolean {
 
 function facts({ document, correspondence }: ComparablePlayerProjection): Map<string, ComparableFact> {
   const result = new Map<string, ComparableFact>()
-  function add(kind: FactKind, sourceId: string, summary: PlayerFact, content: unknown): void {
-    result.set(JSON.stringify([kind, sourceId]), { kind, summary, content })
+  function add(
+    kind: FactKind, sourceId: string, summary: PlayerFact, content: unknown, associations: ComparableAssociation[] = [],
+  ): void {
+    result.set(JSON.stringify([kind, sourceId]), { kind, summary, content, associations })
   }
 
-  function addMap(map: PlayerSystemDocument, ids: PlayerMapCorrespondence, ownerId: string, scope: string): void {
+  function addMap(
+    map: PlayerSystemDocument, ids: PlayerMapCorrespondence, labelsById: Map<string, string>, ownerId: string, scope: string,
+  ): void {
     for (const { id, ...object } of map.objects) {
       const revealed = object.disclosure === 'revealed'
         ? { playerText: object.playerText, fields: object.fields }
@@ -49,12 +62,13 @@ function facts({ document, correspondence }: ComparablePlayerProjection): Map<st
       const placement = object.placement.kind === 'orbit'
         ? { ...object.placement, orbitId: ids.orbits[object.placement.orbitId] }
         : object.placement
-      const stationId = 'stationId' in object && object.stationId ? ids.objects[object.stationId] : undefined
+      const station = 'stationId' in object
+        ? association('Station', object.stationId, ids, labelsById)
+        : []
       add('object', ids.objects[id]!, { label: object.label, scope, disclosure: object.disclosure, ...revealed }, {
-        ...object, ownerId, placement, stationId,
-      })
+        ...object, ownerId, placement, stationId: station[0]?.sourceId,
+      }, station)
     }
-    const labelsById = new Map(map.objects.map(object => [object.id, object.label]))
     for (const { id, hostId, ...orbit } of map.orbits) {
       const host = hostId === null ? undefined : labelsById.get(hostId)
       add('orbit', ids.orbits[id]!, { label: host ? `Orbit around ${host}` : 'Orbit', scope }, {
@@ -65,26 +79,35 @@ function facts({ document, correspondence }: ComparablePlayerProjection): Map<st
 
   add('chart', 'title', { label: document.title }, document.title)
   const zoneLabels = new Map<string, string>()
+  const zoneObjectLabels = new Map<string, Map<string, string>>()
   for (const zone of document.systems) {
     const sourceId = correspondence.zones[zone.id]!
     zoneLabels.set(zone.id, zone.label)
     const { label, disclosure, position } = zone
     add('zone', sourceId, { label, disclosure }, { label, disclosure, position })
-    if (zone.disclosure === 'revealed') addMap(zone.map, correspondence.zoneMaps[zone.id]!, sourceId, label)
+    if (zone.disclosure === 'revealed') {
+      const labels = objectLabels(zone.map)
+      zoneObjectLabels.set(zone.id, labels)
+      addMap(zone.map, correspondence.zoneMaps[zone.id]!, labels, sourceId, label)
+    }
   }
 
-  function pointSourceId(zone: string, point: string | undefined): string | undefined {
-    return point === undefined ? undefined : correspondence.zoneMaps[zone]?.objects[point]
+  function pointAssociation(label: AssociationLabel, zone: string, point: string | undefined): ComparableAssociation[] {
+    return association(label, point, correspondence.zoneMaps[zone], zoneObjectLabels.get(zone))
   }
 
   const routeLabels = new Map<string, string>()
   for (const route of document.routes) {
+    const originPoint = pointAssociation('Origin Jump Point', route.fromSystemId, route.fromPointId)
+    const destinationPoint = route.destination.kind === 'system'
+      ? pointAssociation('Destination Jump Point', route.destination.systemId, route.destination.pointId)
+      : []
     const destination = route.destination.kind === 'unknown'
       ? route.destination
       : {
           ...route.destination,
           systemId: correspondence.zones[route.destination.systemId],
-          pointId: pointSourceId(route.destination.systemId, route.destination.pointId),
+          pointId: destinationPoint[0]?.sourceId,
         }
     const destinationLabel = route.destination.kind === 'unknown'
       ? route.destination.label
@@ -94,9 +117,9 @@ function facts({ document, correspondence }: ComparablePlayerProjection): Map<st
     add('route', correspondence.routes[route.id]!, { label }, {
       jumpLevel: route.jumpLevel,
       fromSystemId: correspondence.zones[route.fromSystemId],
-      fromPointId: pointSourceId(route.fromSystemId, route.fromPointId),
+      fromPointId: originPoint[0]?.sourceId,
       destination,
-    })
+    }, [...originPoint, ...destinationPoint])
   }
   for (const branch of document.routeBranches) {
     const sourceId = correspondence.branchRoots[branch.id]!
@@ -105,9 +128,26 @@ function facts({ document, correspondence }: ComparablePlayerProjection): Map<st
       ? { ...branch.anchor, routeId: correspondence.routes[branch.anchor.routeId] }
       : branch.anchor
     add('route-branch', sourceId, { label }, anchor)
-    addMap(branch.map, correspondence.branchMaps[branch.id]!, sourceId, label)
+    addMap(branch.map, correspondence.branchMaps[branch.id]!, objectLabels(branch.map), sourceId, label)
   }
   return result
+}
+
+function objectLabels(map: PlayerSystemDocument): Map<string, string> {
+  return new Map(map.objects.map(object => [object.id, object.label]))
+}
+
+function association(
+  label: AssociationLabel, id: string | undefined, ids: PlayerMapCorrespondence | undefined, labels: Map<string, string> | undefined,
+): ComparableAssociation[] {
+  return id === undefined ? [] : [{ label, value: labels!.get(id)!, sourceId: ids!.objects[id]! }]
+}
+
+function summarize(fact: ComparableFact, labels = fact.associations.map(association => association.label)): PlayerFact {
+  return labels.length === 0 ? fact.summary : {
+    ...fact.summary,
+    associations: labels.map(label => ({ label, value: fact.associations.find(entry => entry.label === label)?.value ?? 'None shown' })),
+  }
 }
 
 /** Compares projected public content by source identity, including remapped public relationships. */
@@ -117,13 +157,21 @@ export function comparePlayerProjections(before: ComparablePlayerProjection, aft
   const differences: PlayerDifference[] = []
   for (const [id, current] of proposed) {
     const old = previous.get(id)
-    if (!old) differences.push({ kind: current.kind, status: 'added', after: current.summary })
+    if (!old) differences.push({ kind: current.kind, status: 'added', after: summarize(current) })
     else if (!samePlayerContent(old.content, current.content)) {
-      differences.push({ kind: current.kind, status: 'changed', before: old.summary, after: current.summary })
+      const labels = [...new Set([...old.associations, ...current.associations].map(association => association.label))]
+      const reassigned = current.associations.flatMap(next =>
+        old.associations.some(entry => entry.label === next.label && entry.value === next.value && entry.sourceId !== next.sourceId)
+          ? [next.label]
+          : [])
+      differences.push({
+        kind: current.kind, status: 'changed', before: summarize(old, labels), after: summarize(current, labels),
+        ...(reassigned.length === 0 ? {} : { reassigned }),
+      })
     }
   }
   for (const [id, old] of previous) {
-    if (!proposed.has(id)) differences.push({ kind: old.kind, status: 'removed', before: old.summary })
+    if (!proposed.has(id)) differences.push({ kind: old.kind, status: 'removed', before: summarize(old) })
   }
   return differences
 }
