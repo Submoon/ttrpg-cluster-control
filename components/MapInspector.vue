@@ -81,6 +81,7 @@
           :save-error="props.saveError"
           :export-error="props.exportError"
           @request-object-edit="emit('request-object-edit')"
+          @stage-route-object-discovery="emit('stage-route-object-discovery', $event)"
           @object-focus-request-consumed="emit('object-focus-request-consumed', $event)"
           @open-field-definitions="emit('open-field-definitions')"
           @apply-entity-session="emit('apply-entity-session', $event)"
@@ -212,6 +213,7 @@ const zoneObject = computed(() => props.selectedSystem?.objects.find(object => o
 const emit = defineEmits<{
   hide: []
   'request-object-edit': []
+  'stage-route-object-discovery': [opener: EventTarget | null]
   'object-focus-request-consumed': [requestId: number]
   'open-field-definitions': []
   'resume-entity-session': [sessionId: number]

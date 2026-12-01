@@ -2,7 +2,7 @@ import { createWorkspaceWithPrimaryStar } from './support/primary-star-fixture'
 import { expect, test } from '@playwright/test'
 import { createPinia, setActivePinia } from 'pinia'
 import { computed, createRenderer, ref, type Ref } from 'vue'
-import { createJumpRoute, createSystemObject, projectPlayerCluster, type LocalWorkspace } from '../domain/workspace'
+import { createJumpRoute, createSystemObject, createWorkspaceRouteObject, planMapEntityDeletion, projectPlayerCluster, type LocalWorkspace } from '../domain/workspace'
 import type { SaveState } from '../composables/editor-workflows/types'
 import type { EntityInspectorSession } from '../composables/editor-workflows/types'
 import { useRouteInspectorSession } from '../composables/editor-workflows/useRouteInspectorSession'
@@ -475,6 +475,94 @@ test('one prepared discovery applies the valid latest Zone settings and traverse
     expect(await harness.history.redo()).toMatchObject({ status: 'applied' })
     expect(harness.workspace.value?.cluster.preparedDiscoveries).toEqual([])
     expect(harness.workspace.value?.cluster.systems[0]?.publication).toBe('revealed')
+  } finally {
+    harness.dispose()
+  }
+})
+
+test('a mixed discovery applies Zone and catalogue object visibility and route sharing in one undoable edit @pure', async () => {
+  const harness = createHarness({ secondSystem: true, parentHidden: true, includeRoute: true })
+  try {
+    const original = harness.workspace.value!
+    const [zone, destination] = original.cluster.systems
+    const object = zone!.objects[0]!
+    const route = original.cluster.routes[0]!
+    const changes = [
+      { kind: 'zone', id: zone!.id, publication: 'revealed' },
+      { kind: 'object', id: object.id, publication: 'revealed' },
+      { kind: 'zone', id: destination!.id, publication: 'hidden' },
+      { kind: 'route', id: route.id, playerShared: true },
+    ] as const
+    expect(await harness.discoveries.stage({ name: 'Arrival' }, changes[0])).toMatchObject({ status: 'applied' })
+    const id = harness.workspace.value!.cluster.preparedDiscoveries[0]!.id
+    for (const change of changes.slice(1)) {
+      expect(await harness.discoveries.stage({ id }, change)).toMatchObject({ status: 'applied' })
+    }
+
+    const before = harness.workspace.value!
+    const proposed = harness.discoveries.review(id)!
+    expect(proposed.document.systems).toMatchObject([{
+      label: zone!.name, map: { objects: expect.arrayContaining([expect.objectContaining({ label: object.name })]) },
+    }])
+    expect(proposed.document.routes).toMatchObject([{ jumpLevel: 1, destination: { kind: 'unknown' } }])
+    expect(projectPlayerCluster(before).routes).toEqual([])
+
+    const historyCount = harness.history.getEntries().length
+    expect(await harness.discoveries.apply(id)).toMatchObject({ status: 'applied' })
+    const applied = harness.workspace.value!
+    expect(applied.cluster.preparedDiscoveries).toEqual([])
+    expect(projectPlayerCluster(applied)).toEqual(proposed.document)
+    expect(harness.history.getEntries()).toHaveLength(historyCount + 1)
+
+    expect(await harness.history.undo()).toMatchObject({ status: 'applied' })
+    expect(harness.workspace.value?.cluster).toEqual(before.cluster)
+    expect(await harness.history.redo()).toMatchObject({ status: 'applied' })
+    expect(harness.workspace.value?.cluster).toEqual(applied.cluster)
+  } finally {
+    harness.dispose()
+  }
+})
+
+test('applying a discovery skips deleted Route objects and Jump Routes and configures a still-withheld object @pure', async () => {
+  const harness = createHarness({ secondSystem: true, parentHidden: true, includeRoute: true })
+  try {
+    const original = harness.workspace.value!
+    const zone = original.cluster.systems[0]!
+    const object = zone.objects[0]!
+    const route = original.cluster.routes[0]!
+    const created = createWorkspaceRouteObject(original, route.id, 'vessel', 0.25)
+    expect(await harness.history.execute({
+      action: { kind: 'create', label: 'Add a Route object', target: { kind: 'cluster', id: original.cluster.id } },
+      prepare: () => created.workspace,
+    })).toMatchObject({ status: 'applied' })
+    expect(await harness.discoveries.stage({ name: 'Arrival' }, {
+      kind: 'object', id: object.id, publication: 'revealed',
+    })).toMatchObject({ status: 'applied' })
+    const id = harness.workspace.value!.cluster.preparedDiscoveries[0]!.id
+    expect(await harness.discoveries.stage({ id }, {
+      kind: 'object', id: created.object.id, publication: 'revealed',
+    })).toMatchObject({ status: 'applied' })
+    expect(await harness.discoveries.stage({ id }, {
+      kind: 'route', id: route.id, playerShared: true,
+    })).toMatchObject({ status: 'applied' })
+    expect(await harness.history.execute({
+      action: { kind: 'delete', label: 'Delete the Jump Route', target: { kind: 'cluster', id: original.cluster.id } },
+      prepare: workspace => planMapEntityDeletion(workspace, { kind: 'route', routeId: route.id }).workspace,
+    })).toMatchObject({ status: 'applied' })
+
+    expect(harness.discoveries.review(id)).toMatchObject({
+      canApply: true,
+      unavailable: [{ kind: 'object', targetLabel: created.object.name }, { kind: 'route', id: route.id }],
+      withheldObjects: [{ objectName: object.name, zoneName: zone.name }],
+      differences: [],
+    })
+
+    expect(await harness.discoveries.apply(id)).toMatchObject({ status: 'applied' })
+    const applied = harness.workspace.value!
+    expect(applied.cluster.preparedDiscoveries).toEqual([])
+    expect(applied.cluster.systems[0]?.objects[0]?.publication).toBe('revealed')
+    expect(applied.cluster.routes).toEqual([])
+    expect(projectPlayerCluster(applied).systems.map(marker => marker.label)).not.toContain(zone.name)
   } finally {
     harness.dispose()
   }
