@@ -111,7 +111,7 @@
       <div class="flex w-full flex-wrap justify-end gap-2">
         <template v-if="props.entry?.kind === 'stage'">
           <UButton color="neutral" variant="ghost" :disabled="busy" @click="emit('close')">Close</UButton>
-          <UButton :loading="busy" :disabled="!destinationId || (destinationId === 'new' && !name.trim()) || saved" @click="stage">Save change</UButton>
+          <UButton :loading="busy" :disabled="!destinationId || (destinationId === 'new' && !name.trim())" @click="stage">Save change</UButton>
         </template>
         <template v-else-if="view === 'review' && selected">
           <UButton color="neutral" variant="ghost" :disabled="busy" @click="openDiscovery(selected)">Back to discovery</UButton>
@@ -151,6 +151,7 @@ const props = defineProps<{
   suspended: boolean
 }>()
 const emit = defineEmits<{ close: [] }>()
+const toast = useToast()
 
 const { discoveries, busy } = props.commands
 const view = ref<View>('list')
@@ -162,7 +163,6 @@ const name = ref('')
 const filter = ref('')
 const notice = ref('')
 const error = ref('')
-const saved = ref(false)
 const selected = computed(() => discoveries.value.find(discovery => discovery.id === selectedId.value))
 const review = computed(() => view.value === 'review' && selected.value ? props.commands.review(selected.value.id) : null)
 const destinations = computed(() => [
@@ -189,12 +189,10 @@ watch(() => props.entry, (entry) => {
   destinationId.value = destination?.kind === 'existing' ? `pending:${destination.id}` : 'new'
   name.value = ''
   filter.value = ''
-  saved.value = false
   error.value = ''
   notice.value = ''
   if (entry?.kind === 'stage') mode.value = visibilityValue(entry.change)
 }, { immediate: true })
-watch([destinationId, mode, name], () => { saved.value = false })
 
 function restoreFocus(event: Event): void {
   event.preventDefault()
@@ -276,8 +274,8 @@ function stage(): void {
   void run(
     props.commands.stage(destination, change),
     () => {
-      saved.value = true
-      notice.value = 'Visibility change saved.'
+      emit('close')
+      toast.add({ title: 'Visibility change saved', color: 'success', icon: 'i-lucide-check' })
     },
   )
 }
