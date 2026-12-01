@@ -1,6 +1,7 @@
 ---
 title: Prepare and review player discoveries before sharing
-status: open
+status: closed
+closed_on: 2026-12-01
 triage_labels:
   - enhancement
   - ready-for-agent
@@ -93,3 +94,13 @@ The user approved extending the existing publication and backup browser journeys
 ## Further Notes
 
 The product decisions were approved on 2026-12-01. The comparison reference describes the last generated link. The Warden distributes links outside the application. [Prepared discoveries and comparison reference](../../docs/adr/0005-prepared-discoveries-and-link-comparison.md) · [Player publication boundary](../../docs/adr/0002-player-publication-boundary.md)
+
+## Resolution
+
+Implemented on `codex/prepared-discoveries`. The verified source candidate is `29d3c33cce678121c86038a4cebcd705a855c571`.
+
+- [Prepare and apply Zone discoveries](tickets/01-prepare-and-apply-zone-discoveries.md)
+- [Reveal or hide objects and Jump Routes in one discovery](tickets/02-apply-object-and-jump-route-discoveries.md)
+- [Compare a discovery with the last generated player link](tickets/03-compare-with-the-last-generated-player-link.md)
+
+The first integrated candidate passed all 24 Edge and IndexedDB cases. Following review, the corrected source passed 773 pure tests, lint, type checking, and the production build. Edge passed the affected publication, backup, and deletion journeys on the corrected source. All four preview smoke cases passed against the local production build.
