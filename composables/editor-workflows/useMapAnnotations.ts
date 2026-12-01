@@ -25,21 +25,25 @@ export interface AnnotationDraft {
   label: string
   color: string
   editingId?: string
-  movingPoint: number | null
   selectedVertex: number | null
 }
 
-export interface AnnotationTranslation {
-  id: string
-  from: Point
-  to: Point
+export interface AnnotationVertexMove {
+  index: number
+  point: Point
 }
 
-export const annotationPointNames: Record<Exclude<AnnotationKind, 'polygon' | 'polyline'>, readonly string[]> = {
+const annotationPointNames: Record<Exclude<AnnotationKind, 'polygon' | 'polyline'>, readonly string[]> = {
   rectangle: ['first corner', 'opposite corner'],
   circle: ['center', 'radius point'],
   line: ['first endpoint', 'second endpoint'],
   text: ['text anchor'],
+}
+
+export function annotationVertexName(kind: AnnotationKind, index: number): string {
+  if (kind === 'circle') return index === 0 ? 'Center' : 'Radius point'
+  if (kind === 'text') return 'Anchor'
+  return `Vertex ${index + 1}`
 }
 
 const invalidPointMessage: Record<AnnotationKind, string> = {
@@ -58,7 +62,11 @@ export function useMapAnnotations(
   isActive: () => boolean,
 ) {
   const draft = shallowRef<AnnotationDraft | null>(null)
-  const selectedId = ref<string>()
+  const selectedIds = shallowRef<readonly string[]>([])
+  const selectedId = computed({
+    get: () => selectedIds.value.length === 1 ? selectedIds.value[0] : undefined,
+    set: (id: string | undefined) => { selectedIds.value = id === undefined ? [] : [id] },
+  })
   const error = ref('')
   const busy = ref(false)
   const ownerName = computed(() => {
@@ -84,14 +92,13 @@ export function useMapAnnotations(
   })
   const canSave = computed(() => {
     const drawing = draft.value
-    return !!drawing?.owner && drawing.finished && drawing.movingPoint === null && !busy.value
+    return !!drawing?.owner && drawing.finished && !busy.value
       && (drawing.kind !== 'text' || drawing.label.trim() !== '')
   })
   const placementInstruction = computed(() => {
     const drawing = draft.value
-    if (!drawing) return ''
-    const index = drawing.movingPoint ?? (drawing.finished ? null : drawing.points.length)
-    if (index === null) return ''
+    if (!drawing || drawing.finished) return ''
+    const index = drawing.points.length
     const point = drawing.kind === 'polygon' || drawing.kind === 'polyline'
       ? index === 0 ? 'first vertex' : `vertex ${index + 1}`
       : annotationPointNames[drawing.kind][index]
@@ -112,8 +119,22 @@ export function useMapAnnotations(
     busy.value = false
   }, { flush: 'sync' })
   watch(saved, annotations => {
-    if (!annotations.some(annotation => annotation.id === selectedId.value)) selectedId.value = undefined
+    const available = new Set(annotations.map(annotation => annotation.id))
+    const remaining = selectedIds.value.filter(id => available.has(id))
+    if (remaining.length !== selectedIds.value.length) selectedIds.value = remaining
   })
+
+  function replaceSelection(ids: readonly string[]): void {
+    if (!isActive() || draft.value || busy.value) return
+    const available = new Set(saved.value.map(annotation => annotation.id))
+    selectedIds.value = [...new Set(ids)].filter(id => available.has(id))
+    error.value = ''
+  }
+
+  function toggleSelection(id: string): void {
+    const selection = selectedIds.value
+    replaceSelection(selection.includes(id) ? selection.filter(selected => selected !== id) : [...selection, id])
+  }
 
   function start(kind: Exclude<AnnotationKind, 'polyline'>): void {
     if (!isActive() || !workspace.value || draft.value || busy.value) return
@@ -125,7 +146,6 @@ export function useMapAnnotations(
       finished: false,
       label: '',
       color: DEFAULT_ANNOTATION_COLOR,
-      movingPoint: null,
       selectedVertex: null,
     }
   }
@@ -145,30 +165,34 @@ export function useMapAnnotations(
       label: annotation.label,
       color: annotation.color,
       editingId: annotation.id,
-      movingPoint: null,
       selectedVertex: null,
     }
     draft.value = editing
     return editing
   }
 
-  function movePoint(index: number): void {
+  function moveVertex({ index, point }: AnnotationVertexMove): void {
     const drawing = draft.value
-    if (!isActive() || !drawing?.editingId || !drawing.points[index] || busy.value) return
+    if (!isActive() || !drawing?.editingId || drawing.selectedVertex !== index || !drawing.points[index] || busy.value) return
+    const points = drawing.points.map((existing, vertex) => vertex === index ? point : existing)
+    if (!annotationGeometryFromPoints(drawing.kind, points)) {
+      error.value = invalidPointMessage[drawing.kind]
+      return
+    }
     error.value = ''
-    draft.value = { ...drawing, movingPoint: index, selectedVertex: index }
+    draft.value = { ...drawing, points }
   }
 
   function selectVertex(index: number): void {
     const drawing = draft.value
     if (!isActive() || !drawing?.editingId || !drawing.points[index] || busy.value) return
     error.value = ''
-    draft.value = { ...drawing, movingPoint: null, selectedVertex: index }
+    draft.value = { ...drawing, selectedVertex: index }
   }
 
   function addVertex(edgeIndex: number, near?: Point): void {
     const drawing = draft.value
-    if (!isActive() || !drawing?.editingId || drawing.movingPoint !== null || busy.value) return
+    if (!isActive() || !drawing?.editingId || busy.value) return
     const path = annotationEditablePath(drawing.kind, drawing.points)
     if (!path) return
     const first = path.vertices[edgeIndex]
@@ -198,53 +222,61 @@ export function useMapAnnotations(
       return
     }
     error.value = ''
-    draft.value = { ...drawing, kind, points, movingPoint: null, selectedVertex: Math.max(0, index - 1) }
+    draft.value = { ...drawing, kind, points, selectedVertex: Math.max(0, index - 1) }
   }
 
-  async function move({ id, from, to }: AnnotationTranslation): Promise<void> {
+  async function move(translations: ReadonlyMap<string, Point>): Promise<void> {
     const current = workspace.value
-    if (!isActive() || !current || draft.value || busy.value || (from.x === to.x && from.y === to.y)) return
-    const annotation = saved.value.find(candidate => candidate.id === id)
-    const owner = annotationOwner(current, id)
-    if (!annotation || !owner) return
-    selectedId.value = id
-    const points = translateAnnotationPoints(annotationGeometryPoints(annotation.geometry), from, to)
-    const geometry = annotationGeometryFromPoints(annotation.geometry.kind, points)
-    if (!geometry) {
-      error.value = 'Drop the annotation within the map bounds.'
-      return
+    if (!isActive() || !current || draft.value || busy.value || !translations.size
+      || [...translations.values()].every(offset => !offset.x && !offset.y)) return
+    const moved = new Map<string, MapAnnotation['geometry']>()
+    const annotations = saved.value.filter(annotation => translations.has(annotation.id))
+    if (annotations.length !== translations.size) return
+    for (const annotation of annotations) {
+      const points = translateAnnotationPoints(annotationGeometryPoints(annotation.geometry), translations.get(annotation.id)!)
+      const geometry = annotationGeometryFromPoints(annotation.geometry.kind, points)
+      if (!geometry) {
+        error.value = 'Drop the selection within the map bounds.'
+        return
+      }
+      moved.set(annotation.id, geometry)
     }
+    replaceSelection([...translations.keys()])
+    const [first] = annotations
+    const single = annotations.length === 1 ? first : undefined
+    const owner = single ? annotationOwner(current, single.id) : null
+    const clusterTarget = { kind: 'cluster' as const, id: current.cluster.id }
+    const update = (marks: MapAnnotation[]) => marks.map(mark => {
+      const geometry = moved.get(mark.id)
+      return geometry ? { ...mark, geometry } : mark
+    })
     await commit({
       isCurrent: () => workspace.value === current,
       action: {
         kind: 'move',
-        label: `Move ${annotation.geometry.kind} annotation`,
-        target: { kind: 'annotation', id },
-        parent: owner.kind === 'system' ? owner : { kind: 'cluster', id: current.cluster.id },
+        label: single ? `Move ${single.geometry.kind} annotation` : `Move ${moved.size} annotations`,
+        target: single ? { kind: 'annotation', id: single.id } : clusterTarget,
+        parent: single ? (owner?.kind === 'system' ? owner : clusterTarget) : undefined,
       },
-      prepare: next => updateOwnerAnnotations(next, owner, annotations => annotations.map(candidate =>
-        candidate.id === id ? { ...candidate, geometry } : candidate,
-      )),
+      prepare: next => ({
+        ...next,
+        cluster: {
+          ...next.cluster,
+          annotations: update(next.cluster.annotations),
+          systems: next.cluster.systems.map(zone => zone.annotations.some(mark => moved.has(mark.id))
+            ? { ...zone, annotations: update(zone.annotations) } : zone),
+        },
+      }),
     })
   }
 
   function placePoint(point: Point, zoneAtPointId?: string, ownerLocalPoint?: Point): void {
     const drawing = draft.value
-    if (!isActive() || !drawing || busy.value || !isSafeClusterScenePoint(point)) return
+    if (!isActive() || !drawing || drawing.finished || busy.value || !isSafeClusterScenePoint(point)) return
     const owner: AnnotationOwner = drawing.owner ?? (zoneAtPointId ? { kind: 'system', id: zoneAtPointId } : { kind: 'cluster' })
     const placedPoint = owner.kind === 'system' ? ownerLocalPoint : point
     if (!placedPoint || !isSafeClusterScenePoint(placedPoint)) return
     error.value = ''
-    if (drawing.movingPoint !== null) {
-      const points = drawing.points.map((existing, index) => index === drawing.movingPoint ? placedPoint : existing)
-      if (!annotationGeometryFromPoints(drawing.kind, points)) {
-        error.value = invalidPointMessage[drawing.kind]
-        return
-      }
-      draft.value = { ...drawing, points, movingPoint: null }
-      return
-    }
-    if (drawing.finished) return
     const points = [...drawing.points, placedPoint]
     if (drawing.kind === 'polygon') {
       const [first] = drawing.points
@@ -399,7 +431,8 @@ export function useMapAnnotations(
   }
 
   return {
-    draft, saved, selectedId, ownerName, error, busy, canFinish, canSave, canRemoveVertex, placementInstruction,
-    start, editSelected, move, movePoint, selectVertex, addVertex, removeVertex, placePoint, finish, setLabel, setColor, cancel, save, removeSelected, setSelectedPublication,
+    draft, saved, selectedId, selectedIds, ownerName, error, busy, canFinish, canSave, canRemoveVertex, placementInstruction,
+    replaceSelection, toggleSelection, start, editSelected, move, moveVertex, selectVertex, addVertex, removeVertex, placePoint, finish,
+    setLabel, setColor, cancel, save, removeSelected, setSelectedPublication,
   }
 }

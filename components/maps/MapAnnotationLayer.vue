@@ -4,17 +4,22 @@
       v-for="mark in marks"
       :key="mark.id"
       :data-annotation-id="mark.id"
+      :role="props.interactive ? 'button' : undefined"
+      :tabindex="props.interactive ? 0 : undefined"
+      :aria-label="props.interactive ? `Select ${mark.label || annotationKindName(mark.kind)}` : undefined"
+      :aria-pressed="props.interactive ? isSelected(mark.id) : undefined"
       :class="{
         'annotation-draft': mark.draft,
-        'annotation-selected': mark.id === selectionId,
-        'annotation-grabbable': props.interactive && (props.dragAll || mark.id === selectionId),
-        'annotation-dragging': mark.id === props.translation?.id,
+        'annotation-interactive-mark': props.interactive,
+        'annotation-selected': isSelected(mark.id),
+        'annotation-grabbable': props.interactive && (props.dragAll || isSelected(mark.id)),
+        'annotation-dragging': props.translations?.has(mark.id),
       }"
     >
       <template v-if="mark.shape.tag !== null">
         <component
           :is="mark.shape.tag"
-          v-if="mark.id === selectionId"
+          v-if="isSelected(mark.id)"
           class="annotation-selection-ring"
           v-bind="mark.shape.attributes"
           vector-effect="non-scaling-stroke"
@@ -68,14 +73,18 @@
       class="annotation-edit-handle"
       :class="{
         'annotation-selected-point': index === draft?.selectedVertex,
-        'annotation-active-point': index === draft?.movingPoint,
+        'annotation-active-point': index === props.vertexMove?.index,
       }"
       :data-annotation-point-index="index"
       :transform="`translate(${point.x} ${point.y}) scale(${1 / screenScale})`"
-      aria-hidden="true"
+      role="button"
+      tabindex="0"
+      :aria-label="draft ? annotationVertexName(draft.kind, index) : undefined"
+      :aria-pressed="index === draft?.selectedVertex"
     >
-      <circle r="8" :stroke="draft?.color" />
-      <text text-anchor="middle" dominant-baseline="central">{{ index + 1 }}</text>
+      <circle r="12" fill="transparent" aria-hidden="true" />
+      <circle r="8" :stroke="draft?.color" class="annotation-handle-mark" aria-hidden="true" />
+      <text text-anchor="middle" dominant-baseline="central" aria-hidden="true">{{ index + 1 }}</text>
     </g>
     <circle
       v-for="(point, index) in placedPoints"
@@ -93,9 +102,9 @@
 
 <script setup lang="ts">
 import { computed } from 'vue'
-import { annotationEditablePath, annotationGeometryFromPoints, annotationGeometryPoints, translateAnnotationPoints, type MapAnnotation } from '../../domain/map-annotations'
+import { annotationEditablePath, annotationGeometryFromPoints, annotationGeometryPoints, annotationKindName, translateAnnotationPoints, type MapAnnotation } from '../../domain/map-annotations'
 import type { Point } from '../../domain/workspace'
-import type { AnnotationDraft, AnnotationTranslation } from '../../composables/editor-workflows/useMapAnnotations'
+import { annotationVertexName, type AnnotationDraft, type AnnotationVertexMove } from '../../composables/editor-workflows/useMapAnnotations'
 import { mapAnnotationShape } from '../../utils/map-annotation-geometry'
 import { annotationFillOpacity, annotationLabelBaselinePixels, annotationLabelFill, annotationLabelFontFamily, annotationLabelFontPixels, annotationLabelFontWeight, annotationOutlinePixels, annotationStrokePixels } from '../../utils/map-annotation-paint'
 
@@ -108,13 +117,15 @@ const props = defineProps<{
   draft?: AnnotationDraft | null
   suppressedId?: string
   cursor?: Point | null
-  selectedId?: string
+  selectedIds?: readonly string[]
   interactive?: boolean
   dragAll?: boolean
-  translation?: AnnotationTranslation | null
+  translations?: ReadonlyMap<string, Point>
+  vertexMove?: AnnotationVertexMove
   screenScale: number
 }>()
-const selectionId = computed(() => props.translation?.id ?? props.selectedId)
+const selection = computed(() => new Set(props.translations?.keys() ?? props.selectedIds))
+const isSelected = (id: string) => selection.value.has(id)
 
 function canClosePolygon(index: number): boolean {
   const drawing = props.draft
@@ -126,16 +137,16 @@ const previewPoints = computed(() => {
   const draft = props.draft
   const cursor = props.cursor
   if (!draft) return []
-  if (!cursor) return draft.points
-  if (draft.movingPoint !== null) {
-    return draft.points.map((point, index) => index === draft.movingPoint ? cursor : point)
+  const move = props.vertexMove
+  if (move) {
+    return draft.points.map((point, index) => index === move.index ? move.point : point)
   }
-  return draft.finished || !draft.points.length ? draft.points : [...draft.points, cursor]
+  return draft.finished || !draft.points.length || !cursor ? draft.points : [...draft.points, cursor]
 })
-const editPoints = computed(() => props.draft?.editingId ? props.draft.points : [])
+const editPoints = computed(() => props.draft?.editingId ? previewPoints.value : [])
 const editEdges = computed(() => {
   const drawing = props.draft
-  const path = drawing?.editingId && drawing.movingPoint === null ? annotationEditablePath(drawing.kind, drawing.points) : null
+  const path = drawing?.editingId && !props.vertexMove ? annotationEditablePath(drawing.kind, drawing.points) : null
   if (!path) return []
   return path.vertices.flatMap((first, index) => {
     const second = path.vertices[index + 1] ?? (path.closed ? path.vertices[0] : undefined)
@@ -152,15 +163,16 @@ const marks = computed(() => {
   const saved = props.annotations.flatMap(annotation => {
     if (annotation.id === props.suppressedId || annotation.id === draft?.editingId) return []
     const points = annotationGeometryPoints(annotation.geometry)
-    const translation = props.translation
-    const presented = translation?.id === annotation.id ? translateAnnotationPoints(points, translation.from, translation.to) : points
+    const offset = props.translations?.get(annotation.id)
+    const presented = offset ? translateAnnotationPoints(points, offset) : points
     const shape = mapAnnotationShape(annotation.geometry.kind, presented, true)
-    return shape ? [{ id: annotation.id, color: annotation.color, label: annotation.label, shape, draft: false }] : []
+    return shape ? [{ id: annotation.id, kind: annotation.geometry.kind, color: annotation.color, label: annotation.label, shape, draft: false }] : []
   })
   const shape = draft && mapAnnotationShape(draft.kind, previewPoints.value, draft.finished)
   if (draft && shape) {
     saved.push({
       id: draft.editingId ?? '',
+      kind: draft.kind,
       color: draft.color,
       label: draft.label,
       shape,
@@ -239,7 +251,7 @@ const marks = computed(() => {
   text-underline-offset: 3px;
 }
 
-.annotation-edit-handle circle {
+.annotation-handle-mark {
   fill: var(--map-bg);
   stroke-width: 2px;
 }
@@ -256,9 +268,19 @@ const marks = computed(() => {
   outline: none;
 }
 
-.annotation-selected-point circle {
+.annotation-selected-point .annotation-handle-mark {
   stroke: var(--map-selected);
   stroke-width: 3px;
+}
+
+.annotation-edit-handle:focus-visible .annotation-handle-mark,
+.annotation-interactive-mark:focus-visible .annotation-outline {
+  stroke: var(--map-selected);
+  stroke-width: 4px;
+}
+
+.annotation-interactive-mark:focus-visible .annotation-label {
+  text-decoration: underline;
 }
 
 .annotation-edit-handle,
@@ -267,9 +289,17 @@ const marks = computed(() => {
   cursor: pointer;
 }
 
-.annotation-active-point circle {
+.annotation-active-point .annotation-handle-mark {
   fill: var(--map-bg);
   stroke-width: 4px;
+}
+
+.annotation-edit-handle.annotation-selected-point {
+  cursor: grab;
+}
+
+.annotation-edit-handle.annotation-active-point {
+  cursor: grabbing;
 }
 
 .annotation-edit-handle text {

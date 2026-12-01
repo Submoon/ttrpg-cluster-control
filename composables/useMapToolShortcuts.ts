@@ -18,7 +18,7 @@ interface MapToolShortcutOptions {
 }
 
 const mapRootSelector = 'svg.continuous-warden-map-svg'
-const mapMarkSelector = '.cluster-system-node, .cluster-route, .continuous-warden-object, .continuous-warden-orbit-target'
+const mapMarkSelector = '.cluster-system-node, .cluster-route, .continuous-warden-object, .continuous-warden-orbit-target, .annotation-interactive-mark, .annotation-edit-handle'
 
 export function mapModeForShortcut(key: string): 'select' | 'move' | MapCategory | null {
   switch (key) {

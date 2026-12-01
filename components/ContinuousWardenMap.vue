@@ -370,7 +370,6 @@
           v-if="!annotationMode"
           :annotations="props.cluster.annotations"
           :suppressed-id="props.annotationDraft?.editingId"
-          :selected-id="props.selectedAnnotationId"
           :screen-scale="svgPixelScale * viewport.k"
         />
         <template v-if="!annotationMode">
@@ -379,7 +378,6 @@
             :key="system.id"
             :transform="systemTransform(projection)"
             :annotations="system.annotations"
-            :selected-id="props.selectedAnnotationId"
             :screen-scale="svgPixelScale * viewport.k * projection.scale"
           />
         </template>
@@ -543,9 +541,9 @@
         <MapAnnotationLayer
           :interactive="!props.annotationDraft && !props.annotationBusy"
           :drag-all="props.mode === 'move-annotation'"
-          :translation="props.annotationTranslation"
+          :translations="props.annotationTranslations"
           :suppressed-id="props.annotationDraft?.editingId"
-          :selected-id="props.selectedAnnotationId"
+          :selected-ids="props.selectedAnnotationIds"
           :annotations="props.cluster.annotations"
           :screen-scale="svgPixelScale * viewport.k"
         />
@@ -554,9 +552,9 @@
           :key="system.id"
           :interactive="!props.annotationDraft && !props.annotationBusy"
           :drag-all="props.mode === 'move-annotation'"
-          :translation="props.annotationTranslation"
+          :translations="props.annotationTranslations"
           :suppressed-id="props.annotationDraft?.editingId"
-          :selected-id="props.selectedAnnotationId"
+          :selected-ids="props.selectedAnnotationIds"
           :data-annotation-system-id="system.id"
           :transform="systemTransform(projection)"
           :annotations="system.annotations"
@@ -570,7 +568,7 @@
           :annotations="[]"
           :draft="props.annotationDraft"
           :cursor="zoneAnnotationCursor"
-          :selected-id="props.selectedAnnotationId"
+          :vertex-move="props.annotationVertexPreview"
           :screen-scale="svgPixelScale * viewport.k * annotationDraftProjection.scale"
         />
         <MapAnnotationLayer
@@ -578,7 +576,7 @@
           :annotations="[]"
           :draft="props.annotationDraft"
           :cursor="annotationCursor"
-          :selected-id="props.selectedAnnotationId"
+          :vertex-move="props.annotationVertexPreview"
           :screen-scale="svgPixelScale * viewport.k"
         />
       </g>
@@ -612,7 +610,7 @@ import type { EntityCommand, MapHistoryTarget, MapInteractionMode, OrbitCenterMo
 import { isAnnotationMode } from '../composables/editor-workflows/types'
 import type { OrbitAdjustmentInput, OrbitAdjustmentPreview } from '../composables/editor-workflows/continuous-orbit-adjustments'
 import type { StandaloneImportPlacementView } from '../composables/useWorkspaceFiles'
-import type { AnnotationDraft, AnnotationTranslation } from '../composables/editor-workflows/useMapAnnotations'
+import type { AnnotationDraft, AnnotationVertexMove } from '../composables/editor-workflows/useMapAnnotations'
 import type { InspectedMapTarget } from '../stores/editor-ui'
 import type { SystemObjectTransferDrop, SystemObjectTransferMapPreview } from '../composables/editor-workflows/system-object-transfer-types'
 import { initialClusterSystemPosition } from '../domain/workspace-cluster'
@@ -745,8 +743,9 @@ const props = defineProps<{
   mode: MapInteractionMode
   annotationDraft?: AnnotationDraft | null
   annotationBusy?: boolean
-  annotationTranslation?: AnnotationTranslation | null
-  selectedAnnotationId?: string
+  annotationTranslations?: ReadonlyMap<string, Point>
+  annotationVertexPreview?: AnnotationVertexMove
+  selectedAnnotationIds?: readonly string[]
   creationType: SystemCreationType | null
   orbitCreationPreview?: OrbitCreationMapPreview | null
   creationOtherType: string | null
@@ -795,8 +794,9 @@ const emit = defineEmits<{
   'move-unresolved-exit': [routeId: string, position: Point]
   'move-target': [point: Point]
   'annotation-point': [point: Point, zoneAtPointId?: string, ownerLocalPoint?: Point]
-  'annotation-hit': [id: string]
+  'annotation-hit': [id?: string, toggle?: boolean]
   'annotation-handle': [index: number]
+  'annotation-vertex-move': [move: AnnotationVertexMove]
   'annotation-edge': [index: number, near?: Point]
   'annotation-remove-vertex': []
   'finish-annotation': []
@@ -1706,9 +1706,20 @@ function annotationPointInZone(point: Point, systemId: string): Point | undefine
   return projection.unprojectLocalPoint({ x: point.x - delta.x, y: point.y - delta.y })
 }
 
-function annotationPointFromClient(client: { clientX: number; clientY: number }, systemId?: string): Point | null {
-  const point = cameraPoint(client)
-  return point && systemId ? annotationPointInZone(point, systemId) ?? null : point
+function getAnnotationScales(ids: readonly string[]): Map<string, number> {
+  const wanted = new Set(ids)
+  const scales = new Map<string, number>()
+  for (const mark of props.cluster.annotations) {
+    if (wanted.has(mark.id)) scales.set(mark.id, 1)
+  }
+  for (const zone of props.cluster.systems) {
+    const projection = presentationProjectionById.value.get(zone.id)
+    if (!projection) continue
+    for (const mark of zone.annotations) {
+      if (wanted.has(mark.id)) scales.set(mark.id, projection.scale)
+    }
+  }
+  return scales
 }
 
 function emitAnnotationPoint(point: Point): void {
@@ -2109,6 +2120,17 @@ function getObjectIdsWithinClientRect(rect: Pick<DOMRect, 'left' | 'top' | 'righ
     })
     .map(mark => mark.getAttribute('data-object-id'))
     .filter((id): id is string => id !== null)
+}
+
+function getAnnotationIdsWithinClientRect(rect: Pick<DOMRect, 'left' | 'top' | 'right' | 'bottom'>): string[] {
+  const marks = svgElement.value?.querySelectorAll<SVGGElement>('.annotation-interactive-mark[data-annotation-id]')
+  if (!marks) return []
+  return [...marks].flatMap(mark => {
+    const bounds = mark.getBoundingClientRect()
+    const id = mark.dataset.annotationId
+    return id && bounds.left <= rect.right && bounds.right >= rect.left
+      && bounds.top <= rect.bottom && bounds.bottom >= rect.top ? [id] : []
+  })
 }
 
 function getFitBounds(): SvgViewportRect | undefined {
@@ -4313,7 +4335,7 @@ function startSystemNameDrag(event: PointerEvent, element: SVGSVGElement, system
 function onPointerMoveCapture(event: PointerEvent): void {
   if (annotationMode.value) {
     const drawing = props.annotationDraft
-    const previewPoint = drawing?.points.length && (!drawing.finished || drawing.movingPoint !== null)
+    const previewPoint = drawing?.points.length && !drawing.finished
     annotationCursor.value = previewPoint && event.pointerType !== 'touch' && !event.buttons ? cameraPoint(event) : null
     return
   }
@@ -4543,25 +4565,30 @@ function onClickCapture(event: MouseEvent): void {
   if (annotationMode.value) {
     event.preventDefault()
     event.stopImmediatePropagation()
-    if (props.keyboardOwnedOverlayOpen
-      || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return
-    const point = cameraPoint(event)
+    if (props.keyboardOwnedOverlayOpen || props.annotationBusy || event.altKey) return
+    const toggle = event.ctrlKey || event.metaKey || event.shiftKey
     const target = event.target instanceof Element ? event.target : null
     annotationCursor.value = null
     if (props.annotationDraft) {
-      const handleIndex = target?.closest('[data-annotation-point-index]')?.getAttribute('data-annotation-point-index')
+      if (toggle) return
+      const point = cameraPoint(event)
+      const handle = target?.closest<SVGGElement>('[data-annotation-point-index]')
+      const handleIndex = handle?.dataset.annotationPointIndex
       const edgeIndex = target?.closest('[data-annotation-edge-index]')?.getAttribute('data-annotation-edge-index')
-      if (handleIndex != null) emit('annotation-handle', Number(handleIndex))
+      if (handleIndex != null) {
+        handle?.focus({ preventScroll: true })
+        emit('annotation-handle', Number(handleIndex))
+      }
       else if (edgeIndex != null && point) {
         const zoneId = annotationDraftSystemId.value
         const near = zoneId ? annotationPointInZone(point, zoneId) : point
         if (near) emit('annotation-edge', Number(edgeIndex), near)
       }
       else if (target?.closest('[data-annotation-close-polygon]')) emit('finish-annotation')
-      else if (point) emitAnnotationPoint(point)
+      else if (point && !props.annotationDraft.finished) emitAnnotationPoint(point)
     } else {
       const id = target?.closest('[data-annotation-id]')?.getAttribute('data-annotation-id')
-      if (id) emit('annotation-hit', id)
+      if (props.mode === 'annotate' || !toggle) emit('annotation-hit', id ?? undefined, toggle)
     }
     return
   }
@@ -4640,21 +4667,55 @@ function onClickCapture(event: MouseEvent): void {
 function onKeydownCapture(event: KeyboardEvent): void {
   if (event.defaultPrevented) return
   if (annotationMode.value) {
-    if (event.key === 'Delete' && !event.repeat && !props.keyboardOwnedOverlayOpen && props.annotationDraft?.editingId) {
+    if (props.keyboardOwnedOverlayOpen || props.annotationBusy || props.annotationVertexPreview) return
+    const target = event.target instanceof Element ? event.target : null
+    const indexedHandle = target?.getAttribute('data-annotation-point-index')
+    const drawing = props.annotationDraft
+    if (event.key === 'Escape' && !drawing && props.mode === 'annotate' && props.selectedAnnotationIds?.length) {
+      event.preventDefault()
+      event.stopImmediatePropagation()
+      emit('annotation-hit')
+      return
+    }
+    if (event.key === 'Delete' && !event.repeat && drawing?.editingId) {
       event.preventDefault()
       event.stopImmediatePropagation()
       emit('annotation-remove-vertex')
       return
     }
+    if (drawing && indexedHandle != null && drawing.selectedVertex === Number(indexedHandle)) {
+      const deltas: Record<string, readonly [number, number]> = {
+        ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1],
+      }
+      const delta = deltas[event.key]
+      const point = drawing.points[drawing.selectedVertex]
+      if (delta && point) {
+        event.preventDefault()
+        event.stopImmediatePropagation()
+        const unit = (event.shiftKey ? 10 : 1) / (svgPixelScale.value * viewport.value.k * (annotationDraftProjection.value?.scale ?? 1))
+        emit('annotation-vertex-move', { index: drawing.selectedVertex, point: { x: point.x + delta[0] * unit, y: point.y + delta[1] * unit } })
+        return
+      }
+    }
     if (event.key === 'Enter' || event.key === ' ') {
       event.preventDefault()
       event.stopImmediatePropagation()
-      if (event.repeat || props.keyboardOwnedOverlayOpen || !props.annotationDraft) return
-      const edgeIndex = event.target instanceof Element ? event.target.getAttribute('data-annotation-edge-index') : null
+      if (event.repeat || event.altKey) return
+      if (!drawing) {
+        const id = target?.getAttribute('data-annotation-id')
+        if (id) emit('annotation-hit', id, props.mode === 'annotate' && (event.ctrlKey || event.metaKey || event.shiftKey))
+        return
+      }
+      if (indexedHandle != null) {
+        emit('annotation-handle', Number(indexedHandle))
+        return
+      }
+      const edgeIndex = target?.getAttribute('data-annotation-edge-index')
       if (edgeIndex != null) {
         emit('annotation-edge', Number(edgeIndex))
         return
       }
+      if (drawing.finished) return
       const { x, y, k } = viewport.value
       const view = svgViewport.value
       emitAnnotationPoint({
@@ -5243,6 +5304,8 @@ defineExpose({
   getMapImageContextSnapshot,
   getRenderedSystemProjections,
   getObjectIdsWithinClientRect,
+  getAnnotationIdsWithinClientRect,
+  getAnnotationScales,
   getMinimumZoomScale: () => minimumZoomScale.value,
   getViewport,
   setViewport,
@@ -5258,7 +5321,7 @@ defineExpose({
   revealHistoryTarget,
   revealHistoryCluster,
   revealHistoryAnnotation,
-  annotationPointFromClient,
+  annotationScenePointFromClient: cameraPoint,
   focusMap,
   cancelActiveGesture,
   ownsPointerClick: () => suppressNextMapClick || pendingMapClickTarget !== null,
