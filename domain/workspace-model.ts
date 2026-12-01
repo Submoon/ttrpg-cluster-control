@@ -3,6 +3,8 @@
 /**
  * Domain contracts separate stable entity identity and placement from durable schematic layout.
  */
+import type { ComparablePlayerProjection } from './player-correspondence'
+
 export interface Point {
   x: number
   y: number
@@ -217,6 +219,8 @@ export interface JumpCluster {
   playerTitle: string
   systems: StarSystem[]
   preparedDiscoveries: PreparedDiscovery[]
+  /** Private comparison reference advanced by successful link generation, independently of edit history. */
+  lastGeneratedPlayer?: ComparablePlayerProjection
   routes: JumpRoute[]
   /** Sparse contents indexed by Jump Route ID. */
   routeContents: Record<string, RouteContents>

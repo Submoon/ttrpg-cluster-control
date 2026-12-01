@@ -11,9 +11,11 @@ export function reviewPreparedDiscovery(workspace: LocalWorkspace, discovery: Pr
   const withheldObjects = proposal.workspace.cluster.systems.flatMap(zone =>
     zone.publication === 'revealed' ? [] : zone.objects.flatMap(object =>
       plannedVisibleObjects.has(object.id) ? [{ id: object.id, objectName: object.name, zoneName: zone.name }] : []))
+  const reference = workspace.cluster.lastGeneratedPlayer
   return {
     document: proposed.document,
     differences: comparePlayerProjections(projectComparablePlayerCluster(workspace), proposed),
+    sinceLastLink: reference ? comparePlayerProjections(reference, proposed) : null,
     canApply: proposal.valid.length > 0,
     unavailable: proposal.unavailable,
     withheldObjects,
