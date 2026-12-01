@@ -34,7 +34,10 @@ test('zoomed planet hits stay close to the marker and the annotation tool leaves
   await expect(page.getByRole('menu')).toHaveCount(0)
   await expect(planet).toHaveCount(0)
   await map.press('Tab')
-  expect(await page.evaluate(() => Boolean(document.activeElement?.closest('.continuous-warden-entity-layers')))).toBe(false)
+  expect(await page.evaluate(() => {
+    const focused = document.activeElement
+    return focused?.closest('.continuous-warden-entity-layers') ? focused.outerHTML.slice(0, 240) : null
+  })).toBeNull()
   await map.press('o')
   await expect(dock.getByRole('button', { name: 'Objects', exact: true })).toHaveAttribute('aria-pressed', 'true')
   await planet.press('n')

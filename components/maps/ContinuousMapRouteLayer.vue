@@ -9,7 +9,7 @@
       :aria-label="mark.accessibleLabel"
       :aria-pressed="mark.id === selectedRouteId"
       role="button"
-      :tabindex="interactionDisabled ? undefined : 0"
+      :tabindex="interactionDisabled ? -1 : 0"
     >
       <g :transform="routeTransform">
         <path class="cluster-route-line" :d="mark.geometry.path" aria-hidden="true" />
