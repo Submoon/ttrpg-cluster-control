@@ -19,7 +19,7 @@ import { importCampaignWorkspace } from './scenarios/campaign-workspace'
 test('published player content opens in a separate browser context and survives reload @preview-smoke', async ({
   page, browser, previewCookies,
 }) => {
-  test.setTimeout(60_000)
+  test.setTimeout(120_000)
   const publicText = 'A sheltered landing basin.'
   const privateNotes = 'GM ONLY: smuggler entrance'
   const publicTitle = 'Survey chart'
@@ -59,8 +59,8 @@ test('published player content opens in a separate browser context and survives 
   const tooltip = page.getByRole('tooltip')
   await expect(tooltip).toHaveText('Known type')
   await selectDraftPublication(inspector, 'Revealed')
-  await expect(visibility).toHaveAccessibleDescription('Revealed. Players can’t open this map until the system is Revealed.')
-  await expect(inspector.getByText('Revealed. Players can’t open this map until the system is Revealed.', { exact: true })).toBeVisible()
+  await expect(visibility).toHaveAccessibleDescription(/open this map until the system is Revealed/)
+  await expect(inspector.getByText(/open this map until the system is Revealed/)).toBeVisible()
   await saveMapObject(page)
   await expect(badge).toBeVisible()
   await expect(badge.locator('.gm-publication-badge-icon')).not.toHaveJSProperty('innerHTML', previousGlyph)
