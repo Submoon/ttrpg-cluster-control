@@ -215,7 +215,7 @@ test('Cluster JSON export contains the complete portable campaign projection @pu
 
   expect(exported).toEqual({
     format: 'ttrpg-cluster-control-map',
-    version: 7,
+    version: 8,
     type: 'cluster',
     cluster: workspace.cluster,
     objectFieldSettings: workspace.objectFieldSettings,

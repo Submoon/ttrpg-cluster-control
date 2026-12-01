@@ -19,7 +19,7 @@ import { importCampaignWorkspace } from './scenarios/campaign-workspace'
 test('published player content opens in a separate browser context and survives reload @preview-smoke', async ({
   page, browser, previewCookies,
 }) => {
-  test.setTimeout(60_000)
+  test.setTimeout(120_000)
   const publicText = 'A sheltered landing basin.'
   const privateNotes = 'GM ONLY: smuggler entrance'
   const publicTitle = 'Survey chart'
@@ -35,7 +35,7 @@ test('published player content opens in a separate browser context and survives 
 
   const chart = await openChartDetailsEditor(page)
   await chart.getByLabel('Player-facing title', { exact: true }).fill(publicTitle)
-  await selectDraftPublication(chart, 'Revealed')
+  await selectDraftPublication(chart, 'Hidden')
   await chart.getByRole('button', { name: 'Apply details', exact: true }).click()
 
   await hierarchy.getByRole('treeitem', { name: /Select PL-01, Iria in Vesper Prime/ }).click()
@@ -59,14 +59,53 @@ test('published player content opens in a separate browser context and survives 
   const tooltip = page.getByRole('tooltip')
   await expect(tooltip).toHaveText('Known type')
   await selectDraftPublication(inspector, 'Revealed')
-  await expect(visibility).toHaveAccessibleDescription('Revealed. Players see its name and type.')
-  await expect(inspector.getByText('Revealed. Players see its name and type.', { exact: true })).toBeVisible()
+  await expect(visibility).toHaveAccessibleDescription(/open this map until the system is Revealed/)
+  await expect(inspector.getByText(/open this map until the system is Revealed/)).toBeVisible()
   await saveMapObject(page)
   await expect(badge).toBeVisible()
   await expect(badge.locator('.gm-publication-badge-icon')).not.toHaveJSProperty('innerHTML', previousGlyph)
 
   await hierarchy.getByRole('treeitem', { name: /^Select Jump Level 1:/ }).click()
   await page.getByRole('button', { name: 'Set Jump Route visibility to Shared', exact: true }).click()
+  await waitForWorkspaceSaved(page)
+
+  const zone = hierarchy.getByRole('treeitem', { name: 'Vesper Prime', exact: true })
+  await zone.click({ button: 'right' })
+  const actions = page.getByRole('menu', { name: 'Map item actions', exact: true })
+  await actions.getByRole('menuitem', { name: 'Add to discovery', exact: true }).click()
+  const preparation = page.getByRole('dialog', { name: 'Add to discovery', exact: true })
+  await preparation.getByLabel('Discovery name', { exact: true }).fill('Arrival at Vesper')
+  await preparation.getByRole('combobox', { name: 'Planned visibility', exact: true }).click()
+  await page.getByRole('option', { name: 'Revealed', exact: true }).click()
+  await preparation.getByRole('button', { name: 'Save change', exact: true }).click()
+  await preparation.getByRole('button', { name: 'Close', exact: true }).click()
+
+  const currentPreview = await openPlayerPreview(page)
+  await expect(currentPreview.getByRole('button', { name: 'Inspect Vesper Prime', exact: true })).toHaveCount(0)
+  await currentPreview.getByRole('button', { name: 'Close player preview', exact: true }).click()
+
+  const pendingExport = await openMapFilesSection(page, 'Share with players')
+  const downloadApplied = page.waitForEvent('download')
+  await pendingExport.getByRole('menuitem', { name: 'Export player JSON', exact: true }).click()
+  const appliedJson = await readFile(await (await downloadApplied).path(), 'utf8')
+  expect(appliedJson).not.toContain('Arrival at Vesper')
+  expect(appliedJson).not.toContain(publicText)
+  expect(appliedJson).not.toContain('Vesper Prime')
+
+
+  const sharing = await openMapFilesSection(page, 'Share with players')
+  await sharing.getByRole('menuitem', { name: 'Prepared discoveries', exact: true }).click()
+  const discoveries = page.getByRole('dialog', { name: 'Prepared discoveries', exact: true })
+  await discoveries.getByRole('button', { name: 'Arrival at Vesper', exact: true }).click()
+  await discoveries.getByRole('button', { name: 'Review player result', exact: true }).click()
+  const review = page.getByRole('dialog', { name: 'Review Arrival at Vesper', exact: true })
+  const proposed = review.getByRole('region', { name: 'Proposed player view', exact: true })
+  await expect(proposed).toBeVisible()
+  await expect(proposed.getByRole('button', { name: 'Map files', exact: true })).toHaveCount(0)
+  await expect(review.getByRole('region', { name: 'Changes to the current player view', exact: true })).toContainText('Iria')
+  await expect(review.getByRole('region', { name: 'Changes to the current player view', exact: true })).toContainText(publicText)
+  await review.getByRole('button', { name: 'Apply discovery', exact: true }).click()
+  await discoveries.getByRole('button', { name: 'Close', exact: true }).click()
   await waitForWorkspaceSaved(page)
 
   const preview = await openPlayerPreview(page)

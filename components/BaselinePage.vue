@@ -76,7 +76,7 @@
           :route-session-active="!chartEditing && activeView === 'cluster' && routeSession !== null"
           :compact-modal-open="compactPanelPresentationOpen"
           :compact-panel="compactPanel"
-          :overlay-open="chartNamesDialogOpen || fieldDefinitionDialogOpen || headerFilesOpen || mobileMenuOpen || recoveryDetailsOpen || historyCapacityRequest !== null || historyOpen || playerPreviewOpen || searchOpen || mapTypeFiltersOpen || helpOpen || publicationMenuRequest !== null || creationChooserOpen || continuousObjectOwnerChooserOpen || continuousObjectOtherTypeOpen || routeTransferReview !== null || catalogueTransferForm !== null"
+          :overlay-open="chartNamesDialogOpen || fieldDefinitionDialogOpen || headerFilesOpen || mobileMenuOpen || recoveryDetailsOpen || historyCapacityRequest !== null || historyOpen || playerPreviewOpen || preparedDiscoveriesEntry !== null || searchOpen || mapTypeFiltersOpen || helpOpen || publicationMenuRequest !== null || creationChooserOpen || continuousObjectOwnerChooserOpen || continuousObjectOtherTypeOpen || routeTransferReview !== null || catalogueTransferForm !== null"
           :is-compact-viewport="isCompactViewport"
           @close-panel="closePanel"
         >
@@ -188,6 +188,7 @@
               @export-player-json="downloadPlayerJson"
               @export-player-image="downloadPlayerImage"
               @preview-player-view="openPlayerPreview"
+              @prepared-discoveries="openPreparedDiscoveries"
               :generate-player-link="generatePlayerLink"
               @copy-player-link="copyPlayerLink"
               @import-file="handleWorkspaceJsonImport"
@@ -665,6 +666,7 @@
           :move-selection-available="publicationMenuMoveSelectionAvailable"
           @select="selectPublicationMenuMode"
           @share-route="shareRouteFromMenu"
+          @stage-discovery="stageDiscoveryFromMenu"
           @edit="editEntityFromMenu"
           @move-selection="moveEntityFromMenu"
           @delete="deleteEntityFromMenu"
@@ -726,10 +728,20 @@
       v-if="workspace"
       :open="chartNamesDialogOpen"
       :guard-mode="transitionGuard"
-      :suppress-return-focus="catalogueTransferForm !== null"
+      :suppress-return-focus="catalogueTransferForm !== null || preparedDiscoveriesEntry !== null"
       :has-modified-entity-session="hasModifiedEntitySession || hasModifiedRouteSession"
       @update:open="handleChartGuardOpenChange"
       @resolve-transition="resolveChartTransitionChoice"
+    />
+
+    <PreparedDiscoveriesDialog
+      v-if="workspace"
+      :entry="preparedDiscoveriesEntry"
+      :workspace="workspace"
+      :commands="workflows.preparedDiscoveries"
+      :opener="preparedDiscoveriesOpener"
+      :suspended="chartNamesDialogOpen || historyCapacityRequest !== null"
+      @close="preparedDiscoveriesEntry = null"
     />
 
     <PlayerViewPreviewDialog
@@ -742,7 +754,7 @@
 
     <WorkspaceHistoryCapacityDialog
       :request="historyCapacityRequest"
-      :suppress-return-focus="catalogueTransferForm !== null"
+      :suppress-return-focus="catalogueTransferForm !== null || preparedDiscoveriesEntry !== null"
       @resolve="resolveHistoryCapacity"
     />
 
@@ -757,7 +769,7 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, toRaw,
 import { useWardenDisplayPreferences } from '../composables/useWardenDisplayPreferences'
 import type { MapViewport } from '../utils/map-zoom'
 import type { DropdownMenuItem } from '@nuxt/ui'
-import { catalogueTypes, projectPlayerCluster, routeContentsFor, type CatalogueObjectTransferReview, type CatalogueTransferSource, type CatalogueSubtype, type JumpRoute, type LocalWorkspace, type ObjectFamily, type Point, type SystemFrameInsets } from '../domain/workspace'
+import { catalogueTypes, projectPlayerCluster, routeContentsFor, type CatalogueObjectTransferReview, type CatalogueTransferSource, type CatalogueSubtype, type JumpRoute, type LocalWorkspace, type ObjectFamily, type Point, type PublicationMode, type SystemFrameInsets } from '../domain/workspace'
 import { validName } from '../domain/workspace-validation'
 import type { CurrentPlayerMapScene } from '../domain/player-scene'
 import type { EntityCommand, SearchPresentationSettlement, SelectMapObjectDragContext, SystemCreationCandidate, SystemCreationType } from '../composables/editor-workflows/types'
@@ -901,6 +913,10 @@ function onHelpActiveChange(active: boolean): void {
   if (!active) mobileHelpOpener.value = null
 }
 const playerPreviewOpen = ref(false)
+const preparedDiscoveriesEntry = shallowRef<
+  { kind: 'list' } | { kind: 'stage'; id: string; label: string; publication: PublicationMode } | null
+>(null)
+const preparedDiscoveriesOpener = shallowRef<HTMLElement | SVGElement | null>(null)
 const playerClusterDocument = computed(() => workspace.value ? projectPlayerCluster(workspace.value) : null)
 const history = useWorkspaceHistory({
   workspace,
@@ -1360,6 +1376,24 @@ function selectPublicationMenuMode(mode: import('../domain/workspace').Publicati
   publicationControls.closeMenu()
   if (!request || request.target.kind === 'route') return
   void publicationControls.set({ targets: [request.target], mode })
+}
+
+async function stageDiscoveryFromMenu(): Promise<void> {
+  const request = publicationMenuRequest.value
+  const current = workspace.value
+  if (request?.target.kind !== 'system' || !current) return
+  const id = request.target.id
+  const menuRevision = publicationMenuRevision
+  publicationControls.closeMenu()
+  await nextTick()
+  await publicationContextMenu.value?.whenClosingFocusSettled()
+  if (publicationMenuRevision !== menuRevision + 1 || publicationMenuRequest.value !== null
+    || workspace.value?.id !== current.id || workspace.value.cluster.id !== current.cluster.id
+    || preparedDiscoveriesEntry.value !== null) return
+  const zone = workspace.value.cluster.systems.find(candidate => candidate.id === id)
+  if (!zone) return
+  preparedDiscoveriesOpener.value = request.opener
+  preparedDiscoveriesEntry.value = { kind: 'stage', id, label: zone.name, publication: zone.publication }
 }
 
 function shareRouteFromMenu(shared: boolean): void {
@@ -2491,6 +2525,8 @@ function resetAfterWorkspaceReplacement(): void {
   mobileHelpOpener.value = null
   helpOwnsFocus.value = false
   playerPreviewOpen.value = false
+  preparedDiscoveriesEntry.value = null
+  preparedDiscoveriesOpener.value = null
   headerFilesOpen.value = false
   recoveryDetailsOpen.value = false
   mapTypeFiltersOpen.value = false
@@ -2761,6 +2797,7 @@ publicationFocusRestoreAllowed = request => !(
   || mobileMenuOpen.value
   || chartNamesDialogOpen.value
   || playerPreviewOpen.value
+  || preparedDiscoveriesEntry.value !== null
   || fieldDefinitionDialogOpen.value
   || headerFilesOpen.value
   || recoveryDetailsOpen.value
@@ -2786,6 +2823,7 @@ const workspaceOverlayAvailable = computed(() => workspace.value !== null
   && !mobileMenuOpen.value
   && !chartNamesDialogOpen.value
   && !playerPreviewOpen.value
+  && preparedDiscoveriesEntry.value === null
   && !fieldDefinitionDialogOpen.value
   && !headerFilesOpen.value
   && !recoveryDetailsOpen.value
@@ -2808,6 +2846,14 @@ const mapKeyboardOverlayOpen = computed(() => !workspaceOverlayAvailable.value
   || publicationMenuRequest.value !== null
   || googleDriveBackupDialogOpen.value)
 
+function openPreparedDiscoveries(focusMapFiles: () => void): void {
+  if (!workspaceOverlayAvailable.value || searchOpen.value || publicationMenuRequest.value) return
+  focusMapFiles()
+  const opener = document.activeElement
+  preparedDiscoveriesOpener.value = opener instanceof HTMLElement ? opener : null
+  preparedDiscoveriesEntry.value = { kind: 'list' }
+}
+
 function openPlayerPreview(focusMapFiles: () => void): void {
   if (!workspaceOverlayAvailable.value || searchOpen.value || publicationMenuRequest.value) return
   focusMapFiles()
@@ -2821,7 +2867,7 @@ readEditorHistoryBlockReason = () => {
   if (helpOpen.value) return 'Close Help before using Undo or Redo.'
   if (searchOpen.value) return 'Close Search before using Undo or Redo.'
   if (mapTypeFiltersOpen.value) return 'Close Filters before using Undo or Redo.'
-  if (chartNamesDialogOpen.value || playerPreviewOpen.value || fieldDefinitionDialogOpen.value || headerFilesOpen.value
+  if (chartNamesDialogOpen.value || playerPreviewOpen.value || preparedDiscoveriesEntry.value !== null || fieldDefinitionDialogOpen.value || headerFilesOpen.value
     || recoveryDetailsOpen.value || creationChooserOpen.value || continuousObjectOwnerChooserOpen.value || continuousObjectOtherTypeOpen.value || compactPanelOpen.value) {
     return 'Close the open panel or dialog before using Undo or Redo.'
   }

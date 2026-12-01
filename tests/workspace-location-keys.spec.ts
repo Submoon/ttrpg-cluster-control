@@ -70,7 +70,7 @@ test('a complete backup preserves only existing legacy duplicate key assignments
   expect(() => restoreJumpClusterBackup({
     ...backup,
     layout: { ...backup.layout, orbitRotations: undefined },
-  })).toThrow(/valid version 1 through 7 Jump Cluster JSON backup/)
+  })).toThrow(/valid version 1 through 8 Jump Cluster JSON backup/)
   const roundTrip = restoreJumpClusterBackup(JSON.parse(JSON.stringify(backup)))
   expect(roundTrip.cluster.systems.flatMap(system => system.objects.map(object => [object.id, object.locationKey])))
     .toEqual([[firstObject.id, 'PL-01'], [secondObject.id, 'PL-01']])

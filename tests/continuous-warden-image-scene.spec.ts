@@ -142,6 +142,7 @@ test('selected-system export fits the supplied label metrics independently of th
     id: 'cluster',
     name: 'Cluster',
     playerTitle: '',
+    preparedDiscoveries: [],
     systems: [selected, neighbor],
     routeContents: {},
     routes: [{
