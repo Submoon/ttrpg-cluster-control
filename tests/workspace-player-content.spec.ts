@@ -253,8 +253,7 @@ test('a mixed discovery changes newly generated player links while original link
     await preparation.getByRole('combobox', { name: 'Planned visibility', exact: true }).click()
     await page.getByRole('option', { name: label, exact: true }).click()
     await preparation.getByRole('button', { name: 'Save change', exact: true }).click()
-    await expect(preparation.getByRole('status')).toHaveText('Visibility change saved.')
-    await preparation.getByRole('button', { name: 'Close', exact: true }).click()
+    await expect(preparation).toBeHidden()
   }
 
   async function generateLink(): Promise<string> {
