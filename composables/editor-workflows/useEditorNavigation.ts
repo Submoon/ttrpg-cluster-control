@@ -163,6 +163,13 @@ export function useEditorNavigation(options: {
     invalidatePendingSearchReveal()
     if (options.beforeWorkspaceOperation && !await options.beforeWorkspaceOperation()) return false
     if (!isCurrent()) return false
+    if (store.mapMode === 'annotate' && mode !== 'annotate') {
+      const startingStamp = navigationContextStamp()
+      const stillOwnsMode = () => isCurrent() && navigationContextStamp() === startingStamp && store.mapMode === 'annotate'
+      if (!await transitions.resolveTransition({
+        leaveChart: false, leaveEntitySession: false, leaveRouteSession: false,
+      }, stillOwnsMode) || !stillOwnsMode()) return false
+    }
     if (store.activeView === 'system') mapControls.systemMapRef.value?.dismissSearchLocator?.()
     store.setMode(mode)
     return true
@@ -843,6 +850,11 @@ export function useEditorNavigation(options: {
       const acceptedContextStamp = navigationContextStamp()
       await nextTick()
       if (workspace.value !== workspaceAtSelection || navigationContextStamp() !== acceptedContextStamp) return
+      if (action.target.kind === 'annotation' && continuousMap.value) {
+        mapControls.clusterMapRef.value?.revealHistoryAnnotation?.(
+          action.target.id, action.parent?.kind === 'system' ? action.parent.id : undefined,
+        )
+      }
       if (typeof HTMLElement !== 'undefined'
         && initiatingFocus instanceof HTMLElement
         && initiatingFocus.isConnected

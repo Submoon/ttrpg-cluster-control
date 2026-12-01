@@ -2,11 +2,10 @@ import { annotationGeometryPoints, type MapAnnotation } from '../domain/map-anno
 import type { Point } from '../domain/workspace'
 import { mapAnnotationShape, type MapAnnotationShape } from './map-annotation-geometry'
 import type { MapImageBounds } from './map-image-scope'
+import { annotationLabelBaselinePixels, annotationLabelFontFamily, annotationLabelFontPixels, annotationOutlinePixels } from './map-annotation-paint'
+import { xmlSafeText } from './xml-text'
 
-const annotationOutlineExtentPixels = 8 // The 4px outline can extend through a miter join.
-const annotationLabelFontPixels = 14
-export const annotationLabelFontFamily = '"Trebuchet MS", "Segoe UI", sans-serif'
-export const annotationLabelBaselinePixels = -6
+const annotationOutlineExtentPixels = 2 * annotationOutlinePixels // A miter join can extend beyond the stroke.
 
 type AnnotationContent = Pick<MapAnnotation, 'id' | 'geometry' | 'label' | 'color'>
 
@@ -22,7 +21,8 @@ export function projectMapImageAnnotations(
   maximumLabelWidth: number,
   projectLocalPoint?: (point: Point) => Point,
 ): MapImageAnnotation[] {
-  return annotations.flatMap(({ id, geometry, label, color }) => {
+  return annotations.flatMap(({ id, geometry, label: rawLabel, color }) => {
+    const label = xmlSafeText(rawLabel)
     const points = annotationGeometryPoints(geometry)
     const shape = mapAnnotationShape(geometry.kind, projectLocalPoint ? points.map(projectLocalPoint) : points, true)
     if (!shape) return []
