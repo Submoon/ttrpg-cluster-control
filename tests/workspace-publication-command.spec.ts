@@ -2,12 +2,13 @@ import { createWorkspaceWithPrimaryStar } from './support/primary-star-fixture'
 import { expect, test } from '@playwright/test'
 import { createPinia, setActivePinia } from 'pinia'
 import { computed, createRenderer, ref, type Ref } from 'vue'
-import { createJumpRoute, createSystemObject, type LocalWorkspace } from '../domain/workspace'
+import { createJumpRoute, createSystemObject, projectPlayerCluster, type LocalWorkspace } from '../domain/workspace'
 import type { SaveState } from '../composables/editor-workflows/types'
 import type { EntityInspectorSession } from '../composables/editor-workflows/types'
 import { useRouteInspectorSession } from '../composables/editor-workflows/useRouteInspectorSession'
 import { useChartNamesSession } from '../composables/editor-workflows/useChartNamesSession'
 import { useEditorTransitions } from '../composables/editor-workflows/useEditorTransitions'
+import { usePreparedDiscoveryWorkflows } from '../composables/editor-workflows/usePreparedDiscoveryWorkflows'
 import { usePublicationWorkflows } from '../composables/editor-workflows/usePublicationWorkflows'
 import {
   createWorkspaceHistoryCoordinator,
@@ -110,6 +111,7 @@ function createHarness(options: {
     chart: ReturnType<typeof useChartNamesSession>
     route: ReturnType<typeof useRouteInspectorSession>
     transitions: ReturnType<typeof useEditorTransitions>
+    discoveries: ReturnType<typeof usePreparedDiscoveryWorkflows>
     publication: ReturnType<typeof usePublicationWorkflows>
   } | undefined
   const app = renderer.createApp({
@@ -160,7 +162,8 @@ function createHarness(options: {
         },
         setError: () => undefined,
       })
-      mounted = { store, chart, route: routeSession, transitions, publication }
+      const discoveries = usePreparedDiscoveryWorkflows({ workspace, mutations: history, transitions })
+      mounted = { store, chart, route: routeSession, transitions, publication, discoveries }
       return () => null
     },
   })
@@ -421,6 +424,90 @@ test('quick route sharing preserves both system anchors and optional Jump Point 
     const after = harness.workspace.value!.cluster.routes.find(route => route.id === routeId)
 
     expect(after).toEqual({ ...before, playerShared: true })
+  } finally {
+    harness.dispose()
+  }
+})
+
+test('one prepared discovery applies the valid latest Zone settings and traverses history as one action @pure', async () => {
+  const harness = createHarness({ secondSystem: true })
+  try {
+    const original = harness.workspace.value!
+    const [first, second] = original.cluster.systems
+    const prepared = await harness.discoveries.stage({ name: 'Arrival' }, {
+      kind: 'zone', id: first!.id, publication: 'revealed',
+    })
+    expect(prepared.status).toBe('applied')
+    const discovery = harness.workspace.value!.cluster.preparedDiscoveries[0]!
+    expect(await harness.discoveries.stage({ id: discovery.id }, {
+      kind: 'zone', id: second!.id, publication: 'hidden',
+    })).toMatchObject({ status: 'applied' })
+    expect(harness.discoveries.review(discovery.id)?.document.systems[0]?.label).toBe(first!.name)
+
+    // Another accepted map action completes while the Warden is preparing the discovery.
+    expect(await harness.history.execute({
+      action: { kind: 'update', label: 'Update the map', target: { kind: 'cluster', id: original.cluster.id } },
+      prepare: workspace => {
+        const systemPositions = { ...workspace.layout.systemPositions }
+        delete systemPositions[second!.id]
+        return {
+          ...workspace,
+          layout: { ...workspace.layout, systemPositions },
+          cluster: { ...workspace.cluster, systems: [{ ...workspace.cluster.systems[0]!, name: 'New Vesper' }] },
+        }
+      },
+    })).toMatchObject({ status: 'applied' })
+    expect(harness.discoveries.review(discovery.id)).toMatchObject({
+      canApply: true,
+      unavailable: [{ id: second!.id, targetLabel: second!.name }],
+      document: { systems: [{ label: 'New Vesper' }] },
+    })
+    const reviewed = harness.discoveries.review(discovery.id)!.document
+
+    expect(await harness.discoveries.apply(discovery.id)).toMatchObject({ status: 'applied' })
+    expect(harness.workspace.value?.cluster.systems[0]).toMatchObject({ name: 'New Vesper', publication: 'revealed' })
+    expect(projectPlayerCluster(harness.workspace.value!)).toEqual(reviewed)
+    expect(harness.workspace.value?.cluster.preparedDiscoveries).toEqual([])
+
+    expect(await harness.history.undo()).toMatchObject({ status: 'applied' })
+    expect(harness.workspace.value?.cluster.systems[0]).toMatchObject({ name: 'New Vesper', publication: first!.publication })
+    expect(harness.workspace.value?.cluster.preparedDiscoveries).toMatchObject([{ id: discovery.id, changes: [{}, {}] }])
+    expect(await harness.history.redo()).toMatchObject({ status: 'applied' })
+    expect(harness.workspace.value?.cluster.preparedDiscoveries).toEqual([])
+    expect(harness.workspace.value?.cluster.systems[0]?.publication).toBe('revealed')
+  } finally {
+    harness.dispose()
+  }
+})
+
+test('unavailable discoveries stay pending and workspace replacement cancels an outstanding apply @pure', async () => {
+  const harness = createHarness()
+  try {
+    const first = harness.workspace.value!.cluster.systems[0]!
+    await harness.discoveries.stage({ name: 'Arrival' }, { kind: 'zone', id: first.id, publication: 'revealed' })
+    const discovery = harness.workspace.value!.cluster.preparedDiscoveries[0]!
+    await harness.discoveries.rename(discovery.id, 'Vesper arrival')
+
+    await harness.discoveries.removeChange(discovery.id, first.id)
+    expect(harness.discoveries.review(discovery.id)).toMatchObject({ canApply: false })
+    expect(await harness.discoveries.apply(discovery.id)).toMatchObject({ status: 'rejected' })
+    expect(harness.workspace.value?.cluster.preparedDiscoveries).toMatchObject([{ id: discovery.id, name: 'Vesper arrival' }])
+
+    await harness.discoveries.stage({ id: discovery.id }, { kind: 'zone', id: first.id, publication: 'revealed' })
+    harness.store.selectedSystemId = first.id
+    harness.chart.beginAccepted(harness.workspace.value!, first)
+    harness.chart.clusterName.value = 'Unapplied name'
+    const pending = harness.discoveries.apply(discovery.id)
+    expect(harness.transitions.transitionGuard.value).toBe('chart')
+    harness.workspace.value = { ...harness.workspace.value!, id: 'replacement-workspace' }
+    await harness.transitions.resolveTransitionChoice('discard')
+    expect(await pending).toMatchObject({ status: 'rejected', reason: 'cancelled' })
+    expect(harness.workspace.value.cluster.systems[0]?.publication).toBe(first.publication)
+    expect(harness.workspace.value.cluster.preparedDiscoveries).toMatchObject([{ id: discovery.id }])
+    harness.chart.discard()
+    harness.history.reset()
+    expect(await harness.discoveries.discard(discovery.id)).toMatchObject({ status: 'applied' })
+    expect(harness.workspace.value.cluster.preparedDiscoveries).toEqual([])
   } finally {
     harness.dispose()
   }
