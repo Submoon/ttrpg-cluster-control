@@ -29,6 +29,7 @@ import {
 import { jumpPointsInCluster } from './workspace-cluster'
 import { clusterObjects, migrateLegacyWorkspaceLocationKeys, validLocationKeyAssignments } from './workspace-location-keys'
 import { isPreparedDiscoveries } from './workspace-discoveries'
+import { isPlayerLinkReference } from './player-link-reference'
 import { hasValidZonePlacements, retainLegacyZonePlacements } from './workspace-zone-placement-compatibility'
 import {
   CLUSTER_SCENE_COORDINATE_LIMIT,
@@ -369,6 +370,7 @@ function isStoredLocalWorkspace(
     || playerTitle !== playerTitle.trim()
     || playerTitle.length > maxNameLength
     || !isPreparedDiscoveries(preparedDiscoveries)
+    || (cluster.lastGeneratedPlayer !== undefined && !isPlayerLinkReference(cluster.lastGeneratedPlayer))
     || !isArrayOf(systems, isStarSystem)
     || systems.length === 0
     || !isArrayOf(routes, isJumpRoute)
