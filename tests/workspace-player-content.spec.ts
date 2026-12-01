@@ -188,6 +188,7 @@ test('a mixed discovery changes newly generated player links while original link
   await updatedMap.getByRole('button', { name: 'Inspect Iria', exact: true }).press('Enter')
   await expect(updatedPreview.getByRole('region', { name: 'Player object details', exact: true })).toContainText(updatedText)
   await updatedPreview.getByRole('button', { name: 'Close player preview', exact: true }).click()
+  await expect(page.getByRole('button', { name: 'Map files', exact: true })).toBeFocused()
   const updatedUrl = await generateLink()
   expect(JSON.stringify(await decodePlayerShareFragment(new URL(updatedUrl).hash))).toContain(updatedText)
 
