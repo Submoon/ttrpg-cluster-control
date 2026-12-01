@@ -810,12 +810,28 @@ test('player JSON admits only valid bounded public annotations in the Cluster an
   }
   const withExtensions = {
     ...document,
-    annotations: [extended],
+    annotations: [extended, {
+      id: 'annotation-2',
+      geometry: {
+        kind: 'polyline' as const,
+        vertices: [{ x: 10, y: 20 }, { x: 20, y: 35, sourceId: 'PRIVATE bend' }, { x: 30, y: 20 }],
+      },
+      label: 'Bent line',
+      color: '#287c56',
+    }],
     systems: document.systems.map(system => system.disclosure === 'revealed' ? system : { ...system, annotations: [extended] }),
   }
   const serialized = serializePlayerJson(withExtensions)
   expect(serialized).not.toMatch(/PRIVATE|playerShared|sourceId/)
-  expect(parsePlayerJson(serialized)).toEqual({ ...document, annotations: [publicText] })
+  expect(parsePlayerJson(serialized)).toEqual({ ...document, annotations: [publicText, {
+    id: 'annotation-2',
+    geometry: {
+      kind: 'polyline',
+      vertices: [{ x: 10, y: 20 }, { x: 20, y: 35 }, { x: 30, y: 20 }],
+    },
+    label: 'Bent line',
+    color: '#287c56',
+  }] })
 
   for (const annotations of [
     undefined,
@@ -823,6 +839,7 @@ test('player JSON admits only valid bounded public annotations in the Cluster an
     [{ ...publicText, label: '   ' }],
     [{ ...publicText, color: 'var(--private)' }],
     [{ ...publicText, geometry: { kind: 'line', endpoints: [{ x: 1, y: 1 }, { x: 1, y: 1 }] } }],
+    [{ ...publicText, geometry: { kind: 'polyline', vertices: [{ x: 1, y: 1 }, { x: 1, y: 1 }, { x: 2, y: 1 }] } }],
     [{ ...publicText, geometry: { kind: 'circle', center: { x: 1, y: 2 }, radiusPoint: { x: Infinity, y: 2 } } }],
   ]) {
     expectPlayerDocumentError(() => restorePlayerDocument({ ...document, annotations }), 'invalid-document')

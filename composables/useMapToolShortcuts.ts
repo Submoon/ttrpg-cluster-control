@@ -2,7 +2,8 @@ import { onBeforeUnmount, onMounted } from 'vue'
 import type { MapInteractionMode } from './editor-workflows/types'
 import { isAnnotationMode } from './editor-workflows/types'
 
-type MapToolMode = Extract<MapInteractionMode, 'select' | 'move'>
+type MapToolMode = Exclude<MapInteractionMode, 'navigate'>
+type MapCategory = 'objects' | 'annotations'
 
 interface MapToolShortcutOptions {
   workspaceEnabled(): boolean
@@ -11,7 +12,7 @@ interface MapToolShortcutOptions {
   activeMapKey(): string | null
   mapMode(): MapInteractionMode
   addIntentActive(): boolean
-  changeMapMode(mode: MapToolMode | 'annotate' | 'move-annotation'): Promise<void>
+  changeMapMode(mode: MapToolMode): Promise<void>
   openAddChooser(): void
   focusActiveMap(): void
 }
@@ -19,10 +20,12 @@ interface MapToolShortcutOptions {
 const mapRootSelector = 'svg.continuous-warden-map-svg'
 const mapMarkSelector = '.cluster-system-node, .cluster-route, .continuous-warden-object, .continuous-warden-orbit-target'
 
-export function mapModeForShortcut(key: string): MapToolMode | null {
+export function mapModeForShortcut(key: string): 'select' | 'move' | MapCategory | null {
   switch (key) {
     case 's': return 'select'
     case 'm': return 'move'
+    case 'o': return 'objects'
+    case 'n': return 'annotations'
     default: return null
   }
 }
@@ -53,16 +56,20 @@ export function useMapToolShortcuts(options: MapToolShortcutOptions): { isMapInp
     if (mode) void changeModeAndPreserveMapFocus(mode)
   }
 
-  async function changeModeAndPreserveMapFocus(mode: MapToolMode): Promise<void> {
+  async function changeModeAndPreserveMapFocus(mode: NonNullable<ReturnType<typeof mapModeForShortcut>>): Promise<void> {
     const contextKey = options.activeMapKey()
     const modeBefore = options.mapMode()
     const addWasActive = options.addIntentActive()
-    const targetMode = isAnnotationMode(modeBefore) ? (mode === 'select' ? 'annotate' : 'move-annotation') : mode
+    const targetMode = mode === 'objects' ? 'select'
+      : mode === 'annotations' ? 'annotate'
+      : isAnnotationMode(modeBefore) ? (mode === 'select' ? 'annotate' : 'move-annotation') : mode
     await options.changeMapMode(targetMode)
 
     const modeWasAccepted = options.mapMode() === targetMode && !options.addIntentActive()
+    const focused = document.activeElement
     if (!modeWasAccepted || (modeBefore === targetMode && !addWasActive)
-      || document.activeElement !== document.body || !document.hasFocus()
+      || (focused !== document.body && !focused?.closest('[inert], .continuous-warden-entity-layers[aria-hidden="true"]'))
+      || !document.hasFocus()
       || options.activeMapKey() !== contextKey) return
     options.focusActiveMap()
   }

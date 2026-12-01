@@ -28,6 +28,7 @@ export function mapAnnotationShape(kind: AnnotationKind, points: readonly Point[
         tag: 'line', paintClass: 'annotation-line', attributes: { x1: first.x, y1: first.y, x2: second.x, y2: second.y },
         closed: false, bounds: annotationRectangleBounds(first, second), label: { x: (first.x + second.x) / 2, y: (first.y + second.y) / 2 },
       } as const
+    case 'polyline':
     case 'polygon': {
       let left = first.x
       let right = first.x
@@ -39,15 +40,34 @@ export function mapAnnotationShape(kind: AnnotationKind, points: readonly Point[
         top = Math.min(top, point.y)
         bottom = Math.max(bottom, point.y)
       }
+      const closed = finished && kind === 'polygon'
       return {
-        tag: finished ? 'polygon' : 'polyline',
-        paintClass: finished ? 'annotation-polygon' : 'annotation-polyline',
+        tag: closed ? 'polygon' : 'polyline',
+        paintClass: closed ? 'annotation-polygon' : 'annotation-polyline',
         attributes: { points: points.map(point => `${point.x},${point.y}`).join(' ') },
-        closed: finished, bounds: { x: left, y: top, width: right - left, height: bottom - top },
-        label: { x: (left + right) / 2, y: top },
+        closed, bounds: { x: left, y: top, width: right - left, height: bottom - top },
+        label: kind === 'polyline' ? polylineMidpoint(points, first) : { x: (left + right) / 2, y: top },
       } as const
     }
   }
+}
+
+function polylineMidpoint(points: readonly Point[], first: Point): Point {
+  const lengths = points.slice(1).map((end, index) => {
+    const start = points[index]!
+    return Math.hypot(end.x - start.x, end.y - start.y)
+  })
+  let remaining = lengths.reduce((sum, length) => sum + length, 0) / 2
+  for (const [index, length] of lengths.entries()) {
+    if (length > 0 && remaining <= length) {
+      const start = points[index]!
+      const end = points[index + 1]!
+      const t = remaining / length
+      return { x: start.x + t * (end.x - start.x), y: start.y + t * (end.y - start.y) }
+    }
+    remaining -= length
+  }
+  return first
 }
 
 export type MapAnnotationShape = NonNullable<ReturnType<typeof mapAnnotationShape>>

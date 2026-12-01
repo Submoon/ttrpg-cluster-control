@@ -471,7 +471,7 @@ function restoreAnnotations(input: unknown, counts: WorkCounts, budget: Serializ
 
 function restoreAnnotationGeometry(value: unknown, counts: WorkCounts, budget: SerializedJsonBudget): AnnotationGeometry {
   if (!isRecord(value)) return invalidDocument()
-  counts.annotationPoints += value.kind === 'polygon' && Array.isArray(value.vertices)
+  counts.annotationPoints += (value.kind === 'polygon' || value.kind === 'polyline') && Array.isArray(value.vertices)
     ? value.vertices.length
     : value.kind === 'text' ? 1 : 2
   if (counts.annotationPoints > MAX_ANNOTATION_POINTS_TOTAL) return tooLarge()
@@ -508,6 +508,7 @@ function restoreAnnotationGeometry(value: unknown, counts: WorkCounts, budget: S
     case 'line':
       geometry = { kind: value.kind, endpoints: pointPair('endpoints', value.endpoints) }
       break
+    case 'polyline':
     case 'polygon':
       geometry = { kind: value.kind, vertices: points('vertices', value.vertices) }
       break

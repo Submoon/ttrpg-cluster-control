@@ -1,5 +1,46 @@
 import { expect, test } from './fixtures'
-import { createSingleSystemWorkspace, fitWorkspaceMap, openWorkspaceHierarchy, waitForWorkspaceSaved, waitForWorkspaceStartup, wardenMap, workspaceNavigation, workspaceZoomOutput } from './helpers'
+import { centerWorkspaceSelection, createSingleSystemWorkspace, fitWorkspaceMap, openWorkspaceHierarchy, waitForWorkspaceSaved, waitForWorkspaceStartup, wardenMap, workspaceNavigation, workspaceZoomControls, workspaceZoomOutput } from './helpers'
+import { importCampaignWorkspace } from './scenarios/campaign-workspace'
+
+test('zoomed planet hits stay close to the marker and the annotation tool leaves object controls inactive', async ({ page }) => {
+  await importCampaignWorkspace(page)
+  const map = wardenMap(page)
+  const dock = workspaceNavigation(page)
+  await map.getByRole('button', { name: 'Select Vesper Prime', exact: true }).click()
+  await centerWorkspaceSelection(page)
+  const planet = map.getByRole('button', { name: /Select .*Iria$/ })
+  await planet.press('Enter')
+  await centerWorkspaceSelection(page)
+  const zoomIn = workspaceZoomControls(page).getByRole('button', { name: 'Zoom in', exact: true })
+  for (let step = 0; step < 18 && await zoomIn.isEnabled(); step++) await zoomIn.click()
+  await expect(workspaceZoomOutput(page)).toHaveText('320%')
+  const glyph = planet.locator('.continuous-warden-object-glyph')
+  const visible = await glyph.boundingBox()
+  if (!visible) throw new Error('The planet must have a visible glyph.')
+  const emptyPoint = { x: visible.x + visible.width + 16, y: visible.y + visible.height / 2 }
+  await map.press('Escape')
+  await expect(planet).toHaveAttribute('aria-pressed', 'false')
+  await page.mouse.click(emptyPoint.x, emptyPoint.y)
+  await expect(planet).toHaveAttribute('aria-pressed', 'false')
+
+  const center = { x: visible.x + visible.width / 2, y: visible.y + visible.height / 2 }
+  await page.mouse.click(center.x, center.y)
+  await expect(planet).toHaveAttribute('aria-pressed', 'true')
+  await map.press('Escape')
+  await dock.getByRole('button', { name: 'Annotate map' }).click()
+  await page.mouse.click(center.x, center.y)
+  await expect(map.locator('[data-object-id="campaign-baseline-iria"]')).not.toBeFocused()
+  await page.mouse.click(center.x, center.y, { button: 'right' })
+  await expect(page.getByRole('menu')).toHaveCount(0)
+  await expect(planet).toHaveCount(0)
+  await map.press('Tab')
+  expect(await page.evaluate(() => Boolean(document.activeElement?.closest('.continuous-warden-entity-layers')))).toBe(false)
+  await map.press('o')
+  await expect(dock.getByRole('button', { name: 'Objects', exact: true })).toHaveAttribute('aria-pressed', 'true')
+  await planet.press('n')
+  await expect(dock.getByRole('button', { name: 'Annotate map' })).toHaveAttribute('aria-pressed', 'true')
+  await expect(map).toBeFocused()
+})
 
 test('annotation edits keep focus, survive a cancelled transition and apply with the map mode change', async ({ page }, testInfo) => {
   await createSingleSystemWorkspace(page)
@@ -142,10 +183,14 @@ test('annotation edits keep focus, survive a cancelled transition and apply with
   await expect(rectangle).toHaveAttribute('x', originalX)
   await waitForWorkspaceSaved(page)
 
-  await hit.click({ button: 'right' })
+  await hierarchyMark.click({ button: 'right' })
+  await expect(page.getByRole('menuitem', { name: 'Edit', exact: true })).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(hierarchyMark).toBeFocused()
+  await hierarchyMark.press('Shift+F10')
   await page.getByRole('menuitem', { name: 'Change Visibility' }).hover()
-  await page.getByRole('menuitemcheckbox', { name: 'Shared with players' }).click()
-  await expect(inspector.getByRole('button', { name: 'Unpublish annotation' })).toBeVisible()
+  await page.getByRole('menuitemcheckbox', { name: 'Shared', exact: true }).click()
+  await expect(inspector.getByRole('button', { name: 'Set annotation visibility to Shared' })).toHaveAttribute('aria-pressed', 'true')
   await waitForWorkspaceSaved(page)
   await hit.click({ button: 'right' })
   await page.getByRole('menuitem', { name: 'Move', exact: true }).click()
@@ -171,4 +216,30 @@ test('annotation edits keep focus, survive a cancelled transition and apply with
   await expect(rectangle).toHaveAttribute('stroke', '#2648ae')
   await expect(rectangle).toHaveAttribute('width', editedWidth)
   await expect(rectangle).toHaveAttribute('x', movedX)
+
+  await map.press('n')
+  await hit.click()
+  await inspector.getByRole('button', { name: 'Edit annotation' }).click()
+  const firstEdge = map.getByRole('button', { name: 'Add vertex on edge 1', exact: true })
+  const midpoint = await firstEdge.evaluate((element: SVGLineElement) => {
+    const x = (element.x1.baseVal.value + element.x2.baseVal.value) / 2
+    const y = (element.y1.baseVal.value + element.y2.baseVal.value) / 2
+    return new DOMPoint(x, y).matrixTransform(element.getScreenCTM()!).toJSON()
+  })
+  await page.mouse.click(midpoint.x, midpoint.y + 3)
+  const polygon = map.locator('polygon.annotation-polygon')
+  await expect.poll(() => polygon.evaluate((element: SVGPolygonElement) => element.points.numberOfItems)).toBe(5)
+  await expect(map.locator('.annotation-selected-point')).toHaveAttribute('data-annotation-point-index', '1')
+  await inspector.getByRole('button', { name: 'Remove vertex', exact: true }).click()
+  await expect.poll(() => polygon.evaluate((element: SVGPolygonElement) => element.points.numberOfItems)).toBe(4)
+  await firstEdge.press('Enter')
+  await expect.poll(() => polygon.evaluate((element: SVGPolygonElement) => element.points.numberOfItems)).toBe(5)
+  await map.press('Delete')
+  await expect.poll(() => polygon.evaluate((element: SVGPolygonElement) => element.points.numberOfItems)).toBe(4)
+  await inspector.getByRole('button', { name: 'Apply changes' }).click()
+  await waitForWorkspaceSaved(page)
+  await page.reload()
+  await waitForWorkspaceStartup(page)
+  await expect(polygon).toBeVisible()
+  await expect(editedLabel).toBeVisible()
 })

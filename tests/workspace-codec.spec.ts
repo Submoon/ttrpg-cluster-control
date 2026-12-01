@@ -84,7 +84,7 @@ test('a complete Cluster backup and workspace restore keep annotations in both o
   expect(() => restoreJumpClusterBackup({ ...backup, cluster: invalidCluster })).toThrow(/valid/i)
 })
 
-test('private workspaces and complete backups retain circle, line, polygon, and text geometry @pure', () => {
+test('private workspaces and complete backups retain annotation shapes and text @pure', () => {
   const workspace = createLocalWorkspace('Kestrel Reach', 'Vesper')
   const annotations: MapAnnotation[] = [
     {
@@ -98,6 +98,13 @@ test('private workspaces and complete backups retain circle, line, polygon, and 
       id: 'boundary',
       geometry: { kind: 'line', endpoints: [{ x: 270, y: 210 }, { x: 410, y: 210 }] },
       label: 'Boundary',
+      color: '#157c9e',
+      playerShared: true,
+    },
+    {
+      id: 'bend',
+      geometry: { kind: 'polyline', vertices: [{ x: 270, y: 210 }, { x: 310, y: 235 }, { x: 410, y: 210 }] },
+      label: 'Bent boundary',
       color: '#157c9e',
       playerShared: true,
     },

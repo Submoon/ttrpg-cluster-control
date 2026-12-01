@@ -90,7 +90,7 @@ function publicDocument(): PlayerClusterDocument {
   }
 }
 
-test('the entire player image frames all five published annotation kinds in an otherwise empty Cluster @pure', () => {
+test('the entire player image frames published annotation shapes and text in an otherwise empty Cluster @pure', () => {
   const document = publicDocument()
   document.systems = []
   document.routes = []
@@ -100,6 +100,7 @@ test('the entire player image frames all five published annotation kinds in an o
     { id: 'annotation-3', label: '', color: '#8b54bf', geometry: { kind: 'rectangle', corners: [{ x: -50, y: 105 }, { x: -30, y: 140 }] } },
     { id: 'annotation-4', label: '', color: '#c14062', geometry: { kind: 'polygon', vertices: [{ x: 50, y: 100 }, { x: 65, y: 110 }, { x: 30, y: 110 }] } },
     { id: 'annotation-5', label: 'Avoid <Gate> & "Rocks"', color: '#b45309', geometry: { kind: 'text', anchor: { x: 300, y: 75 } } },
+    { id: 'annotation-6', label: '', color: '#739450', geometry: { kind: 'polyline', vertices: [{ x: 115, y: 100 }, { x: 140, y: 145 }, { x: 170, y: 120 }] } },
   ]
 
   const { svg } = serializeContinuousPlayerMapImage(document, { scope: 'cluster' }, 'print-light')
@@ -108,6 +109,7 @@ test('the entire player image frames all five published annotation kinds in an o
   expect(svg).toMatch(/<circle[^>]*cx="16"[^>]*r="20"[^>]*stroke="#287c56"/)
   expect(svg).toMatch(/<rect[^>]*x="-50"[^>]*stroke="#8b54bf"/)
   expect(svg).toMatch(/<polygon[^>]*points="50,100 65,110 30,110"[^>]*stroke="#c14062"/)
+  expect(svg).toMatch(/<polyline[^>]*points="115,100 140,145 170,120"[^>]*stroke="#739450"/)
   expect(svg).toContain('Avoid &lt;Gate&gt; &amp; &quot;Rocks&quot;')
   const [left, top, width, height] = svg.match(/viewBox="([^"]+)"/)![1]!.split(' ').map(Number)
   expect(left).toBeLessThan(-400)

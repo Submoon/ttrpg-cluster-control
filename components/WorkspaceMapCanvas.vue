@@ -79,6 +79,8 @@
       @annotation-point="(point, zoneAtPointId, ownerLocalPoint) => emit('annotation-point', point, zoneAtPointId, ownerLocalPoint)"
       @annotation-hit="emit('annotation-hit', $event)"
       @annotation-handle="emit('annotation-handle', $event)"
+      @annotation-edge="(index, near) => emit('annotation-edge', index, near)"
+      @annotation-remove-vertex="emit('annotation-remove-vertex')"
       @finish-annotation="emit('finish-annotation')"
       @activate-system="handleSystemActivation"
       @select-object="(systemId, objectId) => emit('select-continuous-object', systemId, objectId, props.mode !== 'move')"
@@ -361,6 +363,8 @@ const emit = defineEmits<{
   'annotation-hit': [id: string]
   'annotation-move': [translation: AnnotationTranslation]
   'annotation-handle': [index: number]
+  'annotation-edge': [index: number, near?: Point]
+  'annotation-remove-vertex': []
   'finish-annotation': []
   'annotation-context': [id: string, point: Point]
   'move-nudge': [delta: Point]

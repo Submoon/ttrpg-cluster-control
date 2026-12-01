@@ -76,7 +76,7 @@
           :route-session-active="!chartEditing && activeView === 'cluster' && routeSession !== null"
           :compact-modal-open="compactPanelPresentationOpen"
           :compact-panel="compactPanel"
-          :overlay-open="chartNamesDialogOpen || fieldDefinitionDialogOpen || headerFilesOpen || mobileMenuOpen || recoveryDetailsOpen || historyCapacityRequest !== null || historyOpen || playerPreviewOpen || searchOpen || mapTypeFiltersOpen || helpOpen || publicationMenuRequest !== null || creationChooserOpen || continuousObjectOwnerChooserOpen || continuousObjectOtherTypeOpen || routeTransferReview !== null || catalogueTransferForm !== null"
+          :overlay-open="chartNamesDialogOpen || fieldDefinitionDialogOpen || headerFilesOpen || mobileMenuOpen || recoveryDetailsOpen || historyCapacityRequest !== null || historyOpen || playerPreviewOpen || searchOpen || mapTypeFiltersOpen || helpOpen || publicationMenuRequest !== null || annotationMenuPoint !== null || creationChooserOpen || continuousObjectOwnerChooserOpen || continuousObjectOtherTypeOpen || routeTransferReview !== null || catalogueTransferForm !== null"
           :is-compact-viewport="isCompactViewport"
           @close-panel="closePanel"
         >
@@ -446,6 +446,7 @@
               :selected-id="annotations.selectedId.value"
               :disabled="annotations.busy.value || annotations.draft.value !== null"
               @select="selectHierarchyAnnotation"
+              @context="openAnnotationMenu"
             />
             <MapHierarchy
               v-else
@@ -515,6 +516,8 @@
                     @annotation-hit="selectMapAnnotation"
                     @annotation-move="annotations.move"
                     @annotation-handle="moveAnnotationPoint"
+                    @annotation-edge="addAnnotationVertex"
+                    @annotation-remove-vertex="annotations.removeVertex"
                     @finish-annotation="annotations.finish"
                     @annotation-context="openAnnotationMenu"
                     @select-cluster-system="selectClusterSystem"
@@ -637,9 +640,12 @@
               :busy="annotations.busy.value"
               :error="annotations.placementInstruction.value ? '' : annotations.error.value"
               :can-save="annotations.canSave.value"
+              :can-remove-vertex="annotations.canRemoveVertex.value"
               @edit="editSelectedAnnotation"
               @move="activateAnnotationMove"
               @move-point="moveAnnotationPoint"
+              @select-vertex="annotations.selectVertex"
+              @remove-vertex="annotations.removeVertex"
               @label="annotations.setLabel"
               @color="annotations.setColor"
               @save="annotations.save"
@@ -752,7 +758,7 @@
           @visibility="annotations.setSelectedPublication"
           @remove="annotations.removeSelected"
           @dismiss="annotationMenuPoint = null"
-          @return-focus="mapControls.focusActiveMap"
+          @return-focus="restoreAnnotationMenuFocus"
         />
       </section>
     </main>
@@ -860,6 +866,7 @@ import { orbitBranchObjects } from '../utils/map-hierarchy'
 import { useEditorWorkflows } from '../composables/useEditorWorkflows'
 import { useMapAnnotations } from '../composables/editor-workflows/useMapAnnotations'
 import type { AnnotationKind } from '../domain/map-annotations'
+import { annotationOwner } from '../domain/map-annotation-owners'
 import { useLocalWorkspace } from '../composables/useLocalWorkspace'
 import { useWorkspaceFiles } from '../composables/useWorkspaceFiles'
 import { useWorkspaceRestore } from '../composables/useWorkspaceRestore'
@@ -1014,6 +1021,7 @@ const {
 const annotationMode = computed(() => isAnnotationMode(editorUi.mapMode))
 const annotations = useMapAnnotations(workspace, mutations, () => annotationMode.value)
 const annotationMenuPoint = shallowRef<Point | null>(null)
+let annotationMenuOpener: HTMLElement | undefined
 const selectedMapAnnotation = computed(() => annotations.saved.value.find(annotation => annotation.id === annotations.selectedId.value))
 watch(() => [editorUi.mapMode, workspace.value?.id, workspace.value?.cluster.id], () => { annotationMenuPoint.value = null })
 
@@ -2387,7 +2395,7 @@ async function changeMapMode(mode: Exclude<MapInteractionMode, 'navigate'>, isCu
   await setMapMode(mode, isCurrent)
 }
 
-async function startAnnotation(kind: AnnotationKind, close: () => void): Promise<void> {
+async function startAnnotation(kind: Exclude<AnnotationKind, 'polyline'>, close: () => void): Promise<void> {
   close()
   if (!await resolveAnnotationTransition() || !annotationMode.value) return
   annotations.start(kind)
@@ -2408,13 +2416,27 @@ function selectHierarchyAnnotation(id: string, zoneId?: string): void {
 }
 
 function editSelectedAnnotation(): void {
-  if (annotations.editSelected()) requestPanel('inspector')
+  const drawing = annotations.editSelected()
+  if (!drawing?.editingId) return
+  clusterMapRef.value?.revealHistoryAnnotation?.(drawing.editingId, drawing.owner?.kind === 'system' ? drawing.owner.id : undefined)
+  requestPanel('inspector')
 }
 
-function openAnnotationMenu(id: string, point: Point): void {
+function openAnnotationMenu(id: string, point: Point, opener?: HTMLElement): void {
   if (annotations.busy.value || annotations.draft.value) return
   annotations.selectedId.value = id
+  annotationMenuOpener = opener
   annotationMenuPoint.value = point
+}
+
+function restoreAnnotationMenuFocus(): void {
+  const opener = annotationMenuOpener
+  annotationMenuOpener = undefined
+  if (opener?.isConnected && opener.getClientRects().length && !opener.closest('[inert]')) {
+    opener.focus({ preventScroll: true })
+  } else if (!compactPanelOpen.value) {
+    mapControls.focusActiveMap()
+  }
 }
 
 async function activateAnnotationMove(): Promise<void> {
@@ -2423,8 +2445,10 @@ async function activateAnnotationMove(): Promise<void> {
   const isCurrent = () => annotations.selectedId.value === id && workspace.value === source
   annotationMenuPoint.value = null
   await changeMapMode('move-annotation', isCurrent)
-  if (isCurrent() && mapMode.value === 'move-annotation') {
-    if (isCompactViewport.value && compactPanel.value === 'inspector') closePanel('inspector')
+  if (id && source && isCurrent() && mapMode.value === 'move-annotation') {
+    if (isCompactViewport.value && compactPanel.value) closePanel(compactPanel.value)
+    const owner = annotationOwner(source, id)
+    clusterMapRef.value?.revealHistoryAnnotation?.(id, owner?.kind === 'system' ? owner.id : undefined)
     mapControls.focusActiveMap()
   }
 }
@@ -2432,6 +2456,11 @@ async function activateAnnotationMove(): Promise<void> {
 function moveAnnotationPoint(index: number): void {
   annotations.movePoint(index)
   if (isCompactViewport.value && compactPanel.value === 'inspector') closePanel('inspector')
+  mapControls.focusActiveMap()
+}
+
+function addAnnotationVertex(index: number, near?: Point): void {
+  annotations.addVertex(index, near)
   mapControls.focusActiveMap()
 }
 

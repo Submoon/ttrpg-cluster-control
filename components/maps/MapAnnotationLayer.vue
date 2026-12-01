@@ -48,11 +48,28 @@
         :text-anchor="mark.shape.tag === null ? 'start' : 'middle'"
       >{{ mark.label }}</text>
     </g>
+    <line
+      v-for="({ first, second }, index) in editEdges"
+      :key="index"
+      class="annotation-edit-edge"
+      :data-annotation-edge-index="index"
+      :x1="first.x"
+      :y1="first.y"
+      :x2="second.x"
+      :y2="second.y"
+      :aria-label="`Add vertex on edge ${index + 1}`"
+      role="button"
+      tabindex="0"
+      vector-effect="non-scaling-stroke"
+    />
     <g
       v-for="(point, index) in editPoints"
       :key="index"
       class="annotation-edit-handle"
-      :class="{ 'annotation-active-point': index === draft?.movingPoint }"
+      :class="{
+        'annotation-selected-point': index === draft?.selectedVertex,
+        'annotation-active-point': index === draft?.movingPoint,
+      }"
       :data-annotation-point-index="index"
       :transform="`translate(${point.x} ${point.y}) scale(${1 / screenScale})`"
       aria-hidden="true"
@@ -76,7 +93,7 @@
 
 <script setup lang="ts">
 import { computed } from 'vue'
-import { annotationGeometryFromPoints, annotationGeometryPoints, translateAnnotationPoints, type MapAnnotation } from '../../domain/map-annotations'
+import { annotationEditablePath, annotationGeometryFromPoints, annotationGeometryPoints, translateAnnotationPoints, type MapAnnotation } from '../../domain/map-annotations'
 import type { Point } from '../../domain/workspace'
 import type { AnnotationDraft, AnnotationTranslation } from '../../composables/editor-workflows/useMapAnnotations'
 import { mapAnnotationShape } from '../../utils/map-annotation-geometry'
@@ -116,6 +133,15 @@ const previewPoints = computed(() => {
   return draft.finished || !draft.points.length ? draft.points : [...draft.points, cursor]
 })
 const editPoints = computed(() => props.draft?.editingId ? props.draft.points : [])
+const editEdges = computed(() => {
+  const drawing = props.draft
+  const path = drawing?.editingId && drawing.movingPoint === null ? annotationEditablePath(drawing.kind, drawing.points) : null
+  if (!path) return []
+  return path.vertices.flatMap((first, index) => {
+    const second = path.vertices[index + 1] ?? (path.closed ? path.vertices[0] : undefined)
+    return second ? [{ first, second }] : []
+  })
+})
 const placedPoints = computed(() => {
   const draft = props.draft
   return draft && (!draft.finished || (draft.kind === 'text' && !draft.label.trim())) ? draft.points : []
@@ -216,6 +242,23 @@ const marks = computed(() => {
 .annotation-edit-handle circle {
   fill: var(--map-bg);
   stroke-width: 2px;
+}
+
+.annotation-edit-edge {
+  stroke: transparent;
+  stroke-width: 14px;
+  pointer-events: stroke;
+  cursor: copy;
+}
+
+.annotation-edit-edge:is(:hover, :focus-visible) {
+  stroke: color-mix(in srgb, var(--map-selected) 45%, transparent);
+  outline: none;
+}
+
+.annotation-selected-point circle {
+  stroke: var(--map-selected);
+  stroke-width: 3px;
 }
 
 .annotation-edit-handle,

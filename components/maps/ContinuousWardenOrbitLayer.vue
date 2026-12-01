@@ -37,7 +37,7 @@
       :data-system-id="props.systemId"
       :data-orbit-id="mark.id"
       role="button"
-      tabindex="0"
+      :tabindex="props.interactionDisabled ? undefined : 0"
       :aria-label="mark.label"
       :cx="mark.geometry.center.x"
       :cy="mark.geometry.center.y"
@@ -90,6 +90,7 @@ const props = defineProps<{
   systemId: string
   marks: readonly OrbitPaintMark[]
   selectedOrbitId: string | null
+  interactionDisabled?: boolean
 }>()
 
 const focusedOrbitId = ref<string | null>(null)

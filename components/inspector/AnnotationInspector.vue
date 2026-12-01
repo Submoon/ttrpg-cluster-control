@@ -31,17 +31,34 @@
           />
         </UFormField>
         <div v-if="draft.editingId" class="grid gap-2 border-y border-[var(--line-soft)] py-3">
-          <p class="empty-copy m-0">Select a point on the map or choose one below.</p>
-          <USelect
-            v-if="draft.kind === 'polygon'"
-            :model-value="draft.movingPoint ?? undefined"
-            :items="vertexChoices"
-            aria-label="Move polygon vertex"
-            placeholder="Move a vertex"
-            size="sm"
-            :disabled="busy"
-            @update:model-value="emit('move-point', $event)"
-          />
+          <p v-if="draft.kind !== 'circle' && draft.kind !== 'text'" class="empty-copy m-0">Click an edge on the map to add a vertex.</p>
+          <template v-if="draft.kind === 'polygon' || draft.kind === 'polyline'">
+            <USelect
+              :model-value="draft.selectedVertex ?? undefined"
+              :items="vertexChoices"
+              aria-label="Select vertex"
+              placeholder="Select a vertex"
+              size="sm"
+              :disabled="busy"
+              @update:model-value="emit('select-vertex', $event)"
+            />
+            <div class="flex flex-wrap gap-2">
+              <UButton
+                size="sm"
+                color="neutral"
+                variant="outline"
+                :disabled="busy || draft.selectedVertex === null"
+                @click="emit('move-point', draft.selectedVertex!)"
+              >Move vertex</UButton>
+              <UButton
+                size="sm"
+                color="error"
+                variant="ghost"
+                :disabled="!canRemoveVertex"
+                @click="emit('remove-vertex')"
+              >Remove vertex</UButton>
+            </div>
+          </template>
           <div v-else class="flex flex-wrap gap-2">
             <UButton
               v-for="(pointName, index) in annotationPointNames[draft.kind]"
@@ -75,15 +92,29 @@
       </div>
     </template>
     <template v-else-if="annotation">
-      <div class="flex flex-wrap items-center gap-x-3 gap-y-2 border-y border-[var(--line-soft)] py-3 text-sm">
-        <span class="flex items-center gap-2">
+      <div class="grid gap-3 border-y border-[var(--line-soft)] py-3 text-sm">
+        <span v-if="annotation.label" class="flex items-center gap-2">
           <span class="size-3 rounded-full border border-[var(--line-strong)]" :style="{ backgroundColor: annotation.color }" aria-hidden="true" />
-          <span v-if="annotation.label">{{ annotationKindName(annotation.geometry.kind) }}</span>
+          <span>{{ annotationKindName(annotation.geometry.kind) }}</span>
         </span>
-        <span class="flex items-center gap-2">
-          <UIcon :name="annotation.playerShared ? 'i-lucide-eye' : 'i-lucide-eye-off'" aria-hidden="true" />
-          {{ annotation.playerShared ? 'Shared with players' : 'Private' }}
-        </span>
+        <div class="grid gap-1">
+          <span class="section-kicker">CONFIGURED VISIBILITY</span>
+          <div class="flex flex-wrap gap-1" role="group" aria-label="Annotation visibility">
+            <UButton
+              v-for="shared in [false, true]"
+              :key="String(shared)"
+              :aria-label="`Set annotation visibility to ${shared ? 'Shared' : 'Private'}`"
+              :aria-pressed="annotation.playerShared === shared"
+              :color="annotation.playerShared === shared ? 'primary' : 'neutral'"
+              :variant="annotation.playerShared === shared ? 'soft' : 'ghost'"
+              :icon="shared ? 'i-lucide-eye' : 'i-lucide-eye-off'"
+              :disabled="busy"
+              class="min-h-9 min-w-[4.5rem] justify-center gap-1 px-2 text-xs"
+              size="sm"
+              @click="emit('set-publication', shared)"
+            >{{ shared ? 'Shared' : 'Private' }}</UButton>
+          </div>
+        </div>
       </div>
       <div class="flex flex-wrap gap-2">
         <UButton ref="editButton" icon="i-lucide-pencil" color="primary" variant="soft" size="sm" :disabled="busy" @click="emit('edit')">
@@ -91,9 +122,6 @@
         </UButton>
         <UButton icon="i-lucide-move" color="neutral" variant="outline" size="sm" :disabled="busy" @click="emit('move')">
           Move annotation
-        </UButton>
-        <UButton color="neutral" variant="outline" size="sm" :disabled="busy" @click="emit('set-publication', !annotation.playerShared)">
-          {{ annotation.playerShared ? 'Unpublish annotation' : 'Publish annotation' }}
         </UButton>
         <UButton icon="i-lucide-trash-2" color="error" variant="ghost" size="sm" :disabled="busy" @click="emit('remove')">
           Delete annotation
@@ -119,11 +147,14 @@ const props = defineProps<{
   busy: boolean
   error: string
   canSave: boolean
+  canRemoveVertex: boolean
 }>()
 const emit = defineEmits<{
   edit: []
   move: []
   'move-point': [index: number]
+  'select-vertex': [index: number]
+  'remove-vertex': []
   label: [label: string]
   color: [color: string]
   save: []
