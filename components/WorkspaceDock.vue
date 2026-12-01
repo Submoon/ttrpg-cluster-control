@@ -1,12 +1,29 @@
 <template>
   <nav class="workspace-dock" role="toolbar" aria-label="Workspace navigation">
     <div class="workspace-dock-tools">
+      <div class="workspace-dock-mode" role="group" aria-label="Map tools">
+        <UButton
+          color="neutral"
+          size="sm"
+          :variant="annotationMode ? 'outline' : 'solid'"
+          :aria-pressed="!annotationMode"
+          @click="commands.map.changeMode('select')"
+        >Objects</UButton>
+        <UButton
+          color="neutral"
+          size="sm"
+          :variant="annotationMode ? 'solid' : 'outline'"
+          :aria-pressed="annotationMode"
+          aria-label="Annotate map"
+          @click="commands.map.changeMode('annotate')"
+        >Annotations</UButton>
+      </div>
       <div class="workspace-dock-mode" role="group" aria-label="Map interaction mode">
         <UTooltip
           v-for="mode in modes"
           :key="mode.value"
-          :text="mode.shortcut ? `${mode.label} map mode. Focus the map or a map item to use tool shortcuts.` : mode.label"
-          :kbds="mode.shortcut ? [mode.shortcut.toLowerCase()] : undefined"
+          :text="`${mode.label} map mode. Focus the map or a map item to use tool shortcuts.`"
+          :kbds="[mode.shortcut.toLowerCase()]"
           :ui="shortcutTooltipUi"
         >
           <UButton
@@ -41,7 +58,7 @@
         :ui="{ content: 'workspace-add-popover-content' }"
       >
         <UTooltip
-          :text="`Add to map. ${addActive ? `Adding ${props.clusterAddLabel ?? props.creationTypeLabel}. ` : ''}Focus the map or a map item to use tool shortcuts.`"
+          :text="annotationMode ? 'Add an annotation' : 'Add to map'"
           :kbds="['a']"
           :ui="shortcutTooltipUi"
         >
@@ -50,7 +67,7 @@
             color="primary"
             :variant="addActive ? 'solid' : 'outline'"
             size="sm"
-            aria-label="Add to map"
+            :aria-label="annotationMode ? 'Add annotation' : 'Add to map'"
             aria-controls="workspace-add-menu"
             :aria-describedby="props.creationSession || props.clusterAddLabel
               ? 'workspace-map-tool-shortcut-help workspace-dock-add-type'
@@ -74,7 +91,7 @@
             ref="addMenu"
             class="workspace-add-menu"
             role="group"
-            aria-label="Add to map"
+            :aria-label="annotationMode ? 'Add annotation' : 'Add to map'"
             :data-map-obstruction="addOpen ? '' : undefined"
           >
             <slot name="add" :close="closeAdd" />
@@ -131,7 +148,9 @@
       <p id="workspace-map-tool-shortcut-help" class="sr-only" role="note">
         Focus the map or a map item to use these shortcuts: S Select, M Move, and A open Add. Text entry, map controls, and dialogs keep their own keys.
       </p>
-      <slot name="annotations" />
+      <div v-if="annotationMode" class="workspace-dock-annotation-details">
+        <slot name="annotations" />
+      </div>
       <slot name="placement" />
     </div>
   </nav>
@@ -141,6 +160,7 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch, type ComponentPublicInstance } from 'vue'
 import { useEditorUiStore } from '../stores/editor-ui'
 import { useEditorCommands } from '../composables/editor-workflows/editor-command-context'
+import { isAnnotationMode } from '../composables/editor-workflows/types'
 import type {
   SystemObjectMoveCandidate,
   SystemCreationSession,
@@ -217,11 +237,11 @@ const emit = defineEmits<{
 const store = useEditorUiStore()
 const commands = useEditorCommands()
 
-const modes: Array<{ value: 'select' | 'move' | 'annotate'; label: string; shortcut?: string; icon: string }> = [
-  { value: 'select', label: 'Select', shortcut: 'S', icon: 'i-lucide-mouse-pointer-2' },
-  { value: 'move', label: 'Move', shortcut: 'M', icon: 'i-lucide-move' },
-  { value: 'annotate', label: 'Annotate map', icon: 'i-lucide-pencil-ruler' },
-]
+const annotationMode = computed(() => isAnnotationMode(store.mapMode))
+const modes = computed(() => [
+  { value: annotationMode.value ? 'annotate' : 'select', label: 'Select', shortcut: 'S', icon: 'i-lucide-mouse-pointer-2' },
+  { value: annotationMode.value ? 'move-annotation' : 'move', label: 'Move', shortcut: 'M', icon: 'i-lucide-move' },
+] as const)
 const shortcutTooltipUi = {
   content: 'workspace-map-shortcut-tooltip-content',
   text: 'workspace-map-shortcut-tooltip-text',
@@ -450,7 +470,7 @@ function openAddChooserFromKeyboard(): void {
   })
 }
 
-defineExpose({ openAddChooserFromKeyboard })
+defineExpose({ openAddChooserFromKeyboard, focusAddTrigger: () => addTriggerElement()?.focus() })
 </script>
 
 <style scoped>
@@ -468,6 +488,34 @@ defineExpose({ openAddChooserFromKeyboard })
 
 .workspace-dock-mode {
   flex-wrap: wrap;
+}
+
+.workspace-dock-tools:has(.workspace-dock-annotation-details:not(:empty)) {
+  max-width: min(38rem, calc(100vw - 26rem));
+  justify-content: center;
+}
+
+.workspace-dock-annotation-details {
+  flex-basis: 100%;
+  min-width: 0;
+  border-top: 1px solid var(--line-soft);
+  padding-top: 0.35rem;
+}
+
+.workspace-dock-annotation-details:empty {
+  display: none;
+}
+
+.workspace-dock-annotation-details :deep(.workspace-dock-placement-controls) {
+  justify-content: center;
+  border-left: 0;
+  padding-left: 0;
+}
+
+@media (max-width: 760px), (max-height: 600px) {
+  .workspace-dock-tools:has(.workspace-dock-annotation-details:not(:empty)) {
+    max-width: calc(100vw - 2rem);
+  }
 }
 
 :global(.workspace-map-shortcut-tooltip-content) {

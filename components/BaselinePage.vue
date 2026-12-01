@@ -355,6 +355,21 @@
               @keyboard-add-escape="restoreMapFocusAfterKeyboardAdd"
             >
               <template #add="{ close }">
+                <section v-if="annotationMode" class="object-palette" aria-label="Annotation creation">
+                  <div class="object-palette-controls">
+                    <UButton
+                      v-for="tool in annotationTools"
+                      :key="tool.kind"
+                      size="sm"
+                      color="neutral"
+                      variant="outline"
+                      :icon="tool.icon"
+                      :disabled="annotations.busy.value"
+                      @click="startAnnotation(tool.kind, close)"
+                    >{{ tool.label }}</UButton>
+                  </div>
+                </section>
+                <template v-else>
                 <ObjectPalette
                   v-model:active-family="objectPaletteActiveFamily"
                   :saving="saveState === 'saving'"
@@ -388,10 +403,11 @@
                     </UButton>
                   </div>
                 </section>
+                </template>
               </template>
               <template #annotations>
                 <AnnotationToolControls
-                  v-if="mapMode === 'annotate'"
+                  v-if="annotationMode && (annotations.draft.value || annotations.saved.value.length || annotations.error.value)"
                   :annotations="annotations.saved.value"
                   :draft="annotations.draft.value"
                   :owner-name="annotations.ownerName.value"
@@ -399,7 +415,6 @@
                   :busy="annotations.busy.value"
                   :error="annotations.error.value"
                   :can-finish="annotations.canFinish.value"
-                  @start="startAnnotation"
                   @edit="annotations.editSelected"
                   @move-point="moveAnnotationPoint"
                   @finish="annotations.finish"
@@ -410,6 +425,7 @@
                   @set-publication="annotations.setSelectedPublication"
                   @remove="annotations.removeSelected"
                   @cancel="annotations.cancel"
+                  @focus-add="workspaceDockRef?.focusAddTrigger()"
                 />
               </template>
               <template #placement>
@@ -510,6 +526,10 @@
                     :system-object-transfer-map-lease="transferMapPlacementLease"
                     :feedback-element="workspaceFeedbackRef"
                     @annotation-point="annotations.placePoint"
+                    @annotation-hit="selectMapAnnotation"
+                    @annotation-handle="moveAnnotationPoint"
+                    @finish-annotation="annotations.finish"
+                    @annotation-context="openAnnotationMenu"
                     @select-cluster-system="selectClusterSystem"
                     @move-select-cluster-system="selectClusterSystem($event, false)"
                     @select-continuous-object="(systemId: string, objectId: string, openInspector?: boolean) => inspectContinuousTarget({ kind: 'object', systemId, objectId }, openInspector)"
@@ -696,6 +716,16 @@
           @delete="deleteEntityFromMenu"
           @dismiss="publicationControls.closeMenu()"
         />
+        <AnnotationContextMenu
+          :point="annotationMenuPoint"
+          :shared="selectedMapAnnotation?.playerShared ?? false"
+          @edit="annotations.editSelected"
+          @move="moveAnnotationFromMenu"
+          @visibility="annotations.setSelectedPublication"
+          @remove="annotations.removeSelected"
+          @dismiss="annotationMenuPoint = null"
+          @return-focus="mapControls.focusActiveMap"
+        />
       </section>
     </main>
 
@@ -787,7 +817,8 @@ import type { DropdownMenuItem } from '@nuxt/ui'
 import { catalogueTypes, projectPlayerCluster, routeContentsFor, type CatalogueObjectTransferReview, type CatalogueTransferSource, type CatalogueSubtype, type JumpRoute, type LocalWorkspace, type ObjectFamily, type Point, type SystemFrameInsets } from '../domain/workspace'
 import { validName } from '../domain/workspace-validation'
 import type { CurrentPlayerMapScene } from '../domain/player-scene'
-import type { EntityCommand, SearchPresentationSettlement, SelectMapObjectDragContext, SystemCreationCandidate, SystemCreationType } from '../composables/editor-workflows/types'
+import type { EntityCommand, MapInteractionMode, SearchPresentationSettlement, SelectMapObjectDragContext, SystemCreationCandidate, SystemCreationType } from '../composables/editor-workflows/types'
+import { isAnnotationMode } from '../composables/editor-workflows/types'
 import {
   createContinuousObjectAddRequestLease,
   selectContinuousObjectAddCandidate,
@@ -835,6 +866,7 @@ import GoogleDriveBackupButton from './GoogleDriveBackupButton.vue'
 import GoogleDriveRestoreButton from './GoogleDriveRestoreButton.vue'
 import WorkspaceMapHelp from './WorkspaceMapHelp.vue'
 import AnnotationToolControls from './AnnotationToolControls.vue'
+import AnnotationContextMenu from './AnnotationContextMenu.vue'
 
 const {
   workspace,
@@ -950,7 +982,19 @@ const {
   mutations, status: historyStatus, entries: historyEntries, capacityRequest: historyCapacityRequest, traversalError: historyTraversalError,
   resolveCapacity: resolveHistoryCapacity, undo: undoWorkspace, redo: redoWorkspace,
 } = history
-const annotations = useMapAnnotations(workspace, mutations, () => editorUi.mapMode === 'annotate')
+const annotationMode = computed(() => isAnnotationMode(editorUi.mapMode))
+const annotations = useMapAnnotations(workspace, mutations, () => annotationMode.value)
+const annotationMenuPoint = shallowRef<Point | null>(null)
+const selectedMapAnnotation = computed(() => annotations.saved.value.find(annotation => annotation.id === annotations.selectedId.value))
+watch(() => [editorUi.mapMode, workspace.value?.id, workspace.value?.cluster.id], () => { annotationMenuPoint.value = null })
+
+const annotationTools = [
+  { kind: 'rectangle', label: 'Draw rectangle', icon: 'i-lucide-square' },
+  { kind: 'circle', label: 'Draw circle', icon: 'i-lucide-circle' },
+  { kind: 'line', label: 'Draw line', icon: 'i-lucide-slash' },
+  { kind: 'polygon', label: 'Draw polygon', icon: 'i-lucide-pentagon' },
+  { kind: 'text', label: 'Place text', icon: 'i-lucide-type' },
+] as const
 const chartNamesDialog = ref<InstanceType<typeof ChartNamesDialog> | null>(null)
 const chartDetailsEditor = ref<InstanceType<typeof ChartDetailsEditor> | null>(null)
 const workspaceMapChrome = ref<InstanceType<typeof WorkspaceMapChrome> | null>(null)
@@ -1800,7 +1844,7 @@ const addOwnerChoiceIds = computed(() => (
   pendingOrbitAdd.value?.owners ?? pendingContinuousObjectAdd.value?.request.owners ?? []
 ).map(owner => owner.systemId))
 let continuousObjectAddChoiceId = 0
-const workspaceDockRef = ref<{ openAddChooserFromKeyboard(): void } | null>(null)
+const workspaceDockRef = ref<{ openAddChooserFromKeyboard(): void, focusAddTrigger(): void } | null>(null)
 const keyboardAddOriginMapKey = ref<string | null>(null)
 const continuousObjectCreationType = computed<SystemCreationType | null>(() => activeView.value === 'cluster' && continuousObjectAddType.value
   ? { kind: 'object', subtype: continuousObjectAddType.value }
@@ -1872,7 +1916,7 @@ watch(
 )
 watch([creationSession, clusterAddType, continuousObjectAddType, orbitAddArmed], ([creationIntent, clusterIntent, objectIntent, orbitIntent]) => {
   if (!creationIntent && !clusterIntent && !objectIntent && !orbitIntent) return
-  if (mapMode.value === 'annotate') editorUi.setMode('select')
+  if (annotationMode.value) editorUi.setMode('select')
   cancelMapMove()
 }, { flush: 'sync' })
 watch(() => workspace.value, current => {
@@ -2304,19 +2348,42 @@ function resolveAnnotationTransition(isCurrent: () => boolean = () => true): Pro
     : Promise.resolve(ownsTransition())
 }
 
-async function changeMapMode(mode: 'select' | 'move' | 'annotate', isCurrent: () => boolean = () => true): Promise<void> {
+async function changeMapMode(mode: Exclude<MapInteractionMode, 'navigate'>, isCurrent: () => boolean = () => true): Promise<void> {
   if (!await beforeWorkspaceOperation()) return
   if (!isCurrent()) return
-  if (mode === 'annotate' && standaloneImportPlacementEnabled.value) return
+  if (isAnnotationMode(mode) && standaloneImportPlacementEnabled.value) return
   if ((creationSession.value || clusterAddType.value || continuousObjectAddType.value || orbitAddArmed.value)
     && !await quitSystemAdd()) return
   if (!isCurrent()) return
   await setMapMode(mode, isCurrent)
 }
 
-function startAnnotation(kind: AnnotationKind): void {
+async function startAnnotation(kind: AnnotationKind, close: () => void): Promise<void> {
+  close()
+  if (!await resolveAnnotationTransition() || !annotationMode.value) return
   annotations.start(kind)
   mapControls.focusActiveMap()
+}
+
+function selectMapAnnotation(id: string, anchor?: Point): void {
+  if (annotations.busy.value || annotations.draft.value) return
+  annotations.selectedId.value = id
+  if (mapMode.value === 'move-annotation') annotations.startMove(anchor)
+}
+
+function openAnnotationMenu(id: string, point: Point): void {
+  if (annotations.busy.value || annotations.draft.value) return
+  annotations.selectedId.value = id
+  annotationMenuPoint.value = point
+}
+
+async function moveAnnotationFromMenu(): Promise<void> {
+  const id = annotations.selectedId.value
+  const source = workspace.value
+  const isCurrent = () => annotations.selectedId.value === id && workspace.value === source
+  annotationMenuPoint.value = null
+  await changeMapMode('move-annotation', isCurrent)
+  if (isCurrent() && mapMode.value === 'move-annotation') annotations.startMove()
 }
 
 function moveAnnotationPoint(index: number): void {
@@ -2326,7 +2393,7 @@ function moveAnnotationPoint(index: number): void {
 
 async function handleAddEscape(event: KeyboardEvent): Promise<void> {
   if (event.key !== 'Escape' || event.defaultPrevented
-    || document.querySelector('[role="listbox"][data-state="open"]')) return
+    || document.querySelector('[role="listbox"][data-state="open"], .marker-color-chooser')) return
   if (!mapKeyboardOverlayOpen.value && annotations.draft.value && !annotations.busy.value) {
     event.preventDefault()
     annotations.cancel()
@@ -2858,7 +2925,7 @@ const {
 } = workspaceFiles
 
 watch(standaloneImportPlacementEnabled, enabled => {
-  if (enabled && mapMode.value === 'annotate') editorUi.setMode('select')
+  if (enabled && annotationMode.value) editorUi.setMode('select')
 }, { flush: 'sync' })
 
 async function handleWorkspaceJsonImport(event: Event): Promise<void> {
@@ -2939,6 +3006,7 @@ const workspaceOverlayAvailable = computed(() => workspace.value !== null
 
 const mapKeyboardOverlayOpen = computed(() => !workspaceOverlayAvailable.value
   || searchOpen.value
+  || annotationMenuPoint.value !== null
   || publicationMenuRequest.value !== null
   || googleDriveBackupDialogOpen.value)
 

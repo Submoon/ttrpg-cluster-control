@@ -402,7 +402,11 @@ export interface MapNavigationHandle extends MapImageExporter {
 }
 
 /** Session-only selection saved for one map visit. */
-export type MapInteractionMode = 'navigate' | 'select' | 'move' | 'annotate'
+export type MapInteractionMode = 'navigate' | 'select' | 'move' | 'annotate' | 'move-annotation'
+
+export function isAnnotationMode(mode: MapInteractionMode): boolean {
+  return mode === 'annotate' || mode === 'move-annotation'
+}
 /** Ownership of the pointer gesture that admitted an object drop in Select mode. */
 export interface SelectMapObjectDragContext {
   readonly selectedObjectIds: readonly string[]

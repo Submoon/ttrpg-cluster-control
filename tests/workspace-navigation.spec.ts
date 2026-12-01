@@ -43,8 +43,9 @@ test('one Warden camera retains selection and focus through semantic zoom, Fit, 
   await expect(scene).not.toHaveAttribute('transform', initialCamera)
 
   const dock = workspaceNavigation(page)
-  await modeGroup.getByRole('button', { name: 'Annotate map' }).click()
-  await dock.getByRole('button', { name: 'Draw rectangle', exact: true }).click()
+  await dock.getByRole('button', { name: 'Annotate map' }).click()
+  await dock.getByRole('button', { name: 'Add annotation', exact: true }).click()
+  await page.getByRole('group', { name: 'Add annotation' }).getByRole('button', { name: 'Draw rectangle', exact: true }).click()
   const frame = map.locator(`.continuous-warden-system[data-system-id="${systemId}"] .continuous-warden-system-envelope`)
   await expect(frame).toHaveClass(/is-detailed/)
   // Measure the click against the settled detail frame after the Center animation.
@@ -77,7 +78,7 @@ test('one Warden camera retains selection and focus through semantic zoom, Fit, 
   const markBounds = await annotation.boundingBox()
   expect(markBounds && markBounds.x + markBounds.width).toBeGreaterThan(frameBefore.x + frameBefore.width)
   expect(await frame.boundingBox()).toEqual(frameBefore)
-  await selectMode.click()
+  await dock.getByRole('button', { name: 'Objects', exact: true }).click()
   await expect(star).toHaveAttribute('aria-pressed', 'false')
   await page.mouse.click(coveredPoint.x, coveredPoint.y)
   await expect(star).toHaveAttribute('aria-pressed', 'true')

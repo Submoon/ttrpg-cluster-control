@@ -75,6 +75,9 @@
       :initial-viewport="props.initialViewport"
       touch-navigation
       @annotation-point="(point, zoneAtPointId, ownerLocalPoint) => emit('annotation-point', point, zoneAtPointId, ownerLocalPoint)"
+      @annotation-hit="(id, anchor) => emit('annotation-hit', id, anchor)"
+      @annotation-handle="emit('annotation-handle', $event)"
+      @finish-annotation="emit('finish-annotation')"
       @activate-system="handleSystemActivation"
       @select-object="(systemId, objectId) => emit('select-continuous-object', systemId, objectId, props.mode !== 'move')"
       @select-route-object="(routeId, objectId) => emit('select-route-object', routeId, objectId)"
@@ -224,6 +227,7 @@ import type {
 } from '../composables/editor-workflows/types'
 import type { WardenClusterMapPresentation, WardenSystemMapPresentation } from './maps/warden-map-presentation'
 import type { EntityCommand } from '../composables/editor-workflows/types'
+import { isAnnotationMode } from '../composables/editor-workflows/types'
 import type {
   OrbitAdjustmentInput,
   OrbitAdjustmentIntent,
@@ -351,6 +355,10 @@ const emit = defineEmits<{
   'move-unresolved-exit': [id: string, position: Point]
   'move-target': [point: Point]
   'annotation-point': [point: Point, zoneAtPointId?: string, ownerLocalPoint?: Point]
+  'annotation-hit': [id: string, anchor?: Point]
+  'annotation-handle': [index: number]
+  'finish-annotation': []
+  'annotation-context': [id: string, point: Point]
   'move-nudge': [delta: Point]
   'cancel-map-move': []
   'cluster-target': [point: Point, systemIds: string[]]
@@ -1554,7 +1562,7 @@ function onContextMenuCapture(event: MouseEvent): void {
 }
 
 function publicationTargetAt(target: EventTarget | null): { target: EntityContextTarget; mark: SVGElement } | null {
-  if (props.mode === 'annotate' || props.moveTargeting || props.clusterChooserOpen
+  if (isAnnotationMode(props.mode) || props.moveTargeting || props.clusterChooserOpen
     || props.clusterMoveTargeting
     || (props.activeView === 'cluster' && props.clusterAddType != null)
     || (props.activeView === 'cluster' && props.continuousMap && props.creationType != null)
@@ -1648,6 +1656,13 @@ function showPublicationMenu(
 }
 
 function openPublicationMenu(target: EventTarget | null, point: { x: number; y: number }): boolean {
+  if (isAnnotationMode(props.mode) && !props.annotationDraft && !props.keyboardOwnedOverlayOpen && target instanceof Element) {
+    const id = target.closest('[data-annotation-id]')?.getAttribute('data-annotation-id')
+    if (id) {
+      emit('annotation-context', id, point)
+      return true
+    }
+  }
   const candidate = publicationTargetAt(target)
   if (!candidate) return false
   const lease = commands.publication.openMenu({

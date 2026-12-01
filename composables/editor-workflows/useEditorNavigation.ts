@@ -8,6 +8,7 @@ import { routeContentsFor,
 } from '../../domain/workspace'
 import type { EditorUiSelection, InspectedMapTarget, useEditorUiStore } from '../../stores/editor-ui'
 import type { EntityCommand, MapHistoryTarget, MapInteractionMode, SearchPresentationSettlement, TransitionOptions } from './types'
+import { isAnnotationMode } from './types'
 import type { WorkspaceHistoryTraversalContext, WorkspaceMutationTarget } from './workspace-mutations'
 import type { useEditorMapControls } from './useEditorMapControls'
 import type { useChartNamesSession } from './useChartNamesSession'
@@ -163,9 +164,10 @@ export function useEditorNavigation(options: {
     invalidatePendingSearchReveal()
     if (options.beforeWorkspaceOperation && !await options.beforeWorkspaceOperation()) return false
     if (!isCurrent()) return false
-    if (store.mapMode === 'annotate' && mode !== 'annotate') {
+    const startingMode = store.mapMode
+    if (isAnnotationMode(startingMode) && mode !== startingMode) {
       const startingStamp = navigationContextStamp()
-      const stillOwnsMode = () => isCurrent() && navigationContextStamp() === startingStamp && store.mapMode === 'annotate'
+      const stillOwnsMode = () => isCurrent() && navigationContextStamp() === startingStamp && store.mapMode === startingMode
       if (!await transitions.resolveTransition({
         leaveChart: false, leaveEntitySession: false, leaveRouteSession: false,
       }, stillOwnsMode) || !stillOwnsMode()) return false

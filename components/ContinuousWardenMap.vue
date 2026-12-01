@@ -363,20 +363,22 @@
       </template>
       <g class="cluster-map-content" :transform="cameraTransform">
         <MapAnnotationLayer
+          v-if="!annotationMode"
           :annotations="props.cluster.annotations"
           :suppressed-id="props.annotationDraft?.editingId"
           :selected-id="props.selectedAnnotationId"
           :screen-scale="svgPixelScale * viewport.k"
         />
-        <MapAnnotationLayer
-          v-for="{ system, projection } in annotationZoneLayers"
-          :key="system.id"
-          :transform="systemTransform(projection)"
-          :annotations="system.annotations"
-          :suppressed-id="props.annotationDraft?.editingId"
-          :selected-id="props.selectedAnnotationId"
-          :screen-scale="svgPixelScale * viewport.k * projection.scale"
-        />
+        <template v-if="!annotationMode">
+          <MapAnnotationLayer
+            v-for="{ system, projection } in annotationZoneLayers"
+            :key="system.id"
+            :transform="systemTransform(projection)"
+            :annotations="system.annotations"
+            :selected-id="props.selectedAnnotationId"
+            :screen-scale="svgPixelScale * viewport.k * projection.scale"
+          />
+        </template>
         <g class="cluster-map-items">
           <g
             v-if="landingBranchPreview"
@@ -531,6 +533,26 @@
             </foreignObject>
           </template>
         </g>
+      <g v-if="annotationMode" :transform="cameraTransform">
+        <MapAnnotationLayer
+          :interactive="!props.annotationDraft"
+          :suppressed-id="props.annotationDraft?.editingId"
+          :selected-id="props.selectedAnnotationId"
+          :annotations="props.cluster.annotations"
+          :screen-scale="svgPixelScale * viewport.k"
+        />
+        <MapAnnotationLayer
+          v-for="{ system, projection } in annotationZoneLayers"
+          :key="system.id"
+          :interactive="!props.annotationDraft"
+          :suppressed-id="props.annotationDraft?.editingId"
+          :selected-id="props.selectedAnnotationId"
+          :data-annotation-system-id="system.id"
+          :transform="systemTransform(projection)"
+          :annotations="system.annotations"
+          :screen-scale="svgPixelScale * viewport.k * projection.scale"
+        />
+      </g>
       <g v-if="props.annotationDraft" :transform="cameraTransform">
         <MapAnnotationLayer
           v-if="annotationDraftProjection"
@@ -577,6 +599,7 @@ import { orbitGeometrySource } from '../utils/orbit-geometry-source'
 import { measureSystemObjectBranchBounds, resolveSystemObjectBranch } from '../utils/system-object-branch'
 import { continuousOrbitKeyboardChange } from '../utils/continuous-orbit-interaction'
 import type { EntityCommand, MapHistoryTarget, MapInteractionMode, OrbitCenterMoveCandidate, OrbitCreationMapPreview, SelectMapObjectDragContext, SystemCreationCandidate, SystemCreationType, SystemObjectMoveTarget } from '../composables/editor-workflows/types'
+import { isAnnotationMode } from '../composables/editor-workflows/types'
 import type { OrbitAdjustmentInput, OrbitAdjustmentPreview } from '../composables/editor-workflows/continuous-orbit-adjustments'
 import type { StandaloneImportPlacementView } from '../composables/useWorkspaceFiles'
 import type { AnnotationDraft } from '../composables/editor-workflows/useMapAnnotations'
@@ -760,6 +783,9 @@ const emit = defineEmits<{
   'move-unresolved-exit': [routeId: string, position: Point]
   'move-target': [point: Point]
   'annotation-point': [point: Point, zoneAtPointId?: string, ownerLocalPoint?: Point]
+  'annotation-hit': [id: string, anchor?: Point]
+  'annotation-handle': [index: number]
+  'finish-annotation': []
   'standalone-import-placement-anchor': [anchor: Point]
   'editing-gesture-change': [active: boolean]
   'viewport-change': [viewport: MapViewport]
@@ -767,6 +793,7 @@ const emit = defineEmits<{
 
 const svgElement = ref<SVGSVGElement | null>(null)
 const annotationCursor = shallowRef<Point | null>(null)
+const annotationMode = computed(() => isAnnotationMode(props.mode))
 const mapDom = useWardenMapDom({
   getRoot: () => svgElement.value,
   getUsableClientRect: () => props.getUsableClientRect?.(),
@@ -3011,7 +3038,7 @@ function onOrbitAdjustmentKeydown(event: KeyboardEvent): boolean {
 
 function onWheelCapture(event: WheelEvent): void {
   touchCameraNavigation.clearDoubleTap()
-  if (props.mode !== 'annotate' && !props.standaloneImportPlacementEnabled && event.ctrlKey && event.deltaY !== 0
+  if (!annotationMode.value && !props.standaloneImportPlacementEnabled && event.ctrlKey && event.deltaY !== 0
     && props.creationType == null && props.clusterAddType == null && !props.clusterChooserOpen
     && !props.moveTargeting && !props.clusterMoveTargeting) {
     const hit = orbitTargetAtTarget(event.target)
@@ -4163,7 +4190,7 @@ function onPointerDownCapture(event: PointerEvent): void {
   clearOwnedGestureClickSuppression()
   takePendingMapClickTarget()
   routeDragGeneration += 1
-  if (props.mode === 'annotate') return
+  if (annotationMode.value) return
   const routeObject = routeObjectTargetAt(event.target)
   const element = svgElement.value
   if (routeObject) {
@@ -4260,9 +4287,9 @@ function startSystemNameDrag(event: PointerEvent, element: SVGSVGElement, system
 }
 
 function onPointerMoveCapture(event: PointerEvent): void {
-  if (props.mode === 'annotate') {
+  if (annotationMode.value) {
     const drawing = props.annotationDraft
-    const previewPoint = drawing?.points.length && (!drawing.finished || drawing.movingPoint !== null)
+    const previewPoint = drawing?.points.length && (!drawing.finished || drawing.movingPoint !== null || drawing.translationOrigin)
     annotationCursor.value = previewPoint && event.pointerType !== 'touch' && !event.buttons ? cameraPoint(event) : null
     return
   }
@@ -4489,14 +4516,24 @@ function onClickCapture(event: MouseEvent): void {
     }
     return
   }
-  if (props.mode === 'annotate') {
+  if (annotationMode.value) {
     event.preventDefault()
     event.stopImmediatePropagation()
-    if (props.keyboardOwnedOverlayOpen || !props.annotationDraft
+    if (props.keyboardOwnedOverlayOpen
       || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return
     const point = cameraPoint(event)
+    const target = event.target instanceof Element ? event.target : null
     annotationCursor.value = null
-    if (point) emitAnnotationPoint(point)
+    if (props.annotationDraft) {
+      const handleIndex = target?.closest('[data-annotation-point-index]')?.getAttribute('data-annotation-point-index')
+      if (handleIndex != null) emit('annotation-handle', Number(handleIndex))
+      else if (target?.closest('[data-annotation-close-polygon]')) emit('finish-annotation')
+      else if (point) emitAnnotationPoint(point)
+    } else {
+      const id = target?.closest('[data-annotation-id]')?.getAttribute('data-annotation-id')
+      const systemId = target?.closest('[data-annotation-system-id]')?.getAttribute('data-annotation-system-id')
+      if (id) emit('annotation-hit', id, point && systemId ? annotationPointInZone(point, systemId) : point ?? undefined)
+    }
     return
   }
   if (props.moveTargeting || props.clusterMoveTargeting) {
@@ -4573,7 +4610,7 @@ function onClickCapture(event: MouseEvent): void {
 
 function onKeydownCapture(event: KeyboardEvent): void {
   if (event.defaultPrevented) return
-  if (props.mode === 'annotate') {
+  if (annotationMode.value) {
     if (event.key === 'Enter' || event.key === ' ') {
       event.preventDefault()
       event.stopImmediatePropagation()
