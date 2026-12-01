@@ -91,7 +91,7 @@ test('a Warden downloads the Cluster overview and the named Zone interior', asyn
     { shape: 'polygon', text: 'Shared corridor', color: 'rgb(139, 84, 191)', halo: 'rgb(12, 23, 25)' },
   ])
   await page.getByRole('button', { name: 'Inspect', exact: true }).click()
-  await inspector.getByRole('button', { name: 'Cancel', exact: true }).click()
+  await inspector.getByRole('button', { name: 'Discard changes', exact: true }).click()
   await hideWorkspaceInspector(page)
   await tools.getByRole('button', { name: 'Select', exact: true }).click()
 

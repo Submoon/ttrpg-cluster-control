@@ -72,7 +72,7 @@
           :inspector-label="annotationMode ? 'Annotation inspector' : inspectorLabel"
           :hierarchy-visible="hierarchyPanelVisible"
           :inspector-visible="inspectorPanelVisible"
-          :entity-inspector-active="!annotationMode && !chartEditing && (inspectorMode === 'system' || Boolean(inspectorRouteObjectContext)) && Boolean(inspectorSelectedObject || inspectorSelectedOrbit)"
+          :entity-inspector-active="annotationMode || (!chartEditing && (inspectorMode === 'system' || Boolean(inspectorRouteObjectContext)) && Boolean(inspectorSelectedObject || inspectorSelectedOrbit))"
           :route-session-active="!chartEditing && activeView === 'cluster' && routeSession !== null"
           :compact-modal-open="compactPanelPresentationOpen"
           :compact-panel="compactPanel"
@@ -644,6 +644,7 @@
               :error="annotations.placementInstruction.value ? '' : annotations.error.value"
               :can-save="annotations.canSave.value"
               :can-remove-vertex="annotations.canRemoveVertex.value"
+              @hide="closePanel('inspector')"
               @edit="editSelectedAnnotation"
               @move="activateAnnotationMove"
               @select-vertex="annotations.selectVertex"
@@ -654,7 +655,23 @@
               @set-publication="annotations.setSelectedPublication"
               @remove="annotations.removeSelected"
               @cancel="annotations.cancel"
-            />
+            >
+              <template v-if="isCompactViewport" #feedback>
+                <WorkspaceFeedback
+                  :active="inspectorPanelVisible"
+                  :has-chart-name-draft="hasChartNameDraft"
+                  :has-uncommitted-names="hasUncommittedNames"
+                  :save-state="saveState"
+                  :save-message="saveMessage"
+                  :save-error="saveError"
+                  :export-error="exportError"
+                  @resume-chart-draft="beginChartNamesEdit()"
+                  @retry-save="retryLatestSave"
+                  @export-current-json="downloadClusterJson"
+                  @recovery-details-open-change="recoveryDetailsOpen = $event"
+                />
+              </template>
+            </AnnotationInspector>
             <MapInspector
               v-else
               :mode="inspectorMode"
@@ -754,7 +771,7 @@
         />
         <AnnotationContextMenu
           :point="annotationMenuPoint"
-          :shared="selectedMapAnnotation?.playerShared ?? false"
+          :shared="annotations.selectedPublication.value"
           :selection-count="annotations.selectedIds.value.length"
           @edit="editSelectedAnnotation"
           @move="activateAnnotationMove"

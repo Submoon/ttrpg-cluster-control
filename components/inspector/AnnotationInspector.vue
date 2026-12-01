@@ -1,80 +1,38 @@
 <template>
-  <section class="grid min-h-0 content-start gap-4 overflow-auto px-4 pb-4" aria-label="Annotation details">
-    <div class="panel-heading">
-      <h2 class="m-0 break-words text-xl">{{ title }}</h2>
-      <p v-if="ownerName" class="empty-copy mt-1 mb-0">{{ ownerName }}</p>
-    </div>
-
-    <template v-if="draft">
-      <template v-if="draft.finished">
-        <UFormField :label="draft.kind === 'text' ? 'Annotation text' : 'Annotation label'" :required="draft.kind === 'text'">
-          <UInput
-            ref="labelInput"
-            :model-value="draft.label"
-            :placeholder="draft.kind === 'text' ? 'Text on the map' : 'Optional'"
-            :maxlength="MAX_ANNOTATION_LABEL_LENGTH"
-            :disabled="busy"
-            class="w-full"
-            @update:model-value="emit('label', String($event))"
-            @keydown.enter.prevent="canSave && emit('save')"
+  <section class="entity-inspector" aria-label="Annotation details">
+    <header class="entity-inspector-header">
+      <div class="min-w-0">
+        <p v-if="annotationKind" class="section-kicker">{{ annotationKindName(annotationKind) }} annotation</p>
+        <h2 class="object-title mt-2 mb-1 [overflow-wrap:anywhere] text-[1.45rem]">
+          <span
+            v-if="draft || annotation"
+            class="mr-2 inline-block size-3 rounded-full border border-[var(--line-strong)] align-middle"
+            :style="{ backgroundColor: draft?.color ?? annotation?.color }"
+            aria-hidden="true"
           />
-        </UFormField>
-        <UFormField label="Annotation color">
-          <MarkerColorField
-            :model-value="draft.color === DEFAULT_ANNOTATION_COLOR ? null : draft.color"
-            :default-color="DEFAULT_ANNOTATION_COLOR"
-            trigger-id="annotation-color"
-            hex-input-id="annotation-hex-color"
-            label="Annotation color"
-            :disabled="busy"
-            @update:model-value="emit('color', $event ?? DEFAULT_ANNOTATION_COLOR)"
-          />
-        </UFormField>
-        <div v-if="draft.editingId" class="grid gap-2 border-y border-[var(--line-soft)] py-3">
-          <p class="empty-copy m-0">{{ vertexInstructions }}</p>
-          <USelect
-            :model-value="draft.selectedVertex ?? undefined"
-            :items="vertexChoices"
-            :aria-label="hasVertices ? 'Select vertex' : 'Select point'"
-            :placeholder="hasVertices ? 'Select a vertex' : 'Select a point'"
-            size="sm"
-            :disabled="busy"
-            @update:model-value="emit('select-vertex', $event)"
-          />
-          <UButton
-            v-if="hasVertices"
-            class="justify-self-start"
-            size="sm"
-            color="error"
-            variant="ghost"
-            :disabled="busy || !canRemoveVertex"
-            @click="emit('remove-vertex')"
-          >Remove vertex</UButton>
-        </div>
-      </template>
-      <p v-else class="empty-copy m-0">Place the points on the map.</p>
-
-      <div class="flex flex-wrap gap-2">
-        <UButton
-          v-if="draft.finished"
-          size="sm"
-          color="primary"
-          :loading="busy"
-          :disabled="busy || !canSave"
-          @click="emit('save')"
-        >
-          {{ draft.editingId ? 'Apply changes' : 'Save annotation' }}
-        </UButton>
-        <UButton size="sm" color="neutral" variant="ghost" :disabled="busy" @click="emit('cancel')">Cancel</UButton>
+          <span>{{ title }}</span>
+        </h2>
+        <p v-if="ownerName" class="entity-inspector-subtitle m-0">{{ ownerName }}</p>
       </div>
-    </template>
-    <template v-else-if="annotation">
-      <div class="grid gap-3 border-y border-[var(--line-soft)] py-3 text-sm">
-        <span v-if="annotation.label" class="flex items-center gap-2">
-          <span class="size-3 rounded-full border border-[var(--line-strong)]" :style="{ backgroundColor: annotation.color }" aria-hidden="true" />
-          <span>{{ annotationKindName(annotation.geometry.kind) }}</span>
-        </span>
-        <div class="grid gap-1">
+      <UButton
+        class="workspace-control panel-close-button shrink-0"
+        color="neutral"
+        variant="outline"
+        size="sm"
+        type="button"
+        icon="i-lucide-x"
+        aria-label="Hide inspector"
+        @click="emit('hide')"
+      />
+    </header>
+
+    <form id="annotation-inspector-form" class="entity-inspector-body" novalidate @submit.prevent="canSave && !busy && emit('save')">
+      <p v-if="error" class="m-0 text-sm error-text" role="alert">{{ error }}</p>
+      <section v-if="draft?.finished || annotation && !draft" class="entity-inspector-section" aria-labelledby="annotation-properties-heading">
+        <div class="entity-inspector-section-heading">
+          <h3 id="annotation-properties-heading">Details</h3>
+        </div>
+        <div v-if="annotation && !draft" class="grid gap-1">
           <span class="section-kicker">CONFIGURED VISIBILITY</span>
           <div class="flex flex-wrap gap-1" role="group" aria-label="Annotation visibility">
             <UButton
@@ -88,36 +46,118 @@
               :disabled="busy"
               class="min-h-9 min-w-[4.5rem] justify-center gap-1 px-2 text-xs"
               size="sm"
+              type="button"
               @click="emit('set-publication', shared)"
             >{{ shared ? 'Shared' : 'Private' }}</UButton>
           </div>
         </div>
-      </div>
-      <div class="flex flex-wrap gap-2">
-        <UButton ref="editButton" icon="i-lucide-pencil" color="primary" variant="soft" size="sm" :disabled="busy" @click="emit('edit')">
-          Edit annotation
-        </UButton>
-        <UButton icon="i-lucide-move" color="neutral" variant="outline" size="sm" :disabled="busy" @click="emit('move')">
+        <fieldset class="entity-inspector-fields" :disabled="busy || !draft">
+          <UFormField :label="annotationKind === 'text' ? 'Annotation text' : 'Annotation label'" :required="annotationKind === 'text'">
+            <UInput
+              ref="labelInput"
+              :model-value="draft?.label ?? annotation?.label"
+              :placeholder="annotationKind === 'text' ? 'Text on the map' : 'Optional'"
+              :maxlength="MAX_ANNOTATION_LABEL_LENGTH"
+              class="w-full"
+              @update:model-value="emit('label', String($event))"
+            />
+          </UFormField>
+          <UFormField label="Annotation color">
+            <MarkerColorField
+              :model-value="annotationColor === DEFAULT_ANNOTATION_COLOR ? null : annotationColor"
+              :default-color="DEFAULT_ANNOTATION_COLOR"
+              trigger-id="annotation-color"
+              hex-input-id="annotation-hex-color"
+              label="Annotation color"
+              :disabled="busy || !draft"
+              @update:model-value="emit('color', $event ?? DEFAULT_ANNOTATION_COLOR)"
+            />
+          </UFormField>
+        </fieldset>
+      </section>
+      <section v-if="draft?.editingId" class="entity-inspector-section" aria-labelledby="annotation-geometry-heading">
+        <div class="entity-inspector-section-heading">
+          <h3 id="annotation-geometry-heading">Geometry</h3>
+        </div>
+        <p class="empty-copy m-0">{{ vertexInstructions }}</p>
+        <USelect
+          :model-value="draft.selectedVertex ?? undefined"
+          :items="vertexChoices"
+          :aria-label="hasVertices ? 'Select vertex' : 'Select point'"
+          :placeholder="hasVertices ? 'Select a vertex' : 'Select a point'"
+          size="sm"
+          :disabled="busy"
+          @update:model-value="emit('select-vertex', $event)"
+        />
+        <UButton
+          v-if="hasVertices"
+          class="justify-self-start"
+          size="sm"
+          color="error"
+          variant="ghost"
+          :disabled="busy || !canRemoveVertex"
+          type="button"
+          @click="emit('remove-vertex')"
+        >Remove vertex</UButton>
+      </section>
+      <p v-else-if="draft && !draft.finished" class="empty-copy m-0">Place the points on the map.</p>
+      <section v-if="annotation && !draft" class="entity-inspector-delete flex flex-wrap gap-2" aria-label="Annotation actions">
+        <UButton class="workspace-control" color="neutral" variant="outline" size="sm" type="button" :disabled="busy" @click="emit('move')">
           Move annotation
         </UButton>
-        <UButton icon="i-lucide-trash-2" color="error" variant="ghost" size="sm" :disabled="busy" @click="emit('remove')">
+        <UButton class="workspace-control" color="error" variant="outline" size="sm" type="button" :disabled="busy" @click="emit('remove')">
           Delete annotation
         </UButton>
-      </div>
-    </template>
-    <UButton
-      v-else-if="selectionCount > 1"
-      class="justify-self-start"
-      icon="i-lucide-move"
-      color="neutral"
-      variant="outline"
-      size="sm"
-      :disabled="busy"
-      @click="emit('move')"
-    >Move selection</UButton>
-    <p v-else class="empty-copy m-0">Select an annotation on the map or in Hierarchy.</p>
+      </section>
+      <p v-else-if="!draft && selectionCount === 0" class="empty-copy m-0">Select an annotation on the map or in Hierarchy.</p>
+    </form>
 
-    <p v-if="error" class="m-0 text-sm error-text" role="alert">{{ error }}</p>
+    <footer v-if="draft || selectionCount || $slots.feedback" class="entity-inspector-footer">
+      <slot name="feedback" />
+      <div class="entity-inspector-footer-actions" :class="{ 'entity-inspector-footer-actions--editing': draft?.finished }">
+        <template v-if="draft">
+          <UButton
+            v-if="draft.finished"
+            class="workspace-control"
+            color="primary"
+            size="sm"
+            type="submit"
+            form="annotation-inspector-form"
+            :loading="busy"
+            :disabled="busy || !canSave"
+          >{{ draft.editingId ? 'Apply changes' : 'Save annotation' }}</UButton>
+          <UButton
+            class="workspace-control"
+            color="neutral"
+            variant="outline"
+            size="sm"
+            type="button"
+            :disabled="busy"
+            @click="emit('cancel')"
+          >{{ draft.editingId ? 'Discard changes' : 'Cancel' }}</UButton>
+        </template>
+        <UButton
+          v-else-if="annotation"
+          ref="editButton"
+          class="workspace-control"
+          color="primary"
+          size="sm"
+          type="button"
+          aria-label="Edit annotation"
+          :disabled="busy"
+          @click="emit('edit')"
+        >Edit</UButton>
+        <UButton
+          v-else-if="selectionCount > 1"
+          class="workspace-control"
+          color="primary"
+          size="sm"
+          type="button"
+          :disabled="busy"
+          @click="emit('move')"
+        >Move selection</UButton>
+      </div>
+    </footer>
   </section>
 </template>
 
@@ -138,6 +178,7 @@ const props = defineProps<{
   canRemoveVertex: boolean
 }>()
 const emit = defineEmits<{
+  hide: []
   edit: []
   move: []
   'select-vertex': [index: number]
@@ -150,11 +191,10 @@ const emit = defineEmits<{
   cancel: []
 }>()
 
+const annotationKind = computed(() => props.draft?.kind ?? props.annotation?.geometry.kind)
+const annotationColor = computed(() => props.draft?.color ?? props.annotation?.color ?? DEFAULT_ANNOTATION_COLOR)
 const title = computed(() => {
-  if (props.draft) {
-    if (props.draft.editingId) return 'Edit annotation'
-    return `New ${annotationKindName(props.draft.kind).toLowerCase()} annotation`
-  }
+  if (props.draft && !props.draft.editingId) return `New ${annotationKindName(props.draft.kind).toLowerCase()} annotation`
   if (props.selectionCount > 1) return `${props.selectionCount} annotations selected`
   return props.annotation?.label || (props.annotation ? annotationKindName(props.annotation.geometry.kind) : 'Annotations')
 })

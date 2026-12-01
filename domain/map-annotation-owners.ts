@@ -26,3 +26,21 @@ export function updateOwnerAnnotations(
     cluster: { ...cluster, systems: cluster.systems.map(candidate => candidate.id === owner.id ? updated : candidate) },
   }
 }
+
+export function updateAnnotationsById(
+  workspace: LocalWorkspace,
+  ids: ReadonlySet<string> | ReadonlyMap<string, unknown>,
+  update: (annotation: MapAnnotation) => MapAnnotation,
+): LocalWorkspace {
+  const { cluster } = workspace
+  const updateMarks = (marks: MapAnnotation[]) => marks.map(mark => ids.has(mark.id) ? update(mark) : mark)
+  return {
+    ...workspace,
+    cluster: {
+      ...cluster,
+      annotations: updateMarks(cluster.annotations),
+      systems: cluster.systems.map(zone => zone.annotations.some(mark => ids.has(mark.id))
+        ? { ...zone, annotations: updateMarks(zone.annotations) } : zone),
+    },
+  }
+}

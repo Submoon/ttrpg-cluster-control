@@ -11,7 +11,7 @@ import {
   type MapAnnotation,
 } from '../../domain/map-annotations'
 import { isMarkerColor } from '../../domain/marker-color'
-import { annotationOwner, updateOwnerAnnotations, type AnnotationOwner } from '../../domain/map-annotation-owners'
+import { annotationOwner, updateAnnotationsById, updateOwnerAnnotations, type AnnotationOwner } from '../../domain/map-annotation-owners'
 import type { LocalWorkspace, Point } from '../../domain/workspace'
 import { isSafeClusterScenePoint } from '../../utils/cluster-map-geometry'
 import type { WorkspaceMutationExecutor, WorkspaceMutationRequest } from './workspace-mutations'
@@ -84,6 +84,13 @@ export function useMapAnnotations(
   const saved = computed(() => {
     const cluster = workspace.value?.cluster
     return cluster ? [...cluster.annotations, ...cluster.systems.flatMap(system => system.annotations)] : []
+  })
+  const selectedPublication = computed(() => {
+    const ids = new Set(selectedIds.value)
+    if (!ids.size) return undefined
+    const selected = saved.value.filter(annotation => ids.has(annotation.id))
+    const value = selected[0]?.playerShared
+    return selected.every(annotation => annotation.playerShared === value) ? value : undefined
   })
   const canFinish = computed(() => {
     const drawing = draft.value
@@ -246,10 +253,6 @@ export function useMapAnnotations(
     const single = annotations.length === 1 ? first : undefined
     const owner = single ? annotationOwner(current, single.id) : null
     const clusterTarget = { kind: 'cluster' as const, id: current.cluster.id }
-    const update = (marks: MapAnnotation[]) => marks.map(mark => {
-      const geometry = moved.get(mark.id)
-      return geometry ? { ...mark, geometry } : mark
-    })
     await commit({
       isCurrent: () => workspace.value === current,
       action: {
@@ -258,15 +261,7 @@ export function useMapAnnotations(
         target: single ? { kind: 'annotation', id: single.id } : clusterTarget,
         parent: single ? (owner?.kind === 'system' ? owner : clusterTarget) : undefined,
       },
-      prepare: next => ({
-        ...next,
-        cluster: {
-          ...next.cluster,
-          annotations: update(next.cluster.annotations),
-          systems: next.cluster.systems.map(zone => zone.annotations.some(mark => moved.has(mark.id))
-            ? { ...zone, annotations: update(zone.annotations) } : zone),
-        },
-      }),
+      prepare: next => updateAnnotationsById(next, moved, mark => ({ ...mark, geometry: moved.get(mark.id)! })),
     })
   }
 
@@ -412,26 +407,25 @@ export function useMapAnnotations(
 
   async function setSelectedPublication(playerShared: boolean): Promise<void> {
     const current = workspace.value
+    const ids = new Set(selectedIds.value)
+    if (!isActive() || !current || !ids.size || draft.value || busy.value || selectedPublication.value === playerShared) return
     const id = selectedId.value
-    if (!isActive() || !current || !id || draft.value || busy.value) return
-    const annotation = saved.value.find(candidate => candidate.id === id)
-    const owner = annotationOwner(current, id)
-    if (!annotation || !owner || annotation.playerShared === playerShared) return
+    const owner = id ? annotationOwner(current, id) : null
+    const clusterTarget = { kind: 'cluster' as const, id: current.cluster.id }
     await commit({
+      isCurrent: () => workspace.value === current,
       action: {
         kind: 'update',
-        label: playerShared ? 'Publish annotation' : 'Unpublish annotation',
-        target: { kind: 'annotation', id },
-        parent: owner.kind === 'system' ? owner : { kind: 'cluster', id: current.cluster.id },
+        label: `${playerShared ? 'Publish' : 'Unpublish'} ${id ? 'annotation' : `${ids.size} annotations`}`,
+        target: id ? { kind: 'annotation', id } : clusterTarget,
+        parent: id ? (owner?.kind === 'system' ? owner : clusterTarget) : undefined,
       },
-      prepare: next => updateOwnerAnnotations(next, owner, annotations => annotations.map(candidate =>
-        candidate.id === id ? { ...candidate, playerShared } : candidate,
-      )),
+      prepare: next => updateAnnotationsById(next, ids, mark => mark.playerShared === playerShared ? mark : { ...mark, playerShared }),
     })
   }
 
   return {
-    draft, saved, selectedId, selectedIds, ownerName, error, busy, canFinish, canSave, canRemoveVertex, placementInstruction,
+    draft, saved, selectedId, selectedIds, selectedPublication, ownerName, error, busy, canFinish, canSave, canRemoveVertex, placementInstruction,
     replaceSelection, toggleSelection, start, editSelected, move, moveVertex, selectVertex, addVertex, removeVertex, placePoint, finish,
     setLabel, setColor, cancel, save, removeSelected, setSelectedPublication,
   }
