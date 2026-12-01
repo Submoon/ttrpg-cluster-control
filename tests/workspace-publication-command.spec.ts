@@ -568,7 +568,35 @@ test('applying a discovery skips deleted Route objects and Jump Routes and confi
   }
 })
 
-test('unavailable discoveries stay pending and workspace replacement cancels an outstanding apply @pure', async () => {
+test('review opens after draft resolution and Apply does not silently change the reviewed draft context @pure', async () => {
+  const harness = createHarness()
+  try {
+    const first = harness.workspace.value!.cluster.systems[0]!
+    await harness.discoveries.stage({ name: 'Arrival' }, { kind: 'zone', id: first.id, publication: 'revealed' })
+    const discovery = harness.workspace.value!.cluster.preparedDiscoveries[0]!
+    harness.store.selectedSystemId = first.id
+    harness.chart.beginAccepted(harness.workspace.value!, first)
+    harness.chart.playerTitle.value = 'Updated survey chart'
+
+    expect(await harness.discoveries.apply(discovery.id)).toMatchObject({ status: 'rejected' })
+    expect(harness.transitions.transitionGuard.value).toBeNull()
+    expect(harness.workspace.value?.cluster.preparedDiscoveries).toMatchObject([{ id: discovery.id }])
+    const ready = harness.discoveries.beginReview(discovery.id)
+    expect(harness.transitions.transitionGuard.value).toBe('chart')
+    await harness.transitions.resolveTransitionChoice('apply')
+    expect(await ready).toBe(true)
+    const reviewed = harness.discoveries.review(discovery.id)!.document
+    expect(reviewed.title).toBe('Updated survey chart')
+
+    expect(await harness.discoveries.apply(discovery.id)).toMatchObject({ status: 'applied' })
+    expect(harness.transitions.transitionGuard.value).toBeNull()
+    expect(projectPlayerCluster(harness.workspace.value!)).toEqual(reviewed)
+  } finally {
+    harness.dispose()
+  }
+})
+
+test('unavailable discoveries stay pending and workspace replacement cancels opening their review @pure', async () => {
   const harness = createHarness()
   try {
     const first = harness.workspace.value!.cluster.systems[0]!
@@ -585,11 +613,11 @@ test('unavailable discoveries stay pending and workspace replacement cancels an 
     harness.store.selectedSystemId = first.id
     harness.chart.beginAccepted(harness.workspace.value!, first)
     harness.chart.clusterName.value = 'Unapplied name'
-    const pending = harness.discoveries.apply(discovery.id)
+    const pending = harness.discoveries.beginReview(discovery.id)
     expect(harness.transitions.transitionGuard.value).toBe('chart')
     harness.workspace.value = { ...harness.workspace.value!, id: 'replacement-workspace' }
     await harness.transitions.resolveTransitionChoice('discard')
-    expect(await pending).toMatchObject({ status: 'rejected', reason: 'cancelled' })
+    expect(await pending).toBe(false)
     expect(harness.workspace.value.cluster.systems[0]?.publication).toBe(first.publication)
     expect(harness.workspace.value.cluster.preparedDiscoveries).toMatchObject([{ id: discovery.id }])
     harness.chart.discard()

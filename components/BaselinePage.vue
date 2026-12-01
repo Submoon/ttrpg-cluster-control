@@ -741,6 +741,7 @@
       :workspace="workspace"
       :commands="workflows.preparedDiscoveries"
       :opener="preparedDiscoveriesOpener"
+      :fallback-focus-target="workspaceMain"
       :suspended="chartNamesDialogOpen || historyCapacityRequest !== null"
       @close="preparedDiscoveriesEntry = null"
     />
@@ -1338,28 +1339,32 @@ async function editEntityFromMenu(): Promise<void> {
   }
 }
 
-async function deleteEntityFromMenu(): Promise<void> {
+async function closePublicationMenuForDialog() {
   const request = publicationMenuRequest.value
   const current = workspace.value
-  if (!request || !current || deletionReview.value) {
-    publicationControls.closeMenu()
-    return
-  }
-
-  const target = { ...request.target }
-  const workspaceId = current.id
-  const clusterId = current.cluster.id
   const menuRevision = publicationMenuRevision
   publicationControls.closeMenu()
+  if (!request || !current) return null
+  const workspaceId = current.id
+  const clusterId = current.cluster.id
 
   await nextTick()
   await publicationContextMenu.value?.whenClosingFocusSettled()
   await nextTick()
 
   if (publicationMenuRevision !== menuRevision + 1 || publicationMenuRequest.value !== null
-    || workspace.value !== current || workspace.value?.id !== workspaceId
-    || workspace.value.cluster.id !== clusterId || deletionReview.value !== null) return
+    || workspace.value !== current || workspace.value.id !== workspaceId || workspace.value.cluster.id !== clusterId) return null
+  return request
+}
 
+async function deleteEntityFromMenu(): Promise<void> {
+  if (deletionReview.value) {
+    publicationControls.closeMenu()
+    return
+  }
+  const request = await closePublicationMenuForDialog()
+  if (!request || deletionReview.value) return
+  const { target } = request
   switch (target.kind) {
     case 'system':
       await openDeletionReview({ kind: 'system', systemId: target.id })
@@ -1384,16 +1389,9 @@ function selectPublicationMenuMode(mode: import('../domain/workspace').Publicati
 }
 
 async function stageDiscoveryFromMenu(): Promise<void> {
-  const request = publicationMenuRequest.value
-  const current = workspace.value
-  if (!request || request.target.kind === 'orbit' || !current) return
+  const request = await closePublicationMenuForDialog()
+  if (!request || request.target.kind === 'orbit' || deletionReview.value) return
   const { kind, id } = request.target
-  const menuRevision = publicationMenuRevision
-  publicationControls.closeMenu()
-  await nextTick()
-  await publicationContextMenu.value?.whenClosingFocusSettled()
-  if (publicationMenuRevision !== menuRevision + 1 || publicationMenuRequest.value !== null
-    || workspace.value?.id !== current.id || workspace.value.cluster.id !== current.cluster.id) return
   openDiscoveryStaging({ kind: kind === 'system' ? 'zone' : kind, id }, request.opener)
 }
 

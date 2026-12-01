@@ -1,6 +1,8 @@
 import { expect, test } from '@playwright/test'
 import { reviewPreparedDiscovery } from '../domain/player-discovery-review'
-import { addStarSystem, createLocalWorkspace, createSystemObject, projectPlayerCluster, replaceWorkspaceSystem } from '../domain/workspace'
+import { projectComparablePlayerCluster } from '../domain/player-projection'
+import { comparePlayerProjections } from '../domain/player-projection-comparison'
+import { addStarSystem, createJumpRoute, createLocalWorkspace, createSystemObject, projectPlayerCluster, replaceWorkspaceSystem } from '../domain/workspace'
 
 test('revealing a prepared Zone shows indirect disclosures without treating renumbered public IDs as changes @pure', () => {
   const initial = createLocalWorkspace('Kestrel Reach', 'Vesper')
@@ -60,6 +62,15 @@ test('a first review surfaces additions without a prior share and shows removals
   })
   expect(secondReview.differences).toEqual([{ kind: 'zone', status: 'removed', before: { label: 'Vesper', disclosure: 'revealed' } }])
   expect(secondReview.document.systems).toEqual([])
+
+  const noChange = reviewPreparedDiscovery(workspace, {
+    id: 'retain', name: 'Retain', changes: [{ kind: 'zone', id: zone.id, publication: 'revealed' }],
+  })
+  expect(noChange).toMatchObject({
+    canApply: true,
+    differences: [],
+    unchangedSettings: [{ kind: 'zone', id: zone.id, publication: 'revealed' }],
+  })
 })
 
 test('review reports configured objects still withheld by their Zones and identifies missing targets @pure', () => {
@@ -87,4 +98,107 @@ test('review reports configured objects still withheld by their Zones and identi
   })
   expect(review.document.systems).toMatchObject([{ disclosure: 'known-type' }])
   expect(JSON.stringify(review.document)).not.toContain('Pilgrim Station')
+})
+
+test('review explains a shared route omitted by the proposed projection and keeps the setting applicable @pure', () => {
+  const initial = createLocalWorkspace('Kestrel Reach', 'Vesper')
+  const vesper = initial.cluster.systems[0]!
+  const { workspace, system: harrow } = addStarSystem(initial, 'Harrow')
+  workspace.cluster.systems.forEach(zone => { zone.publication = 'hidden' })
+  const resolved = {
+    ...createJumpRoute(workspace.cluster, {
+      jumpLevel: 1, fromSystemId: vesper.id, fromPointId: null, toSystemId: harrow.id, toPointId: null,
+    }),
+    name: 'Pilgrim Passage',
+  }
+  const unresolved = {
+    ...createJumpRoute(workspace.cluster, {
+      jumpLevel: 2, fromSystemId: vesper.id, fromPointId: null, toSystemId: null, toPointId: null, unresolvedExit: 'Refuge',
+    }),
+    name: 'Survey Route',
+  }
+  workspace.cluster.routes.push(resolved, unresolved)
+  const discovery = {
+    id: 'travel',
+    name: 'Travel',
+    changes: [resolved, unresolved].map(route => ({ kind: 'route' as const, id: route.id, playerShared: true })),
+  }
+  const review = reviewPreparedDiscovery(workspace, discovery)
+  expect(review).toMatchObject({
+    canApply: true,
+    document: { routes: [] },
+    differences: [],
+    withheldRoutes: [
+      { routeName: 'Pilgrim Passage', hiddenZoneNames: ['Vesper', 'Harrow'] },
+      { routeName: 'Survey Route', hiddenZoneNames: ['Vesper'] },
+    ],
+  })
+
+  const withArrival = reviewPreparedDiscovery(workspace, {
+    ...discovery,
+    changes: [...discovery.changes, { kind: 'zone', id: harrow.id, publication: 'unknown' }],
+  })
+  expect(withArrival.document.routes).toHaveLength(1)
+  expect(withArrival.withheldRoutes).toMatchObject([{ routeName: 'Survey Route', hiddenZoneNames: ['Vesper'] }])
+})
+
+test('comparison identifies changed public Jump Point attachments and Station associations by public labels @pure', () => {
+  const initial = createLocalWorkspace('Kestrel Reach', 'Vesper')
+  const vesper = initial.cluster.systems[0]!
+  const { workspace, system: harrow } = addStarSystem(initial, 'Harrow')
+  const station = { ...createSystemObject(vesper, 'station'), name: 'Pilgrim Station', publication: 'revealed' as const }
+  const hiddenStation = { ...createSystemObject(vesper, 'station'), name: 'Private Station', publication: 'hidden' as const }
+  const east = {
+    ...createSystemObject(vesper, 'jump-point'),
+    name: 'East Gate',
+    publication: 'revealed' as const,
+    jumpStationId: station.id,
+  }
+  const west = { ...createSystemObject(vesper, 'jump-point'), name: 'West Gate', publication: 'revealed' as const }
+  const arrival = { ...createSystemObject(harrow, 'jump-point'), name: 'Harrow Beacon', publication: 'revealed' as const }
+  const publishedVesper = { ...vesper, publication: 'revealed' as const, objects: [east, west, station, hiddenStation] }
+  const before = replaceWorkspaceSystem(replaceWorkspaceSystem(workspace, publishedVesper), {
+    ...harrow, publication: 'revealed', objects: [arrival],
+  })
+  const route = createJumpRoute(before.cluster, {
+    jumpLevel: 1, fromSystemId: vesper.id, fromPointId: east.id, toSystemId: harrow.id, toPointId: arrival.id, playerShared: true,
+  })
+  before.cluster.routes.push(route)
+
+  const after = replaceWorkspaceSystem(before, {
+    ...publishedVesper, objects: [{ ...east, jumpStationId: hiddenStation.id }, west, station, hiddenStation],
+  })
+  after.cluster.routes = [{ ...route, fromPointId: west.id, toPointId: null }]
+  const differences = comparePlayerProjections(projectComparablePlayerCluster(before), projectComparablePlayerCluster(after))
+
+  expect(differences).toMatchObject([
+    {
+      kind: 'object',
+      status: 'changed',
+      before: { label: 'East Gate', associations: [{ label: 'Station', value: 'Pilgrim Station' }] },
+      after: { label: 'East Gate', associations: [{ label: 'Station', value: 'None shown' }] },
+    },
+    {
+      kind: 'route',
+      status: 'changed',
+      before: { associations: [
+        { label: 'Origin Jump Point', value: 'East Gate' },
+        { label: 'Destination Jump Point', value: 'Harrow Beacon' },
+      ] },
+      after: { associations: [
+        { label: 'Origin Jump Point', value: 'West Gate' },
+        { label: 'Destination Jump Point', value: 'None shown' },
+      ] },
+    },
+  ])
+  for (const privateValue of [east.id, west.id, station.id, arrival.id, hiddenStation.name]) {
+    expect(JSON.stringify(differences)).not.toContain(privateValue)
+  }
+
+  const sameNamedPoint = replaceWorkspaceSystem(before, {
+    ...publishedVesper, objects: [east, { ...west, name: east.name }, station, hiddenStation],
+  })
+  sameNamedPoint.cluster.routes = [{ ...route, fromPointId: west.id }]
+  expect(comparePlayerProjections(projectComparablePlayerCluster(before), projectComparablePlayerCluster(sameNamedPoint)))
+    .toContainEqual(expect.objectContaining({ kind: 'route', status: 'changed', reassigned: ['Origin Jump Point'] }))
 })

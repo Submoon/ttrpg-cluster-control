@@ -41,25 +41,31 @@ export function usePreparedDiscoveryWorkflows({ workspace, mutations, transition
   let disposed = false
   onScopeDispose(() => { disposed = true })
 
+  function getContextGuard(initial: LocalWorkspace, id: string | null, stillRequested?: () => boolean) {
+    const signature = () => JSON.stringify(discoveries.value.find(discovery => discovery.id === id))
+    const original = signature()
+    return () => !disposed && (stillRequested?.() ?? true)
+      && workspace.value?.id === initial.id && workspace.value.cluster.id === initial.cluster.id
+      && signature() === original
+  }
+
   async function execute(
     kind: WorkspaceMutationAction['kind'],
     label: string,
     id: string | null,
     prepare: (workspace: LocalWorkspace) => LocalWorkspace,
-    stillRequested: () => boolean = () => true,
+    { stillRequested, resolveDrafts }: { stillRequested?: () => boolean; resolveDrafts?: boolean } = {},
   ): Promise<WorkspaceMutationResult> {
     if (busy.value) return rejected('busy', 'Finish the current discovery action first.')
     const initial = workspace.value
     if (!initial) return rejected('unavailable', 'Open a Jump Cluster to manage discoveries.')
-    const findDiscovery = () => discoveries.value.find(discovery => discovery.id === id)
-    if (id !== null && !findDiscovery()) return rejected('stale', 'This discovery is no longer pending.')
-    const signature = JSON.stringify(findDiscovery())
-    const isCurrent = () => !disposed && stillRequested()
-      && workspace.value?.id === initial.id && workspace.value.cluster.id === initial.cluster.id
-      && JSON.stringify(findDiscovery()) === signature
+    if (id !== null && !discoveries.value.some(discovery => discovery.id === id)) {
+      return rejected('stale', 'This discovery is no longer pending.')
+    }
+    const isCurrent = getContextGuard(initial, id, stillRequested)
     busy.value = true
     try {
-      if (!await transitions.resolveTransition({}, isCurrent) || !isCurrent()) {
+      if (!await transitions.resolveTransition({ resolveDrafts }, isCurrent) || !isCurrent()) {
         return rejected('cancelled', 'The discovery action was cancelled or its context changed.')
       }
       const result = await mutations.execute({
@@ -121,6 +127,19 @@ export function usePreparedDiscoveryWorkflows({ workspace, mutations, transition
     return latest && discovery ? reviewPreparedDiscovery(latest, discovery) : null
   }
 
+  /** Settles editor drafts before the proposed player document is first shown. */
+  async function beginReview(id: string, stillRequested?: () => boolean): Promise<boolean> {
+    const initial = workspace.value
+    if (busy.value || !initial || !discoveries.value.some(discovery => discovery.id === id)) return false
+    const isCurrent = getContextGuard(initial, id, stillRequested)
+    busy.value = true
+    try {
+      return await transitions.resolveTransition({}, isCurrent) && isCurrent()
+    } finally {
+      busy.value = false
+    }
+  }
+
   /** The review provides the confirmation. The writer resolves targets again against its current snapshot. */
   function apply(id: string, stillRequested?: () => boolean): Promise<WorkspaceMutationResult> {
     const name = discoveries.value.find(discovery => discovery.id === id)?.name
@@ -130,8 +149,8 @@ export function usePreparedDiscoveryWorkflows({ workspace, mutations, transition
       const proposal = proposePreparedDiscovery(latest, discovery)
       if (proposal.valid.length === 0) throw new Error('This discovery needs an available visibility change before it can be applied.')
       return updateDiscovery(proposal.workspace, id, () => null)
-    }, stillRequested)
+    }, { stillRequested, resolveDrafts: false })
   }
 
-  return { discoveries, busy, stage, rename, removeChange, discard, review, apply }
+  return { discoveries, busy, stage, rename, removeChange, discard, beginReview, review, apply }
 }

@@ -35,6 +35,8 @@ export type MapHistoryTarget =
 export type TransitionGuard = 'chart' | 'inspector' | null
 export type TransitionDecision = 'apply' | 'discard' | 'stay'
 export interface TransitionOptions {
+  /** Rejects a transition that needs a draft choice when its confirmation has already been reviewed. */
+  resolveDrafts?: boolean
   /** Lets a guarded command capture the exact revision published by its accepted draft Apply. */
   onDraftApplied?: () => void
   /** Keeps a resumable chart-name session open for a command independent of its captured chart target. */

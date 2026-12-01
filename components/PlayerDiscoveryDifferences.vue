@@ -19,9 +19,15 @@
               <dd v-for="field in fact.summary.fields" :key="field.name" class="m-0 text-xs">
                 {{ field.name }} · {{ field.value }}
               </dd>
+              <dd v-for="association in fact.summary.associations" :key="association.label" class="m-0 text-xs">
+                {{ association.label }} · {{ association.value }}
+              </dd>
             </div>
           </template>
         </dl>
+        <p v-for="label in difference.status === 'changed' ? difference.reassigned : []" :key="label" class="mb-0 mt-1 text-xs">
+          {{ label }} changed to another with the same name.
+        </p>
       </li>
     </ul>
   </section>

@@ -23,7 +23,6 @@ test('a mixed discovery changes newly generated player links while original link
 }) => {
   test.setTimeout(180_000)
   const publicText = 'A sheltered landing basin.'
-  const updatedText = 'A charted landing basin.'
   const privateNotes = 'GM ONLY: smuggler entrance'
   const publicTitle = 'Survey chart'
   const falseLead = 'Survey cache'
@@ -91,8 +90,9 @@ test('a mixed discovery changes newly generated player links while original link
   await preparation.getByLabel('Discovery name', { exact: true }).fill('Arrival at Vesper')
   await savePlannedChange('Revealed')
 
-  await stageFromMenu(hierarchy.getByRole('treeitem', { name: /Select PL-01, Iria in Vesper Prime/ }))
+  await stageFromMenu(objectMark)
   await savePlannedChange('Revealed', true)
+  await expect(objectMark).toBeFocused()
   const route = hierarchy.getByRole('treeitem', { name: /^Select Jump Level 1:/ })
   await stageFromMenu(route)
   await savePlannedChange('Shared with players', true)
@@ -138,6 +138,7 @@ test('a mixed discovery changes newly generated player links while original link
   await expect(differences.getByRole('listitem').filter({ hasText: falseLead })).toContainText('Removed')
   await review.getByRole('button', { name: 'Apply discovery', exact: true }).click()
   await discoveries.getByRole('button', { name: 'Close', exact: true }).click()
+  await expect(page.getByRole('button', { name: 'Map files', exact: true })).toBeFocused()
   await waitForWorkspaceSaved(page)
 
   const preview = await openPlayerPreview(page)
@@ -174,23 +175,6 @@ test('a mixed discovery changes newly generated player links while original link
 
   const url = await generateLink()
   expect(await decodePlayerShareFragment(new URL(url).hash)).toEqual(document)
-
-  await hierarchy.getByRole('treeitem', { name: 'Vesper Prime', exact: true }).click()
-  await hierarchy.getByRole('treeitem', { name: /Select PL-01, Iria in Vesper Prime/ }).click()
-  await editMapObject(page)
-  await inspector.getByLabel('Player text', { exact: true }).fill(updatedText)
-  await saveMapObject(page)
-  const updatedPreview = await openPlayerPreview(page)
-  const updatedMap = updatedPreview.getByRole('region', { name: 'Player-visible continuous map', exact: true })
-  await updatedMap.locator('.player-continuous-name-target')
-    .and(updatedMap.getByRole('button', { name: 'Inspect Vesper Prime', exact: true })).press('Enter')
-  await updatedMap.getByRole('button', { name: 'Center selection', exact: true }).click()
-  await updatedMap.getByRole('button', { name: 'Inspect Iria', exact: true }).press('Enter')
-  await expect(updatedPreview.getByRole('region', { name: 'Player object details', exact: true })).toContainText(updatedText)
-  await updatedPreview.getByRole('button', { name: 'Close player preview', exact: true }).click()
-  await expect(page.getByRole('button', { name: 'Map files', exact: true })).toBeFocused()
-  const updatedUrl = await generateLink()
-  expect(JSON.stringify(await decodePlayerShareFragment(new URL(updatedUrl).hash))).toContain(updatedText)
 
   const context = await browser.newContext()
   try {

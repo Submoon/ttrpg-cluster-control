@@ -59,6 +59,35 @@
             </ul>
           </template>
         </UAlert>
+        <UAlert
+          v-if="review.withheldRoutes.length"
+          color="warning"
+          variant="soft"
+          icon="i-lucide-lock-keyhole"
+          title="Shared Jump Routes still withheld"
+        >
+          <template #description>
+            <ul class="m-0 list-disc pl-5">
+              <li v-for="route in review.withheldRoutes" :key="route.id">
+                {{ route.routeName }} stays withheld because
+                <template v-if="route.hiddenZoneNames.length === 1">{{ route.hiddenZoneNames[0] }} is Hidden.</template>
+                <template v-else>both {{ route.hiddenZoneNames.join(' and ') }} are Hidden.</template>
+              </li>
+            </ul>
+          </template>
+        </UAlert>
+        <UAlert
+          v-if="review.unchangedSettings.length"
+          color="neutral"
+          variant="soft"
+          title="Targets already using their planned settings"
+        >
+          <template #description>
+            <ul class="m-0 list-disc pl-5">
+              <li v-for="change in review.unchangedSettings" :key="change.id">{{ labelFor(change) }}</li>
+            </ul>
+          </template>
+        </UAlert>
         <div class="grid items-start gap-4 xl:grid-cols-[minmax(0,2fr)_minmax(15rem,1fr)]">
           <PlayerDocumentView
             :document="review.document"
@@ -156,7 +185,7 @@
         <template v-else-if="view === 'detail' && selected">
           <UButton color="neutral" variant="ghost" :disabled="busy" @click="showList">Back to discoveries</UButton>
           <UButton color="error" variant="ghost" :disabled="busy" @click="discard">Discard discovery</UButton>
-          <UButton :disabled="busy" @click="switchView('review')">Review player result</UButton>
+          <UButton :loading="busy" @click="openReview">Review player result</UButton>
         </template>
         <UButton v-else color="neutral" variant="outline" :disabled="busy" @click="emit('close')">Close</UButton>
       </div>
@@ -170,6 +199,7 @@ import type { usePreparedDiscoveryWorkflows } from '../composables/editor-workfl
 import { currentDiscoveryChange } from '../domain/workspace-discoveries'
 import type { LocalWorkspace, PreparedDiscovery, PreparedDiscoveryChange, PublicationMode } from '../domain/workspace-model'
 import { maxNameLength } from '../domain/workspace-validation'
+import { createDialogFocusTarget, restoreDialogFocus } from '../utils/dialog-focus'
 import { publicationModes, publicationPresentation } from '../utils/publication-presentation'
 import PlayerDiscoveryDifferences from './PlayerDiscoveryDifferences.vue'
 import PlayerDocumentView from './PlayerDocumentView.vue'
@@ -181,6 +211,7 @@ type VisibilityValue = PublicationMode | 'shared' | 'private'
 const props = defineProps<{
   entry: Entry | null
   opener: HTMLElement | SVGElement | null
+  fallbackFocusTarget: HTMLElement | null
   workspace: LocalWorkspace
   commands: ReturnType<typeof usePreparedDiscoveryWorkflows>
   suspended: boolean
@@ -231,15 +262,13 @@ watch(() => props.entry, (entry) => {
 watch([destinationId, mode, name], () => { saved.value = false })
 
 function restoreFocus(event: Event): void {
-  if (props.suspended) {
-    event.preventDefault()
-    return
-  }
+  event.preventDefault()
+  if (props.suspended || props.entry) return
   const opener = props.opener
-  if (opener?.isConnected && opener.getClientRects().length > 0) {
-    event.preventDefault()
-    opener.focus({ preventScroll: true })
-  }
+  void nextTick(() => {
+    if (props.entry || props.suspended) return
+    restoreDialogFocus(createDialogFocusTarget(opener), createDialogFocusTarget(props.fallbackFocusTarget))
+  })
 }
 
 function switchView(next: View): void {
@@ -258,6 +287,13 @@ function openDiscovery(discovery: PreparedDiscovery): void {
   selectedId.value = discovery.id
   name.value = discovery.name
   switchView('detail')
+}
+
+async function openReview(): Promise<void> {
+  const entry = props.entry
+  const id = selectedId.value
+  const isCurrent = () => props.entry === entry && selectedId.value === id && view.value === 'detail'
+  if (id && await props.commands.beginReview(id, isCurrent) && isCurrent()) switchView('review')
 }
 
 function visibilityItems(change: PreparedDiscoveryChange): { value: VisibilityValue; label: string }[] {
@@ -344,7 +380,7 @@ function apply(): void {
   if (!selected.value || !review.value?.canApply) return
   const entry = props.entry
   const id = selected.value.id
-  void run(props.commands.apply(id, () => props.entry === entry && selectedId.value === id), () => {
+  void run(props.commands.apply(id, () => props.entry === entry && selectedId.value === id && view.value === 'review'), () => {
     showList()
     notice.value = 'Discovery applied.'
   })
