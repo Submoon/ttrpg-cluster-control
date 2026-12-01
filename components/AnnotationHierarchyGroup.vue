@@ -10,8 +10,7 @@
       :aria-pressed="selection.has(annotation.id)"
       :aria-description="annotation.playerShared ? 'Shared with players' : 'Private'"
       aria-keyshortcuts="Shift+F10"
-      class="flex min-h-10 min-w-0 items-center gap-2 rounded-sm border border-transparent px-2 text-left text-sm text-[var(--text-primary)] hover:bg-[var(--panel-soft)] focus-visible:border-[var(--focus)] disabled:opacity-50"
-      :class="{ 'bg-[var(--panel-soft)]': selection.has(annotation.id) }"
+      class="annotation-hierarchy-row flex min-h-10 min-w-0 items-center gap-2 rounded-sm border border-transparent px-2 text-left text-sm text-[var(--text-primary)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--focus)] disabled:opacity-50"
       :disabled="disabled"
       @click="emit('select', annotation.id, $event.ctrlKey || $event.metaKey || $event.shiftKey)"
       @contextmenu.prevent="openMenu($event, annotation.id)"
@@ -20,6 +19,9 @@
       <span class="size-2.5 shrink-0 rounded-full border border-[var(--line-strong)]" :style="{ backgroundColor: annotation.color }" aria-hidden="true" />
       <span class="min-w-0 flex-1 [overflow-wrap:anywhere]">{{ annotation.label || annotationKindName(annotation.geometry.kind) }}</span>
       <UIcon :name="annotation.playerShared ? 'i-lucide-eye' : 'i-lucide-eye-off'" class="shrink-0" aria-hidden="true" />
+      <span class="grid size-4 shrink-0 place-items-center text-[var(--accent)]" aria-hidden="true">
+        <UIcon v-if="selection.has(annotation.id)" name="i-lucide-check" class="size-4" data-testid="annotation-selection-indicator" />
+      </span>
     </button>
   </section>
 </template>
@@ -49,3 +51,15 @@ function openMenuFromKeyboard(event: KeyboardEvent, id: string): void {
   emit('context', id, { x: bounds.left, y: bounds.bottom }, event.currentTarget)
 }
 </script>
+
+<style scoped>
+.annotation-hierarchy-row[aria-pressed='false']:hover {
+  background: var(--panel-soft);
+}
+
+.annotation-hierarchy-row[aria-pressed='true'] {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  font-weight: 600;
+}
+</style>
