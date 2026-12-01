@@ -1127,7 +1127,7 @@ export async function openWorkspaceZoomNavigation(
  */
 export async function openWorkspaceHierarchy(
   page: import('@playwright/test').Page,
-  name: 'Zone hierarchy' | 'Jump Cluster contents' = 'Jump Cluster contents',
+  name: 'Zone hierarchy' | 'Jump Cluster contents' | 'Annotation hierarchy' = 'Jump Cluster contents',
 ): Promise<import('@playwright/test').Locator> {
   const toggle = page.getByRole('button', { name: 'Hierarchy', exact: true })
   await expect(toggle).toBeVisible()

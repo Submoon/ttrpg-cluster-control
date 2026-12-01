@@ -1,7 +1,7 @@
 import { readFile } from 'node:fs/promises'
 import { exportJumpCluster, restoreJumpClusterBackup } from '../domain/workspace'
 import { expect, test } from './fixtures'
-import { openMapFilesSection, wardenMap, workspaceNavigation } from './helpers'
+import { hideWorkspaceInspector, openMapFilesSection, openWorkspaceHierarchy, wardenMap, workspaceNavigation } from './helpers'
 import { importCampaignWorkspace } from './scenarios/campaign-workspace'
 import campaignBaselineFixture from './fixtures/workspace-data-campaign-baseline.json' with { type: 'json' }
 import { workspaceWithRouteObjects } from './support/route-objects-fixture'
@@ -47,10 +47,12 @@ test('a Warden downloads the Cluster overview and the named Zone interior', asyn
 
   const tools = workspaceNavigation(page)
   await tools.getByRole('button', { name: 'Annotate map' }).click()
-  await tools.getByRole('combobox', { name: 'Saved annotations' }).click()
-  await page.getByRole('option', { name: /Private <trade> boundary/ }).click()
-  await tools.getByRole('button', { name: 'Edit annotation' }).click()
-  await tools.getByRole('textbox', { name: 'Annotation label' }).fill('Unapplied trade draft')
+  const annotations = await openWorkspaceHierarchy(page, 'Annotation hierarchy')
+  await annotations.getByRole('button', { name: /Private <trade> boundary/ }).click()
+  const inspector = page.getByRole('region', { name: 'Annotation details' })
+  await inspector.getByRole('button', { name: 'Edit annotation' }).click()
+  await inspector.getByRole('textbox', { name: 'Annotation label' }).fill('Unapplied trade draft')
+  await hideWorkspaceInspector(page)
   await expect(wardenMap(page).getByText('Unapplied trade draft', { exact: true })).toBeVisible()
 
   const overview = await openMapFilesSection(page, 'Export an image')
@@ -88,7 +90,9 @@ test('a Warden downloads the Cluster overview and the named Zone interior', asyn
     { shape: 'line', text: 'Private <trade> boundary� 🌌', color: 'rgb(21, 124, 158)', halo: 'rgb(12, 23, 25)' },
     { shape: 'polygon', text: 'Shared corridor', color: 'rgb(139, 84, 191)', halo: 'rgb(12, 23, 25)' },
   ])
-  await tools.getByRole('button', { name: 'Cancel', exact: true }).click()
+  await page.getByRole('button', { name: 'Inspect', exact: true }).click()
+  await inspector.getByRole('button', { name: 'Cancel', exact: true }).click()
+  await hideWorkspaceInspector(page)
   await tools.getByRole('button', { name: 'Select', exact: true }).click()
 
   const clusterPngMenu = await openMapFilesSection(page, 'Export an image')

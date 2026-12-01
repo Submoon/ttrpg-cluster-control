@@ -1,22 +1,31 @@
 <template>
   <nav class="workspace-dock" role="toolbar" aria-label="Workspace navigation">
     <div class="workspace-dock-tools">
-      <div class="workspace-dock-mode" role="group" aria-label="Map tools">
-        <UButton
-          color="neutral"
-          size="sm"
-          :variant="annotationMode ? 'outline' : 'solid'"
-          :aria-pressed="!annotationMode"
-          @click="commands.map.changeMode('select')"
-        >Objects</UButton>
-        <UButton
-          color="neutral"
-          size="sm"
-          :variant="annotationMode ? 'solid' : 'outline'"
-          :aria-pressed="annotationMode"
-          aria-label="Annotate map"
-          @click="commands.map.changeMode('annotate')"
-        >Annotations</UButton>
+      <div class="workspace-dock-mode workspace-dock-category" role="group" aria-label="Map item category">
+        <UTooltip text="Objects" :ui="shortcutTooltipUi">
+          <UButton
+            color="neutral"
+            size="sm"
+            icon="i-lucide-shapes"
+            class="workspace-control workspace-dock-mode-button workspace-map-icon-control"
+            :variant="annotationMode ? 'outline' : 'solid'"
+            :aria-pressed="!annotationMode"
+            aria-label="Objects"
+            @click="commands.map.changeMode('select')"
+          />
+        </UTooltip>
+        <UTooltip text="Annotations" :ui="shortcutTooltipUi">
+          <UButton
+            color="neutral"
+            size="sm"
+            icon="i-lucide-pencil-ruler"
+            class="workspace-control workspace-dock-mode-button workspace-map-icon-control"
+            :variant="annotationMode ? 'solid' : 'outline'"
+            :aria-pressed="annotationMode"
+            aria-label="Annotate map"
+            @click="commands.map.changeMode('annotate')"
+          />
+        </UTooltip>
       </div>
       <div class="workspace-dock-mode" role="group" aria-label="Map interaction mode">
         <UTooltip
@@ -148,9 +157,6 @@
       <p id="workspace-map-tool-shortcut-help" class="sr-only" role="note">
         Focus the map or a map item to use these shortcuts: S Select, M Move, and A open Add. Text entry, map controls, and dialogs keep their own keys.
       </p>
-      <div v-if="annotationMode" class="workspace-dock-annotation-details">
-        <slot name="annotations" />
-      </div>
       <slot name="placement" />
     </div>
   </nav>
@@ -470,7 +476,7 @@ function openAddChooserFromKeyboard(): void {
   })
 }
 
-defineExpose({ openAddChooserFromKeyboard, focusAddTrigger: () => addTriggerElement()?.focus() })
+defineExpose({ openAddChooserFromKeyboard })
 </script>
 
 <style scoped>
@@ -490,32 +496,11 @@ defineExpose({ openAddChooserFromKeyboard, focusAddTrigger: () => addTriggerElem
   flex-wrap: wrap;
 }
 
-.workspace-dock-tools:has(.workspace-dock-annotation-details:not(:empty)) {
-  max-width: min(38rem, calc(100vw - 26rem));
-  justify-content: center;
-}
-
-.workspace-dock-annotation-details {
-  flex-basis: 100%;
-  min-width: 0;
-  border-top: 1px solid var(--line-soft);
-  padding-top: 0.35rem;
-}
-
-.workspace-dock-annotation-details:empty {
-  display: none;
-}
-
-.workspace-dock-annotation-details :deep(.workspace-dock-placement-controls) {
-  justify-content: center;
-  border-left: 0;
-  padding-left: 0;
-}
-
-@media (max-width: 760px), (max-height: 600px) {
-  .workspace-dock-tools:has(.workspace-dock-annotation-details:not(:empty)) {
-    max-width: calc(100vw - 2rem);
-  }
+.workspace-dock-category {
+  flex-wrap: nowrap;
+  border-inline-end: 1px solid var(--line-strong);
+  padding-inline-end: 0.65rem;
+  margin-inline-end: 0.15rem;
 }
 
 :global(.workspace-map-shortcut-tooltip-content) {

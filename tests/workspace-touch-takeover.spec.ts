@@ -6,6 +6,7 @@ import {
   dockAction,
   downloadJson,
   exposedContinuousObjectHitPoint,
+  hideWorkspaceInspector,
   setWorkspaceMapMode,
   waitForWorkspaceSaved,
   wardenMap,
@@ -410,7 +411,7 @@ test('touch takeover cancels Move previews, resumes Add Orbit after pinch, and p
     { hostId: primaryObjectId, order: 2 },
   ])
 
-  await test.step('finish a polygon from three taps after a pan and pinch', async () => {
+  await test.step('finish a polygon after a pan and pinch, then drag it with one finger', async () => {
     const annotationCdp = await enableTouch(page)
     try {
       const dock = workspaceNavigation(page)
@@ -433,7 +434,7 @@ test('touch takeover cancels Move previews, resumes Add Orbit after pinch, and p
       const first = { id: 1, x: area.x + area.width * 0.28, y: area.y + area.height * 0.32 }
       const second = { id: 2, x: area.x + area.width * 0.72, y: area.y + area.height * 0.39 }
       const third = { id: 3, x: area.x + area.width * 0.47, y: area.y + area.height * 0.56 }
-      const finish = dock.getByRole('button', { name: 'Finish polygon', exact: true })
+      const finish = page.getByRole('group', { name: 'Annotation placement' }).getByRole('button', { name: 'Finish polygon', exact: true })
       await tapPoint(first)
       await expect(finish).toBeDisabled()
 
@@ -455,12 +456,30 @@ test('touch takeover cancels Move previews, resumes Add Orbit after pinch, and p
       await expect(finish).toBeEnabled()
       const firstVertex = map.locator('[data-annotation-close-polygon]')
       await tapPoint(await pointAtCenter(firstVertex))
-      await tapControl('Save annotation')
+      await tapControl('Save annotation', page.getByRole('region', { name: 'Annotation details' }))
+      await hideWorkspaceInspector(page)
 
       await expect(dock.getByRole('button', { name: 'Add annotation', exact: true })).toBeVisible()
       const polygon = map.locator('polygon.annotation-polygon')
       await expect(polygon).toBeVisible()
       await expect.poll(async () => polygon.evaluate((element: SVGPolygonElement) => element.points.numberOfItems)).toBe(3)
+
+      const beforeDrag = await polygon.getAttribute('points')
+      if (beforeDrag === null) throw new Error('Expected the saved polygon coordinates.')
+      const dragStart = await polygon.evaluate((element: SVGPolygonElement) => {
+        const vertices = Array.from(element.points)
+        const [x, y] = vertices.reduce(([x, y], vertex) => [x + vertex.x / vertices.length, y + vertex.y / vertices.length], [0, 0])
+        const screen = new DOMPoint(x, y).matrixTransform(element.getScreenCTM()!)
+        return { id: 4, x: screen.x, y: screen.y }
+      })
+      const beforeDragCamera = await scene.getAttribute('transform')
+      await dispatchTouch(annotationCdp, 'touchStart', [dragStart])
+      await dispatchTouch(annotationCdp, 'touchMove', [{ ...dragStart, x: dragStart.x + 36 }])
+      await expect(polygon).not.toHaveAttribute('points', beforeDrag)
+      await dispatchTouch(annotationCdp, 'touchEnd', [])
+      await waitForWorkspaceSaved(page)
+      await expect(polygon).not.toHaveAttribute('points', beforeDrag)
+      await expect(scene).toHaveAttribute('transform', beforeDragCamera!)
     } finally {
       await annotationCdp.detach()
     }

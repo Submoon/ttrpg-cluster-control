@@ -535,7 +535,9 @@
         </g>
       <g v-if="annotationMode" :transform="cameraTransform">
         <MapAnnotationLayer
-          :interactive="!props.annotationDraft"
+          :interactive="!props.annotationDraft && !props.annotationBusy"
+          :drag-all="props.mode === 'move-annotation'"
+          :translation="props.annotationTranslation"
           :suppressed-id="props.annotationDraft?.editingId"
           :selected-id="props.selectedAnnotationId"
           :annotations="props.cluster.annotations"
@@ -544,7 +546,9 @@
         <MapAnnotationLayer
           v-for="{ system, projection } in annotationZoneLayers"
           :key="system.id"
-          :interactive="!props.annotationDraft"
+          :interactive="!props.annotationDraft && !props.annotationBusy"
+          :drag-all="props.mode === 'move-annotation'"
+          :translation="props.annotationTranslation"
           :suppressed-id="props.annotationDraft?.editingId"
           :selected-id="props.selectedAnnotationId"
           :data-annotation-system-id="system.id"
@@ -602,7 +606,7 @@ import type { EntityCommand, MapHistoryTarget, MapInteractionMode, OrbitCenterMo
 import { isAnnotationMode } from '../composables/editor-workflows/types'
 import type { OrbitAdjustmentInput, OrbitAdjustmentPreview } from '../composables/editor-workflows/continuous-orbit-adjustments'
 import type { StandaloneImportPlacementView } from '../composables/useWorkspaceFiles'
-import type { AnnotationDraft } from '../composables/editor-workflows/useMapAnnotations'
+import type { AnnotationDraft, AnnotationTranslation } from '../composables/editor-workflows/useMapAnnotations'
 import type { InspectedMapTarget } from '../stores/editor-ui'
 import type { SystemObjectTransferDrop, SystemObjectTransferMapPreview } from '../composables/editor-workflows/system-object-transfer-types'
 import { initialClusterSystemPosition } from '../domain/workspace-cluster'
@@ -734,6 +738,8 @@ const props = defineProps<{
   inspectedTarget: InspectedMapTarget | null
   mode: MapInteractionMode
   annotationDraft?: AnnotationDraft | null
+  annotationBusy?: boolean
+  annotationTranslation?: AnnotationTranslation | null
   selectedAnnotationId?: string
   creationType: SystemCreationType | null
   orbitCreationPreview?: OrbitCreationMapPreview | null
@@ -783,7 +789,7 @@ const emit = defineEmits<{
   'move-unresolved-exit': [routeId: string, position: Point]
   'move-target': [point: Point]
   'annotation-point': [point: Point, zoneAtPointId?: string, ownerLocalPoint?: Point]
-  'annotation-hit': [id: string, anchor?: Point]
+  'annotation-hit': [id: string]
   'annotation-handle': [index: number]
   'finish-annotation': []
   'standalone-import-placement-anchor': [anchor: Point]
@@ -1690,6 +1696,11 @@ function annotationPointInZone(point: Point, systemId: string): Point | undefine
   if (!projection) return undefined
   const delta = anchorDelta(projection)
   return projection.unprojectLocalPoint({ x: point.x - delta.x, y: point.y - delta.y })
+}
+
+function annotationPointFromClient(client: { clientX: number; clientY: number }, systemId?: string): Point | null {
+  const point = cameraPoint(client)
+  return point && systemId ? annotationPointInZone(point, systemId) ?? null : point
 }
 
 function emitAnnotationPoint(point: Point): void {
@@ -4289,7 +4300,7 @@ function startSystemNameDrag(event: PointerEvent, element: SVGSVGElement, system
 function onPointerMoveCapture(event: PointerEvent): void {
   if (annotationMode.value) {
     const drawing = props.annotationDraft
-    const previewPoint = drawing?.points.length && (!drawing.finished || drawing.movingPoint !== null || drawing.translationOrigin)
+    const previewPoint = drawing?.points.length && (!drawing.finished || drawing.movingPoint !== null)
     annotationCursor.value = previewPoint && event.pointerType !== 'touch' && !event.buttons ? cameraPoint(event) : null
     return
   }
@@ -4531,8 +4542,7 @@ function onClickCapture(event: MouseEvent): void {
       else if (point) emitAnnotationPoint(point)
     } else {
       const id = target?.closest('[data-annotation-id]')?.getAttribute('data-annotation-id')
-      const systemId = target?.closest('[data-annotation-system-id]')?.getAttribute('data-annotation-system-id')
-      if (id) emit('annotation-hit', id, point && systemId ? annotationPointInZone(point, systemId) : point ?? undefined)
+      if (id) emit('annotation-hit', id)
     }
     return
   }
@@ -5218,6 +5228,7 @@ defineExpose({
   revealHistoryTarget,
   revealHistoryCluster,
   revealHistoryAnnotation,
+  annotationPointFromClient,
   focusMap,
   cancelActiveGesture,
   ownsPointerClick: () => suppressNextMapClick || pendingMapClickTarget !== null,

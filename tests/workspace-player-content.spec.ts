@@ -95,9 +95,9 @@ test('published player content opens in a separate browser context and survives 
 
   const dock = workspaceNavigation(page)
   await dock.getByRole('button', { name: 'Annotate map', exact: true }).click()
-  const annotationControls = dock.getByRole('region', { name: 'Map annotation controls' })
-  await annotationControls.getByRole('combobox', { name: 'Saved annotations' }).click()
-  await page.getByRole('option', { name: regionalLabel, exact: true }).click()
+  const annotationHierarchy = await openWorkspaceHierarchy(page, 'Annotation hierarchy')
+  await annotationHierarchy.getByRole('button', { name: regionalLabel, exact: true }).click()
+  const annotationControls = page.getByRole('region', { name: 'Annotation details' })
   const publish = annotationControls.getByRole('button', { name: 'Publish annotation', exact: true })
   const unpublish = annotationControls.getByRole('button', { name: 'Unpublish annotation', exact: true })
   await publish.click()
