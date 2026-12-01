@@ -3,7 +3,9 @@
     <g
       v-for="mark in marks"
       :key="mark.id"
+      v-memo="[mark, isSelected(mark.id), props.translations?.get(mark.id), props.interactive, props.dragAll, screenScale]"
       :data-annotation-id="mark.id"
+      :transform="translationTransform(props.translations?.get(mark.id))"
       :role="props.interactive ? 'button' : undefined"
       :tabindex="props.interactive ? 0 : undefined"
       :aria-label="props.interactive ? `Select ${mark.label || annotationKindName(mark.kind)}` : undefined"
@@ -102,7 +104,7 @@
 
 <script setup lang="ts">
 import { computed } from 'vue'
-import { annotationEditablePath, annotationGeometryFromPoints, annotationGeometryPoints, annotationKindName, translateAnnotationPoints, type MapAnnotation } from '../../domain/map-annotations'
+import { annotationEditablePath, annotationGeometryFromPoints, annotationGeometryPoints, annotationKindName, type MapAnnotation } from '../../domain/map-annotations'
 import type { Point } from '../../domain/workspace'
 import { annotationVertexName, type AnnotationDraft, type AnnotationVertexMove } from '../../composables/editor-workflows/useMapAnnotations'
 import { mapAnnotationShape } from '../../utils/map-annotation-geometry'
@@ -126,6 +128,10 @@ const props = defineProps<{
 }>()
 const selection = computed(() => new Set(props.translations?.keys() ?? props.selectedIds))
 const isSelected = (id: string) => selection.value.has(id)
+
+function translationTransform(offset?: Point): string | undefined {
+  return offset ? `translate(${offset.x} ${offset.y})` : undefined
+}
 
 function canClosePolygon(index: number): boolean {
   const drawing = props.draft
@@ -158,28 +164,26 @@ const placedPoints = computed(() => {
   return draft && (!draft.finished || (draft.kind === 'text' && !draft.label.trim())) ? draft.points : []
 })
 
+// A drag preview translates the SVG group without rebuilding any stored shape.
+const savedMarks = computed(() => props.annotations.flatMap(annotation => {
+  if (annotation.id === props.suppressedId || annotation.id === props.draft?.editingId) return []
+  const shape = mapAnnotationShape(annotation.geometry.kind, annotationGeometryPoints(annotation.geometry), true)
+  return shape ? [{ id: annotation.id, kind: annotation.geometry.kind, color: annotation.color, label: annotation.label, shape, draft: false }] : []
+}))
+
 const marks = computed(() => {
   const draft = props.draft
-  const saved = props.annotations.flatMap(annotation => {
-    if (annotation.id === props.suppressedId || annotation.id === draft?.editingId) return []
-    const points = annotationGeometryPoints(annotation.geometry)
-    const offset = props.translations?.get(annotation.id)
-    const presented = offset ? translateAnnotationPoints(points, offset) : points
-    const shape = mapAnnotationShape(annotation.geometry.kind, presented, true)
-    return shape ? [{ id: annotation.id, kind: annotation.geometry.kind, color: annotation.color, label: annotation.label, shape, draft: false }] : []
-  })
+  const saved = savedMarks.value
   const shape = draft && mapAnnotationShape(draft.kind, previewPoints.value, draft.finished)
-  if (draft && shape) {
-    saved.push({
-      id: draft.editingId ?? '',
-      kind: draft.kind,
-      color: draft.color,
-      label: draft.label,
-      shape,
-      draft: true,
-    })
-  }
-  return saved
+  if (!draft || !shape) return saved
+  return [...saved, {
+    id: draft.editingId ?? '',
+    kind: draft.kind,
+    color: draft.color,
+    label: draft.label,
+    shape,
+    draft: true,
+  }]
 })
 
 </script>

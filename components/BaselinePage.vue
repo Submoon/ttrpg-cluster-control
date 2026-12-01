@@ -1042,7 +1042,7 @@ const annotationMode = computed(() => isAnnotationMode(editorUi.mapMode))
 const annotations = useMapAnnotations(workspace, mutations, () => annotationMode.value)
 const annotationMenuPoint = shallowRef<Point | null>(null)
 let annotationMenuOpener: HTMLElement | undefined
-const selectedMapAnnotation = computed(() => annotations.saved.value.find(annotation => annotation.id === annotations.selectedId.value))
+const selectedMapAnnotation = annotations.selectedAnnotation
 watch(() => [editorUi.mapMode, workspace.value?.id, workspace.value?.cluster.id], () => { annotationMenuPoint.value = null })
 
 const annotationTools = [
