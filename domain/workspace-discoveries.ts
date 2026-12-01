@@ -1,13 +1,15 @@
-import type { LocalWorkspace, PreparedDiscovery, PreparedDiscoveryChange } from './workspace-model'
+import { clusterObjects } from './workspace-location-keys'
+import type { LocalWorkspace, PreparedDiscovery, PreparedDiscoveryChange, PreparedDiscoveryTarget } from './workspace-model'
+import { mapCatalogueObjects } from './workspace-route-objects'
 import { isArrayOf, isPublicationMode, isRecord, maxNameLength } from './workspace-validation'
 
 function isPreparedDiscoveryChange(value: unknown): value is PreparedDiscoveryChange {
   return isRecord(value)
-    && value.kind === 'zone'
     && typeof value.id === 'string'
     && !!value.id
-    && isPublicationMode(value.publication)
     && (value.targetLabel === undefined || isDiscoveryName(value.targetLabel))
+    && (value.kind === 'route' ? typeof value.playerShared === 'boolean'
+      : (value.kind === 'zone' || value.kind === 'object') && isPublicationMode(value.publication))
 }
 
 function isDiscoveryName(value: unknown): value is string {
@@ -29,15 +31,51 @@ export function isPreparedDiscoveries(value: unknown): value is PreparedDiscover
     && new Set(value.map(discovery => discovery.id)).size === value.length
 }
 
-/** Resolves planned Zone targets against the current map and produces an immutable proposal. */
+/** Reads the current setting and label for a staged target, wherever a catalogue object now lives. */
+export function currentDiscoveryChange(workspace: LocalWorkspace, { kind, id }: PreparedDiscoveryTarget): PreparedDiscoveryChange | null {
+  const { cluster } = workspace
+  if (kind === 'route') {
+    const route = cluster.routes.find(candidate => candidate.id === id)
+    if (!route) return null
+    const zoneName = (zoneId: string) => cluster.systems.find(zone => zone.id === zoneId)?.name
+    const to = route.toSystemId === null ? route.unresolvedExit : zoneName(route.toSystemId)
+    const targetLabel = route.name || `Jump Level ${route.jumpLevel} · ${zoneName(route.fromSystemId)} → ${to}`
+    return { kind, id, playerShared: route.playerShared, targetLabel }
+  }
+  const target = kind === 'zone'
+    ? cluster.systems.find(zone => zone.id === id)
+    : clusterObjects(cluster).find(object => object.id === id)
+  return target ? { kind, id, publication: target.publication, targetLabel: target.name } : null
+}
+
+/** Resolves planned targets against the current map and produces an immutable proposal. */
 export function proposePreparedDiscovery(workspace: LocalWorkspace, discovery: PreparedDiscovery) {
-  const zoneIds = new Set(workspace.cluster.systems.map(zone => zone.id))
-  const valid = discovery.changes.filter(change => zoneIds.has(change.id))
-  const unavailable = discovery.changes.filter(change => !zoneIds.has(change.id))
-  const publicationByZone = new Map(valid.map(change => [change.id, change.publication]))
+  const changes = new Map(discovery.changes.map(change => [change.id, change]))
+  const resolved = new Set<string>()
   const systems = workspace.cluster.systems.map(zone => {
-    const publication = publicationByZone.get(zone.id)
-    return publication === undefined || publication === zone.publication ? zone : { ...zone, publication }
+    const change = changes.get(zone.id)
+    if (change?.kind !== 'zone') return zone
+    resolved.add(change.id)
+    return change.publication === zone.publication ? zone : { ...zone, publication: change.publication }
   })
-  return { workspace: { ...workspace, cluster: { ...workspace.cluster, systems } }, valid, unavailable }
+  const routes = workspace.cluster.routes.map(route => {
+    const change = changes.get(route.id)
+    if (change?.kind !== 'route') return route
+    resolved.add(change.id)
+    return change.playerShared === route.playerShared ? route : { ...route, playerShared: change.playerShared }
+  })
+  let cluster = { ...workspace.cluster, systems, routes }
+  if (discovery.changes.some(change => change.kind === 'object')) {
+    cluster = mapCatalogueObjects(cluster, object => {
+      const change = changes.get(object.id)
+      if (change?.kind !== 'object') return object
+      resolved.add(change.id)
+      return change.publication === object.publication ? object : { ...object, publication: change.publication }
+    })
+  }
+  return {
+    workspace: { ...workspace, cluster },
+    valid: discovery.changes.filter(change => resolved.has(change.id)),
+    unavailable: discovery.changes.filter(change => !resolved.has(change.id)),
+  }
 }
