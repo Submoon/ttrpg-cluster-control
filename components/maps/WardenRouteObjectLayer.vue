@@ -25,7 +25,7 @@
       :data-owner-route-id="preview ? undefined : routeId"
       :transform="`translate(${mark.point.x} ${mark.point.y}) scale(${markerScale})`"
       :role="preview ? undefined : 'button'"
-      :tabindex="preview || interactionDisabled ? undefined : 0"
+      :tabindex="preview ? undefined : (interactionDisabled ? -1 : 0)"
       :aria-label="preview ? undefined : `Select ${mark.label}`"
       :aria-pressed="preview ? undefined : mark.selected"
       @focus="focusedObjectId = mark.id"
