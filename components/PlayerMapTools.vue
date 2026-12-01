@@ -23,7 +23,7 @@
     :compact="props.compact"
     :portal="!props.embedded"
   />
-  <MapFilesPopover v-model:open="filesOpen" :scope="props.fileScope" :portal="!props.embedded">
+  <MapFilesPopover v-if="!props.hideImageExports" v-model:open="filesOpen" :scope="props.fileScope" :portal="!props.embedded">
     <URadioGroup
       v-if="props.scopedImages"
       v-model="imageScope"
@@ -74,6 +74,7 @@ const props = defineProps<{
   >
   canOpenSearchShortcut: () => boolean
   getShortcutOwningDialog: () => HTMLElement | null
+  hideImageExports?: boolean
   fileScope: string
   scopedImages?: boolean
   canExportSystemImage?: boolean

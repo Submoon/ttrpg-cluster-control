@@ -28,6 +28,7 @@ import {
 } from './workspace-orbits'
 import { jumpPointsInCluster } from './workspace-cluster'
 import { clusterObjects, migrateLegacyWorkspaceLocationKeys, validLocationKeyAssignments } from './workspace-location-keys'
+import { isPreparedDiscoveries } from './workspace-discoveries'
 import { hasValidZonePlacements, retainLegacyZonePlacements } from './workspace-zone-placement-compatibility'
 import {
   CLUSTER_SCENE_COORDINATE_LIMIT,
@@ -335,7 +336,7 @@ function isStoredLocalWorkspace(
 ): value is StoredLocalWorkspace {
   if (
     !isRecord(value)
-    || value.version !== 7
+    || value.version !== 8
     || typeof value.id !== 'string'
     || !value.id
     || (!allowLegacyLayout && value.objectFieldSettings === undefined)
@@ -351,6 +352,7 @@ function isStoredLocalWorkspace(
   const systems = cluster.systems
   const routes = cluster.routes
   const routeContents = cluster.routeContents
+  const preparedDiscoveries = cluster.preparedDiscoveries
   const layout = value.layout
   const systemPositionsValue = isRecord(layout) ? layout.systemPositions : undefined
   const unresolvedExitPositionsValue = isRecord(layout) ? layout.unresolvedExitPositions : undefined
@@ -366,6 +368,7 @@ function isStoredLocalWorkspace(
     || !playerTitle.trim()
     || playerTitle !== playerTitle.trim()
     || playerTitle.length > maxNameLength
+    || !isPreparedDiscoveries(preparedDiscoveries)
     || !isArrayOf(systems, isStarSystem)
     || systems.length === 0
     || !isArrayOf(routes, isJumpRoute)
@@ -459,6 +462,7 @@ function isStoredLocalWorkspace(
     name: clusterName,
     playerTitle,
     systems,
+    preparedDiscoveries,
     routes,
     routeContents,
   }
@@ -846,7 +850,7 @@ export function restoreLocalWorkspace(value: unknown): LocalWorkspace | null {
           : system),
       },
     }
-  } else if (!isVersionThree && version !== 4 && version !== 5 && version !== 6 && version !== 7) {
+  } else if (!isVersionThree && version !== 4 && version !== 5 && version !== 6 && version !== 7 && version !== 8) {
     return null
   }
 
@@ -857,17 +861,19 @@ export function restoreLocalWorkspace(value: unknown): LocalWorkspace | null {
   const restored = isUnversionedLegacy
     ? withDefaultJumpLevels(withoutLegacyObjectApplicabilityTargets(currentValue))
     : currentValue
-  const routeShape = version === 5 || version === 6 || version === 7
-    ? restored : migrateLegacyWorkspaceRouteShape(restored)
-  const keyShape = version === 6 || version === 7 ? routeShape : migrateLegacyWorkspaceLocationKeys(routeShape)
-  const current = version === 7 ? keyShape : addLegacyRouteContents(keyShape)
+  const hasRouteContents = version === 7 || version === 8
+  const hasCurrentLocationKeys = version === 6 || hasRouteContents
+  const routeShape = version === 5 || hasCurrentLocationKeys ? restored : migrateLegacyWorkspaceRouteShape(restored)
+  const keyShape = hasCurrentLocationKeys ? routeShape : migrateLegacyWorkspaceLocationKeys(routeShape)
+  const routeContentsShape = hasRouteContents ? keyShape : addLegacyRouteContents(keyShape)
+  const current = version === 8 ? routeContentsShape : withLegacyPreparedDiscoveries(routeContentsShape)
   if (!current || !isStoredLocalWorkspace(current, isUnversionedLegacy)) {
     return null
   }
 
   const workspace = normalizedWorkspaceLayout(current)
   if (!workspace) return null
-  if (version === 6 || version === 7) return hasValidZonePlacements(workspace) ? workspace : null
+  if (hasCurrentLocationKeys) return hasValidZonePlacements(workspace) ? workspace : null
   if (clusterObjects(workspace.cluster).some(object => Object.hasOwn(object, 'legacyZonePlacement'))) return null
   const migrated = retainLegacyZonePlacements(workspace)
   return hasValidZonePlacements(migrated) ? migrated : null
@@ -878,6 +884,11 @@ function addLegacyRouteContents(value: unknown): unknown {
   const contents = value.cluster.routeContents
   if (contents !== undefined && (!isRecord(contents) || Object.keys(contents).length > 0)) return null
   return { ...value, version: 7, cluster: { ...value.cluster, routeContents: {} } }
+}
+
+export function withLegacyPreparedDiscoveries(value: unknown): unknown {
+  if (!isRecord(value) || !isRecord(value.cluster)) return null
+  return { ...value, version: 8, cluster: { ...value.cluster, preparedDiscoveries: [] } }
 }
 
 function normalizedWorkspaceLayout(current: StoredLocalWorkspace): LocalWorkspace | null {

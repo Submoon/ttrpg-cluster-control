@@ -197,12 +197,21 @@ export interface RouteContents {
   orbits: Array<Extract<Orbit, { hostId: string }>>
 }
 
+export type PreparedDiscoveryChange = { kind: 'zone'; id: string; publication: PublicationMode; targetLabel?: string }
+
+export interface PreparedDiscovery {
+  id: string
+  name: string
+  changes: PreparedDiscoveryChange[]
+}
+
 export interface JumpCluster {
   id: string
   name: string
   /** Player-facing title, independent from the private Jump Cluster name. */
   playerTitle: string
   systems: StarSystem[]
+  preparedDiscoveries: PreparedDiscovery[]
   routes: JumpRoute[]
   /** Sparse contents indexed by Jump Route ID. */
   routeContents: Record<string, RouteContents>
@@ -217,7 +226,7 @@ export interface JumpPointReference {
  * Durable local campaign map; temporary view/zoom state is intentionally kept outside this shape.
  */
 export interface LocalWorkspace {
-  version: 7
+  version: 8
   id: string
   cluster: JumpCluster
   layout: {
@@ -252,7 +261,7 @@ export interface ExportedLayout {
 
 export type JumpClusterExport = {
   format: 'ttrpg-cluster-control-map'
-  version: 7
+  version: 8
   type: 'cluster'
   cluster: JumpCluster
   objectFieldSettings: ObjectFieldSettings

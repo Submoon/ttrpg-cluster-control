@@ -82,6 +82,7 @@
               :reveal-search-target="revealSearchTarget"
               :can-open-search-shortcut="canOpenSearchShortcut"
               :get-shortcut-owning-dialog="getShortcutOwningDialog"
+              :hide-image-exports="props.hideImageExports"
               file-scope="player map"
               scoped-images
               :can-export-system-image="selectedSystem !== null"
@@ -233,6 +234,7 @@
             :reveal-search-target="revealSearchTarget"
             :can-open-search-shortcut="canOpenSearchShortcut"
             :get-shortcut-owning-dialog="getShortcutOwningDialog"
+            :hide-image-exports="props.hideImageExports"
             file-scope="player map"
             scoped-images
             :can-export-system-image="selectedSystem !== null"
@@ -393,6 +395,7 @@ const props = withDefaults(defineProps<{
   active?: boolean
   ariaLabel?: string
   headingLevel?: 'h1' | 'h2'
+  hideImageExports?: boolean
   workspacePresentation?: boolean
 }>(), {
   active: true,
