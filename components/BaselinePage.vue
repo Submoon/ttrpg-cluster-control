@@ -770,6 +770,7 @@ import { useWardenDisplayPreferences } from '../composables/useWardenDisplayPref
 import type { MapViewport } from '../utils/map-zoom'
 import type { DropdownMenuItem } from '@nuxt/ui'
 import { catalogueTypes, projectPlayerCluster, routeContentsFor, type CatalogueObjectTransferReview, type CatalogueTransferSource, type CatalogueSubtype, type JumpRoute, type LocalWorkspace, type ObjectFamily, type Point, type PublicationMode, type SystemFrameInsets } from '../domain/workspace'
+import { projectComparablePlayerCluster, type PlayerClusterDocument } from '../domain/player-projection'
 import { validName } from '../domain/workspace-validation'
 import type { CurrentPlayerMapScene } from '../domain/player-scene'
 import type { EntityCommand, SearchPresentationSettlement, SelectMapObjectDragContext, SystemCreationCandidate, SystemCreationType } from '../composables/editor-workflows/types'
@@ -824,6 +825,7 @@ const {
   saveError,
   appliedRevision,
   savedAppliedRevision,
+  replacementState,
   hydrate,
   applyWorkspace,
   commit,
@@ -2330,7 +2332,7 @@ async function handleAddEscape(event: KeyboardEvent): Promise<void> {
 
 let importReviewActions: ReturnType<typeof useWorkspaceFiles> | null = null
 
-async function preparePlayerExport() {
+async function preparePlayerExport(kind: 'file' | 'link') {
   const initialWorkspace = workspace.value
   const requestedView = activeView.value
   const requestedSystemId = requestedView === 'system' ? selectedSystemId.value : null
@@ -2341,7 +2343,9 @@ async function preparePlayerExport() {
 
   const contextIsCurrent = (): boolean => {
     const currentWorkspace = workspace.value
-    return currentWorkspace !== null
+    return hydrationState.value === 'ready'
+      && replacementState.value === 'idle'
+      && currentWorkspace !== null
       && currentWorkspace.id === workspaceId
       && currentWorkspace.cluster.id === clusterId
       && activeView.value === requestedView
@@ -2349,6 +2353,7 @@ async function preparePlayerExport() {
       && (requestedView === 'cluster' ? clusterMapRef.value : systemMapRef.value) === requestedRenderer
   }
 
+  if (!contextIsCurrent()) return null
   try {
     if (!await beforeWorkspaceOperation()) return null
   } catch (error) {
@@ -2361,7 +2366,8 @@ async function preparePlayerExport() {
   const capturedAppliedRevision = appliedRevision.value
   const appliedWorkspace = workspace.value
   if (!appliedWorkspace) return null
-  const document = projectPlayerCluster(appliedWorkspace)
+  const referenceProjection = kind === 'link' ? projectComparablePlayerCluster(appliedWorkspace) : null
+  const document = referenceProjection?.document ?? projectPlayerCluster(appliedWorkspace)
   let scene: CurrentPlayerMapScene | null = null
 
   if (requestedView === 'cluster') {
@@ -2379,7 +2385,22 @@ async function preparePlayerExport() {
   const isCurrent = (): boolean => contextIsCurrent()
     && appliedRevision.value === capturedAppliedRevision
 
-  return { document, scene, isCurrent }
+  const recordPlayerLink = referenceProjection
+    ? (document: PlayerClusterDocument): void => {
+        if (!isCurrent()) return
+        const { durable } = applyWorkspace({
+          ...appliedWorkspace,
+          cluster: {
+            ...appliedWorkspace.cluster,
+            lastGeneratedPlayer: { document, correspondence: referenceProjection.correspondence },
+          },
+        })
+        // The workspace writer owns save feedback and recovery independently of link readiness.
+        void durable.catch(() => undefined)
+      }
+    : undefined
+
+  return { document, scene, isCurrent, recordPlayerLink }
 }
 
 const playerFileExports = usePlayerFileExports({
