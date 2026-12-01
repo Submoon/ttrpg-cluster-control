@@ -56,6 +56,8 @@
       :route-object-editing-id="props.routeObjectEditingId"
       :mode="props.mode"
       :annotation-draft="props.annotationDraft"
+      :annotation-busy="props.annotationBusy"
+      :annotation-translation="annotationTranslation"
       :selected-annotation-id="props.selectedAnnotationId"
       :creation-type="props.creationType ?? null"
       :orbit-creation-preview="props.orbitCreationPreview"
@@ -75,7 +77,7 @@
       :initial-viewport="props.initialViewport"
       touch-navigation
       @annotation-point="(point, zoneAtPointId, ownerLocalPoint) => emit('annotation-point', point, zoneAtPointId, ownerLocalPoint)"
-      @annotation-hit="(id, anchor) => emit('annotation-hit', id, anchor)"
+      @annotation-hit="emit('annotation-hit', $event)"
       @annotation-handle="emit('annotation-handle', $event)"
       @finish-annotation="emit('finish-annotation')"
       @activate-system="handleSystemActivation"
@@ -200,7 +202,7 @@
 <script setup lang="ts">
 import { routeObjectTargetAt } from './maps/route-object-target'
 import type { RouteObjectPlacementRequest } from '../composables/editor-workflows/useRouteObjectPlacement'
-import type { AnnotationDraft } from '../composables/editor-workflows/useMapAnnotations'
+import type { AnnotationDraft, AnnotationTranslation } from '../composables/editor-workflows/useMapAnnotations'
 /** Owns pointer arbitration around one stable map surface and forwards validated renderer commands. */
 import { computed, onBeforeUnmount, onMounted, nextTick, shallowRef, watch } from 'vue'
 import type {
@@ -282,6 +284,7 @@ const props = defineProps<{
   routeObjectEditingId?: string
   mode: MapInteractionMode
   annotationDraft?: AnnotationDraft | null
+  annotationBusy?: boolean
   selectedAnnotationId?: string
   isObjectMoveBlocked?: (objectId: string) => boolean
   isEntityCommandBlocked?: (command: EntityCommand) => boolean
@@ -355,7 +358,8 @@ const emit = defineEmits<{
   'move-unresolved-exit': [id: string, position: Point]
   'move-target': [point: Point]
   'annotation-point': [point: Point, zoneAtPointId?: string, ownerLocalPoint?: Point]
-  'annotation-hit': [id: string, anchor?: Point]
+  'annotation-hit': [id: string]
+  'annotation-move': [translation: AnnotationTranslation]
   'annotation-handle': [index: number]
   'finish-annotation': []
   'annotation-context': [id: string, point: Point]
@@ -489,11 +493,74 @@ let selectionRectangleGesture: {
 } | null = null
 const selectionRectangle = shallowRef<{ left: number; top: number; width: number; height: number } | null>(null)
 
+type AnnotationContact = { clientX: number; clientY: number }
+let annotationDrag: {
+  id: string
+  contact: { kind: 'pointer' | 'touch'; id: number }
+  start: AnnotationContact
+  from: Point
+  zoneId?: string
+} | null = null
+const annotationTranslation = shallowRef<AnnotationTranslation | null>(null)
+
 function syncEditingGestureActive(): void {
-  const active = !mapDisposed && (orbitOrChildGestureActive || selectionRectangleGesture !== null)
+  const active = !mapDisposed && (orbitOrChildGestureActive || selectionRectangleGesture !== null || annotationTranslation.value !== null)
   if (editingGestureActive === active) return
   editingGestureActive = active
   emit('editing-gesture-change', active)
+}
+
+function startAnnotationDrag(
+  contact: NonNullable<typeof annotationDrag>['contact'],
+  client: AnnotationContact,
+  target: EventTarget | null,
+): boolean {
+  if (annotationDrag || !isAnnotationMode(props.mode) || props.annotationDraft
+    || props.annotationBusy || props.keyboardOwnedOverlayOpen || !(target instanceof Element)) return false
+  const id = target.closest('[data-annotation-id]')?.getAttribute('data-annotation-id')
+  if (!id || (props.mode !== 'move-annotation' && id !== props.selectedAnnotationId)) return false
+
+  const zoneId = target.closest('[data-annotation-system-id]')?.getAttribute('data-annotation-system-id') ?? undefined
+  const from = continuousWardenMapRef.value?.annotationPointFromClient(client, zoneId)
+  if (!from) return false
+  annotationDrag = { id, contact, start: { clientX: client.clientX, clientY: client.clientY }, from, zoneId }
+  return true
+}
+
+function updateAnnotationDrag(client: AnnotationContact): void {
+  const drag = annotationDrag
+  if (!drag) return
+  const threshold = drag.contact.kind === 'touch' ? MAP_TOUCH_PAN_THRESHOLD_PX : 4
+  if (!annotationTranslation.value
+    && Math.hypot(client.clientX - drag.start.clientX, client.clientY - drag.start.clientY) <= threshold) return
+  const to = continuousWardenMapRef.value?.annotationPointFromClient(client, drag.zoneId)
+  if (!to) return
+  annotationTranslation.value = { id: drag.id, from: drag.from, to }
+  syncEditingGestureActive()
+}
+
+function cancelAnnotationDrag(): void {
+  if (!annotationDrag) return
+  if (annotationDrag.contact.kind === 'pointer') {
+    const sequence = livePointerSequences.get(annotationDrag.contact.id)
+    if (sequence) sequence.cancelledRelease = true
+  }
+  if (annotationTranslation.value) holdClickSuppression()
+  annotationDrag = null
+  annotationTranslation.value = null
+  syncEditingGestureActive()
+}
+
+function finishAnnotationDrag(client: AnnotationContact, event: Event, cancelled: boolean): void {
+  if (!cancelled) updateAnnotationDrag(client)
+  const translation = annotationTranslation.value
+  const canDrop = translation && !cancelled && !props.keyboardOwnedOverlayOpen
+    && continuousWardenMapRef.value?.isClientPointOnMap(client.clientX, client.clientY)
+  cancelAnnotationDrag()
+  if (!translation) return
+  if (event.cancelable) event.preventDefault()
+  event.stopImmediatePropagation()
+  if (canDrop) emit('annotation-move', translation)
 }
 
 function setOrbitOrChildGestureActive(active: boolean): void {
@@ -708,6 +775,7 @@ function onLostPointerCapture(event: PointerEvent): void {
 }
 
 function onWheelCapture(event: WheelEvent): void {
+  cancelAnnotationDrag()
   noteManualCameraInteraction()
   pendingRightClickContextMenu = null
   dismissSearchLocator()
@@ -717,6 +785,7 @@ function onWheelCapture(event: WheelEvent): void {
 function cancelMapGesture(): void { currentMap()?.cancelActiveGesture() }
 
 function cancelCanvasGesture(suppressRelease = false, cancelClusterPreview = true): void {
+  cancelAnnotationDrag()
   if (activeSystemTransferPointer) cancelSystemTransferPlacement(activeSystemTransferPointer.lease)
   else if (props.systemObjectTransferMapLease) cancelSystemTransferPlacement(props.systemObjectTransferMapLease)
   const orbitPointerId = orbitInput.pointerId()
@@ -933,6 +1002,10 @@ function onPointerDownCapture(event: PointerEvent): void {
   if (event.pointerType === 'mouse') activeMousePointerId = event.pointerId
   if (event.pointerType === 'touch') {
     orbitInput.onPointerDown(event)
+    return
+  }
+  if (event.button === 0 && startAnnotationDrag({ kind: 'pointer', id: event.pointerId }, event, event.target)) {
+    event.stopImmediatePropagation()
     return
   }
   if (orbitInput.onPointerDown(event)) return
@@ -1205,6 +1278,10 @@ function onMouseDownCapture(event: MouseEvent): void {
   }
   publicationMenuLease?.close()
   publicationMenuLease = null
+  if (event.button === 0 && annotationDrag?.contact.kind === 'pointer') {
+    event.stopImmediatePropagation()
+    return
+  }
   if (event.button === 0 && orbitInput.hasActivePointer()) {
     event.stopImmediatePropagation()
     return
@@ -1356,6 +1433,7 @@ function isStandaloneImportMapKeyEvent(event: KeyboardEvent): boolean {
 function onWindowKeyDownCapture(event: KeyboardEvent): void {
   if (moveKeyboardTransferPreview(event)) return
   const ownsGesture = selectionRectangleGesture !== null
+    || annotationDrag !== null
     || editingGestureActive
     || activePointerPan !== null
     || touchPanStarted
@@ -1380,6 +1458,11 @@ function forwardMoveTarget(point: Point): void {
 }
 
 function onWindowPointerMove(event: PointerEvent): void {
+  if (annotationDrag?.contact.kind === 'pointer' && annotationDrag.contact.id === event.pointerId) {
+    updateAnnotationDrag(event)
+    event.stopImmediatePropagation()
+    return
+  }
   const transferPointer = activeSystemTransferPointer
   if (transferPointer?.pointerId === event.pointerId) {
     event.preventDefault()
@@ -1430,6 +1513,13 @@ function onWindowPointerMove(event: PointerEvent): void {
 }
 
 function onWindowPointerUp(event: PointerEvent): void {
+  if (annotationDrag?.contact.kind === 'pointer' && annotationDrag.contact.id === event.pointerId) {
+    if (event.type !== 'pointercancel' && event.buttons !== 0) return
+    finishAnnotationDrag(event, event, event.type === 'pointercancel')
+    livePointerSequences.delete(event.pointerId)
+    if (activeMousePointerId === event.pointerId) activeMousePointerId = null
+    return
+  }
   const transferPointer = activeSystemTransferPointer
   if (transferPointer?.pointerId === event.pointerId) {
     event.preventDefault()
@@ -1729,6 +1819,10 @@ function onTouchStartCapture(event: TouchEvent): void {
     return
   }
   const touch = event.touches[0]!
+  if (startAnnotationDrag({ kind: 'touch', id: touch.identifier }, touch, event.target)) {
+    event.stopImmediatePropagation()
+    return
+  }
   consumedAddTouchId = null
   touchStart = { id: touch.identifier, x: touch.clientX, y: touch.clientY, target: event.target }
   touchPanStarted = false
@@ -1790,6 +1884,12 @@ function onTouchStartCapture(event: TouchEvent): void {
 }
 
 function onTouchMoveCapture(event: TouchEvent): void {
+  if (annotationDrag?.contact.kind === 'touch' && event.touches[0]?.identifier === annotationDrag.contact.id) {
+    updateAnnotationDrag(event.touches[0])
+    if (annotationTranslation.value && event.cancelable) event.preventDefault()
+    event.stopImmediatePropagation()
+    return
+  }
   if (orbitInput.onTouchMoveCapture(event)) return
   if (event.touches.length > 1) {
     clearLongPress()
@@ -1814,6 +1914,13 @@ function onTouchMoveCapture(event: TouchEvent): void {
 }
 
 function onTouchEndCapture(event: TouchEvent): void {
+  if (annotationDrag?.contact.kind === 'touch') {
+    const touch = Array.from(event.changedTouches).find(candidate => candidate.identifier === annotationDrag?.contact.id)
+    if (touch) {
+      finishAnnotationDrag(touch, event, event.type === 'touchcancel')
+      return
+    }
+  }
   if (transferTouchContact
     && Array.from(event.changedTouches).some(touch => touch.identifier === transferTouchContact?.touchId)) {
     transferTouchContact = null
@@ -2158,6 +2265,11 @@ watch(() => props.mode, () => {
   publicationMenuLease = null
   cancelCanvasGesture(true)
 }, { flush: 'sync' })
+watch(
+  [() => props.workspace, () => props.mapKey, () => props.activeView, () => props.annotationDraft, () => props.keyboardOwnedOverlayOpen],
+  cancelAnnotationDrag,
+  { flush: 'sync' },
+)
 watch(() => props.standaloneImportPlacementEnabled, (enabled, wasEnabled) => {
   if (!wasEnabled || enabled) return
   clearLongPress()

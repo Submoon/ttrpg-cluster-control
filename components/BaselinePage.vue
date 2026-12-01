@@ -68,11 +68,11 @@
       <section v-else-if="workspace" class="editor">
           <MapEditorLayout
           mode="cluster"
-          :hierarchy-label="activeView === 'cluster' ? 'Jump Cluster contents' : 'Zone hierarchy'"
-          :inspector-label="inspectorLabel"
+          :hierarchy-label="annotationMode ? 'Annotation hierarchy' : activeView === 'cluster' ? 'Jump Cluster contents' : 'Zone hierarchy'"
+          :inspector-label="annotationMode ? 'Annotation inspector' : inspectorLabel"
           :hierarchy-visible="hierarchyPanelVisible"
           :inspector-visible="inspectorPanelVisible"
-          :entity-inspector-active="!chartEditing && (inspectorMode === 'system' || Boolean(inspectorRouteObjectContext)) && Boolean(inspectorSelectedObject || inspectorSelectedOrbit)"
+          :entity-inspector-active="!annotationMode && !chartEditing && (inspectorMode === 'system' || Boolean(inspectorRouteObjectContext)) && Boolean(inspectorSelectedObject || inspectorSelectedOrbit)"
           :route-session-active="!chartEditing && activeView === 'cluster' && routeSession !== null"
           :compact-modal-open="compactPanelPresentationOpen"
           :compact-panel="compactPanel"
@@ -405,29 +405,6 @@
                 </section>
                 </template>
               </template>
-              <template #annotations>
-                <AnnotationToolControls
-                  v-if="annotationMode && (annotations.draft.value || annotations.saved.value.length || annotations.error.value)"
-                  :annotations="annotations.saved.value"
-                  :draft="annotations.draft.value"
-                  :owner-name="annotations.ownerName.value"
-                  :selected-id="annotations.selectedId.value"
-                  :busy="annotations.busy.value"
-                  :error="annotations.error.value"
-                  :can-finish="annotations.canFinish.value"
-                  @edit="annotations.editSelected"
-                  @move-point="moveAnnotationPoint"
-                  @finish="annotations.finish"
-                  @label="annotations.setLabel"
-                  @color="annotations.setColor"
-                  @select="annotations.selectedId.value = $event"
-                  @save="annotations.save"
-                  @set-publication="annotations.setSelectedPublication"
-                  @remove="annotations.removeSelected"
-                  @cancel="annotations.cancel"
-                  @focus-add="workspaceDockRef?.focusAddTrigger()"
-                />
-              </template>
               <template #placement>
                 <div
                   v-if="standaloneImportPlacementEnabled"
@@ -463,7 +440,15 @@
           </template>
 
           <template #hierarchy>
+            <AnnotationHierarchy
+              v-if="annotationMode"
+              :cluster="workspace.cluster"
+              :selected-id="annotations.selectedId.value"
+              :disabled="annotations.busy.value || annotations.draft.value !== null"
+              @select="selectHierarchyAnnotation"
+            />
             <MapHierarchy
+              v-else
               :workspace="wardenDraftWorkspace ?? workspace"
               continuous-map
               :inspected-target="inspectedTarget"
@@ -508,6 +493,7 @@
                     :selected-route-id="selectedRouteId"
                     :mode="mapMode"
                     :annotation-draft="annotations.draft.value"
+                    :annotation-busy="annotations.busy.value"
                     :selected-annotation-id="annotations.selectedId.value"
                     :route-object-editing-id="routeObjectSession?.targetId"
                     :creation-type="standaloneImportPlacementEnabled ? null : mapCreationType"
@@ -527,6 +513,7 @@
                     :feedback-element="workspaceFeedbackRef"
                     @annotation-point="annotations.placePoint"
                     @annotation-hit="selectMapAnnotation"
+                    @annotation-move="annotations.move"
                     @annotation-handle="moveAnnotationPoint"
                     @finish-annotation="annotations.finish"
                     @annotation-context="openAnnotationMenu"
@@ -577,6 +564,28 @@
                   </template>
                 </ClientOnly>
               </div>
+              <div
+                v-if="annotationMode && annotations.placementInstruction.value"
+                class="annotation-placement"
+                role="group"
+                aria-label="Annotation placement"
+                data-map-obstruction
+              >
+                <p class="m-0 grow" role="status">
+                  <span v-if="annotations.ownerName.value">{{ annotations.ownerName.value }} · </span>
+                  {{ annotations.placementInstruction.value }}
+                </p>
+                <div class="flex flex-wrap gap-2">
+                  <UButton
+                    v-if="annotations.draft.value?.kind === 'polygon' && !annotations.draft.value.finished"
+                    size="xs"
+                    :disabled="!annotations.canFinish.value"
+                    @click="annotations.finish"
+                  >Finish polygon</UButton>
+                  <UButton color="neutral" size="xs" variant="ghost" @click="annotations.cancel">Cancel</UButton>
+                </div>
+                <p v-if="annotations.error.value" class="error-text m-0 w-full" role="alert">{{ annotations.error.value }}</p>
+              </div>
               <p v-if="activeView === 'cluster' && (continuousObjectAddType || clusterAddType || clusterMoveTargeting)" class="map-note mb-[1em] flex justify-between gap-3 px-[0.2rem] pt-[0.55rem] pb-[0.1rem] max-[760px]:flex-col">
                 <span>{{ continuousObjectAddType ? `ADD ${continuousObjectAddLabel.toUpperCase()} / CHOOSE A ZONE OR JUMP ROUTE` : clusterAddType === 'system' ? 'ADD ZONE / OPEN CLUSTER SPACE' : clusterAddType === 'route' ? 'ADD JUMP ROUTE / CHOOSE ZONES' : 'MOVE ZONE / CHOOSE A DESTINATION' }}</span>
                 <span>{{ continuousObjectAddType ? 'Choose a Jump Route or a position within a Zone. Focus a route and press Enter to add at its midpoint.' : clusterAddType === 'system' ? 'Choose clear Cluster space, or pan with the arrow keys and press Enter.' : clusterAddType === 'route' ? 'Choose a Zone for each endpoint; local Jump Points are optional.' : 'Choose Move selected Zone on map, then click or use the arrow keys to preview.' }}</span>
@@ -620,7 +629,26 @@
           </template>
 
           <template #inspector>
+            <AnnotationInspector
+              v-if="annotationMode"
+              :annotation="selectedMapAnnotation"
+              :draft="annotations.draft.value"
+              :owner-name="annotations.ownerName.value"
+              :busy="annotations.busy.value"
+              :error="annotations.placementInstruction.value ? '' : annotations.error.value"
+              :can-save="annotations.canSave.value"
+              @edit="editSelectedAnnotation"
+              @move="activateAnnotationMove"
+              @move-point="moveAnnotationPoint"
+              @label="annotations.setLabel"
+              @color="annotations.setColor"
+              @save="annotations.save"
+              @set-publication="annotations.setSelectedPublication"
+              @remove="annotations.removeSelected"
+              @cancel="annotations.cancel"
+            />
             <MapInspector
+              v-else
               :mode="inspectorMode"
               :workspace="workspace"
               system-transfer-enabled
@@ -719,8 +747,8 @@
         <AnnotationContextMenu
           :point="annotationMenuPoint"
           :shared="selectedMapAnnotation?.playerShared ?? false"
-          @edit="annotations.editSelected"
-          @move="moveAnnotationFromMenu"
+          @edit="editSelectedAnnotation"
+          @move="activateAnnotationMove"
           @visibility="annotations.setSelectedPublication"
           @remove="annotations.removeSelected"
           @dismiss="annotationMenuPoint = null"
@@ -865,7 +893,8 @@ import DropboxRestoreDialog from './DropboxRestoreDialog.vue'
 import GoogleDriveBackupButton from './GoogleDriveBackupButton.vue'
 import GoogleDriveRestoreButton from './GoogleDriveRestoreButton.vue'
 import WorkspaceMapHelp from './WorkspaceMapHelp.vue'
-import AnnotationToolControls from './AnnotationToolControls.vue'
+import AnnotationHierarchy from './AnnotationHierarchy.vue'
+import AnnotationInspector from './inspector/AnnotationInspector.vue'
 import AnnotationContextMenu from './AnnotationContextMenu.vue'
 
 const {
@@ -1844,7 +1873,7 @@ const addOwnerChoiceIds = computed(() => (
   pendingOrbitAdd.value?.owners ?? pendingContinuousObjectAdd.value?.request.owners ?? []
 ).map(owner => owner.systemId))
 let continuousObjectAddChoiceId = 0
-const workspaceDockRef = ref<{ openAddChooserFromKeyboard(): void, focusAddTrigger(): void } | null>(null)
+const workspaceDockRef = ref<{ openAddChooserFromKeyboard(): void } | null>(null)
 const keyboardAddOriginMapKey = ref<string | null>(null)
 const continuousObjectCreationType = computed<SystemCreationType | null>(() => activeView.value === 'cluster' && continuousObjectAddType.value
   ? { kind: 'object', subtype: continuousObjectAddType.value }
@@ -2365,10 +2394,21 @@ async function startAnnotation(kind: AnnotationKind, close: () => void): Promise
   mapControls.focusActiveMap()
 }
 
-function selectMapAnnotation(id: string, anchor?: Point): void {
+function selectMapAnnotation(id: string): void {
   if (annotations.busy.value || annotations.draft.value) return
   annotations.selectedId.value = id
-  if (mapMode.value === 'move-annotation') annotations.startMove(anchor)
+  if (!isCompactViewport.value) requestPanel('inspector')
+}
+
+function selectHierarchyAnnotation(id: string, zoneId?: string): void {
+  if (annotations.busy.value || annotations.draft.value) return
+  annotations.selectedId.value = id
+  clusterMapRef.value?.revealHistoryAnnotation?.(id, zoneId)
+  requestPanel('inspector')
+}
+
+function editSelectedAnnotation(): void {
+  if (annotations.editSelected()) requestPanel('inspector')
 }
 
 function openAnnotationMenu(id: string, point: Point): void {
@@ -2377,19 +2417,27 @@ function openAnnotationMenu(id: string, point: Point): void {
   annotationMenuPoint.value = point
 }
 
-async function moveAnnotationFromMenu(): Promise<void> {
+async function activateAnnotationMove(): Promise<void> {
   const id = annotations.selectedId.value
   const source = workspace.value
   const isCurrent = () => annotations.selectedId.value === id && workspace.value === source
   annotationMenuPoint.value = null
   await changeMapMode('move-annotation', isCurrent)
-  if (isCurrent() && mapMode.value === 'move-annotation') annotations.startMove()
+  if (isCurrent() && mapMode.value === 'move-annotation') {
+    if (isCompactViewport.value && compactPanel.value === 'inspector') closePanel('inspector')
+    mapControls.focusActiveMap()
+  }
 }
 
 function moveAnnotationPoint(index: number): void {
   annotations.movePoint(index)
+  if (isCompactViewport.value && compactPanel.value === 'inspector') closePanel('inspector')
   mapControls.focusActiveMap()
 }
+
+watch(() => annotations.draft.value?.finished, (finished, previous) => {
+  if (finished && previous === false) requestPanel('inspector')
+})
 
 async function handleAddEscape(event: KeyboardEvent): Promise<void> {
   if (event.key !== 'Escape' || event.defaultPrevented
@@ -2981,7 +3029,7 @@ publicationFocusRestoreAllowed = request => !(
   || importReview.value.confirming
 )
 
-const workspaceOverlayAvailable = computed(() => workspace.value !== null
+const workspaceSurfaceAvailable = computed(() => workspace.value !== null
   && !historyOpen.value
   && !helpOpen.value
   && !mobileMenuOpen.value
@@ -3001,10 +3049,11 @@ const workspaceOverlayAvailable = computed(() => workspace.value !== null
   && !importReview.value.open
   && !importReview.value.suspended
   && !importReview.value.confirming
-  && !compactPanelOpen.value
-  && !editingGestureActive.value)
+  && !compactPanelOpen.value)
+const workspaceOverlayAvailable = computed(() => workspaceSurfaceAvailable.value && !editingGestureActive.value)
 
-const mapKeyboardOverlayOpen = computed(() => !workspaceOverlayAvailable.value
+const mapKeyboardOverlayOpen = computed(() => !workspaceSurfaceAvailable.value
+  || (editingGestureActive.value && !annotationMode.value)
   || searchOpen.value
   || annotationMenuPoint.value !== null
   || publicationMenuRequest.value !== null

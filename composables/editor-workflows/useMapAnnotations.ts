@@ -24,7 +24,19 @@ export interface AnnotationDraft {
   color: string
   editingId?: string
   movingPoint: number | null
-  translationOrigin?: Point
+}
+
+export interface AnnotationTranslation {
+  id: string
+  from: Point
+  to: Point
+}
+
+export const annotationPointNames: Record<Exclude<AnnotationKind, 'polygon'>, readonly string[]> = {
+  rectangle: ['first corner', 'opposite corner'],
+  circle: ['center', 'radius point'],
+  line: ['first endpoint', 'second endpoint'],
+  text: ['text anchor'],
 }
 
 const invalidPointMessage: Record<AnnotationKind, string> = {
@@ -48,7 +60,9 @@ export function useMapAnnotations(
   const ownerName = computed(() => {
     const cluster = workspace.value?.cluster
     if (!cluster) return ''
-    const owner = draft.value?.owner
+    const owner = draft.value ? draft.value.owner
+      : selectedId.value && workspace.value ? annotationOwner(workspace.value, selectedId.value) : null
+    if (!owner) return ''
     if (owner?.kind === 'system') {
       const system = cluster.systems.find(candidate => candidate.id === owner.id)
       return system ? `Zone · ${system.name}` : 'Zone'
@@ -66,8 +80,18 @@ export function useMapAnnotations(
   })
   const canSave = computed(() => {
     const drawing = draft.value
-    return !!drawing?.owner && drawing.finished && drawing.movingPoint === null && !drawing.translationOrigin && !busy.value
+    return !!drawing?.owner && drawing.finished && drawing.movingPoint === null && !busy.value
       && (drawing.kind !== 'text' || drawing.label.trim() !== '')
+  })
+  const placementInstruction = computed(() => {
+    const drawing = draft.value
+    if (!drawing) return ''
+    const index = drawing.movingPoint ?? (drawing.finished ? null : drawing.points.length)
+    if (index === null) return ''
+    const point = drawing.kind === 'polygon'
+      ? index === 0 ? 'first vertex' : `vertex ${index + 1}`
+      : annotationPointNames[drawing.kind][index]
+    return `Place the ${point}${canFinish.value ? ' or select the first vertex to close' : ''}.`
   })
   let contextGeneration = 0
 
@@ -121,13 +145,34 @@ export function useMapAnnotations(
     const drawing = draft.value
     if (!isActive() || !drawing?.editingId || !drawing.points[index] || busy.value) return
     error.value = ''
-    draft.value = { ...drawing, movingPoint: index, translationOrigin: undefined }
+    draft.value = { ...drawing, movingPoint: index }
   }
 
-  function startMove(anchor?: Point): void {
-    const drawing = editSelected()
-    const origin = anchor ?? drawing?.points[0]
-    if (drawing && origin) draft.value = { ...drawing, translationOrigin: origin }
+  async function move({ id, from, to }: AnnotationTranslation): Promise<void> {
+    const current = workspace.value
+    if (!isActive() || !current || draft.value || busy.value || (from.x === to.x && from.y === to.y)) return
+    const annotation = saved.value.find(candidate => candidate.id === id)
+    const owner = annotationOwner(current, id)
+    if (!annotation || !owner) return
+    selectedId.value = id
+    const points = translateAnnotationPoints(annotationGeometryPoints(annotation.geometry), from, to)
+    const geometry = annotationGeometryFromPoints(annotation.geometry.kind, points)
+    if (!geometry) {
+      error.value = 'Drop the annotation within the map bounds.'
+      return
+    }
+    await commit({
+      isCurrent: () => workspace.value === current,
+      action: {
+        kind: 'move',
+        label: `Move ${annotation.geometry.kind} annotation`,
+        target: { kind: 'annotation', id },
+        parent: owner.kind === 'system' ? owner : { kind: 'cluster', id: current.cluster.id },
+      },
+      prepare: next => updateOwnerAnnotations(next, owner, annotations => annotations.map(candidate =>
+        candidate.id === id ? { ...candidate, geometry } : candidate,
+      )),
+    })
   }
 
   function placePoint(point: Point, zoneAtPointId?: string, ownerLocalPoint?: Point): void {
@@ -137,15 +182,6 @@ export function useMapAnnotations(
     const placedPoint = owner.kind === 'system' ? ownerLocalPoint : point
     if (!placedPoint || !isSafeClusterScenePoint(placedPoint)) return
     error.value = ''
-    if (drawing.translationOrigin) {
-      const points = translateAnnotationPoints(drawing.points, drawing.translationOrigin, placedPoint)
-      if (!annotationGeometryFromPoints(drawing.kind, points)) {
-        error.value = 'Choose a position within the map bounds.'
-        return
-      }
-      draft.value = { ...drawing, points, translationOrigin: undefined }
-      return
-    }
     if (drawing.movingPoint !== null) {
       const points = drawing.points.map((existing, index) => index === drawing.movingPoint ? placedPoint : existing)
       if (!annotationGeometryFromPoints(drawing.kind, points)) {
@@ -207,7 +243,7 @@ export function useMapAnnotations(
     busy.value = true
     error.value = ''
     try {
-      const result = await mutations.execute({ ...request, isCurrent })
+      const result = await mutations.execute({ ...request, isCurrent: () => isCurrent() && (request.isCurrent?.() ?? true) })
       // The workspace writer owns durable error feedback for accepted changes.
       if (result.status === 'applied') void result.durable.catch(() => undefined)
       if (!isCurrent()) return false
@@ -310,7 +346,7 @@ export function useMapAnnotations(
   }
 
   return {
-    draft, saved, selectedId, ownerName, error, busy, canFinish, canSave,
-    start, editSelected, startMove, movePoint, placePoint, finish, setLabel, setColor, cancel, save, removeSelected, setSelectedPublication,
+    draft, saved, selectedId, ownerName, error, busy, canFinish, canSave, placementInstruction,
+    start, editSelected, move, movePoint, placePoint, finish, setLabel, setColor, cancel, save, removeSelected, setSelectedPublication,
   }
 }

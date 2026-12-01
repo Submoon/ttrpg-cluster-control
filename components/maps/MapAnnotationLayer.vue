@@ -4,9 +4,21 @@
       v-for="mark in marks"
       :key="mark.id"
       :data-annotation-id="mark.id"
-      :class="{ 'annotation-draft': mark.draft, 'annotation-selected': mark.id === selectedId }"
+      :class="{
+        'annotation-draft': mark.draft,
+        'annotation-selected': mark.id === selectionId,
+        'annotation-grabbable': props.interactive && (props.dragAll || mark.id === selectionId),
+        'annotation-dragging': mark.id === props.translation?.id,
+      }"
     >
       <template v-if="mark.shape.tag !== null">
+        <component
+          :is="mark.shape.tag"
+          v-if="mark.id === selectionId"
+          class="annotation-selection-ring"
+          v-bind="mark.shape.attributes"
+          vector-effect="non-scaling-stroke"
+        />
         <component :is="mark.shape.tag" class="annotation-outline" v-bind="mark.shape.attributes" vector-effect="non-scaling-stroke" />
         <component
           :is="mark.shape.tag"
@@ -66,7 +78,7 @@
 import { computed } from 'vue'
 import { annotationGeometryFromPoints, annotationGeometryPoints, translateAnnotationPoints, type MapAnnotation } from '../../domain/map-annotations'
 import type { Point } from '../../domain/workspace'
-import type { AnnotationDraft } from '../../composables/editor-workflows/useMapAnnotations'
+import type { AnnotationDraft, AnnotationTranslation } from '../../composables/editor-workflows/useMapAnnotations'
 import { mapAnnotationShape } from '../../utils/map-annotation-geometry'
 import { annotationFillOpacity, annotationLabelBaselinePixels, annotationLabelFill, annotationLabelFontFamily, annotationLabelFontPixels, annotationLabelFontWeight, annotationOutlinePixels, annotationStrokePixels } from '../../utils/map-annotation-paint'
 
@@ -81,8 +93,11 @@ const props = defineProps<{
   cursor?: Point | null
   selectedId?: string
   interactive?: boolean
+  dragAll?: boolean
+  translation?: AnnotationTranslation | null
   screenScale: number
 }>()
+const selectionId = computed(() => props.translation?.id ?? props.selectedId)
 
 function canClosePolygon(index: number): boolean {
   const drawing = props.draft
@@ -95,13 +110,12 @@ const previewPoints = computed(() => {
   const cursor = props.cursor
   if (!draft) return []
   if (!cursor) return draft.points
-  if (draft.translationOrigin) return translateAnnotationPoints(draft.points, draft.translationOrigin, cursor)
   if (draft.movingPoint !== null) {
     return draft.points.map((point, index) => index === draft.movingPoint ? cursor : point)
   }
   return draft.finished || !draft.points.length ? draft.points : [...draft.points, cursor]
 })
-const editPoints = computed(() => props.draft?.editingId && !props.draft.translationOrigin ? props.draft.points : [])
+const editPoints = computed(() => props.draft?.editingId ? props.draft.points : [])
 const placedPoints = computed(() => {
   const draft = props.draft
   return draft && (!draft.finished || (draft.kind === 'text' && !draft.label.trim())) ? draft.points : []
@@ -111,7 +125,10 @@ const marks = computed(() => {
   const draft = props.draft
   const saved = props.annotations.flatMap(annotation => {
     if (annotation.id === props.suppressedId || annotation.id === draft?.editingId) return []
-    const shape = mapAnnotationShape(annotation.geometry.kind, annotationGeometryPoints(annotation.geometry), true)
+    const points = annotationGeometryPoints(annotation.geometry)
+    const translation = props.translation
+    const presented = translation?.id === annotation.id ? translateAnnotationPoints(points, translation.from, translation.to) : points
+    const shape = mapAnnotationShape(annotation.geometry.kind, presented, true)
     return shape ? [{ id: annotation.id, color: annotation.color, label: annotation.label, shape, draft: false }] : []
   })
   const shape = draft && mapAnnotationShape(draft.kind, previewPoints.value, draft.finished)
@@ -145,6 +162,15 @@ const marks = computed(() => {
   stroke-width: 3px;
 }
 
+.annotation-selection-ring {
+  fill: none;
+  stroke: var(--map-text);
+  stroke-width: 8px;
+  stroke-dasharray: 4 4;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
 .annotation-hit {
   stroke: transparent;
   stroke-width: 14px;
@@ -172,8 +198,19 @@ const marks = computed(() => {
   font-weight: v-bind(annotationLabelFontWeight);
 }
 
-.annotation-selected .annotation-standalone-text {
+.annotation-grabbable :is(.annotation-hit, .annotation-interactive-label) {
+  cursor: grab;
+}
+
+.annotation-dragging :is(.annotation-hit, .annotation-interactive-label) {
+  cursor: grabbing;
+}
+
+.annotation-selected .annotation-label {
   font-weight: 700;
+  text-decoration: underline;
+  text-decoration-color: var(--map-text);
+  text-underline-offset: 3px;
 }
 
 .annotation-edit-handle circle {
