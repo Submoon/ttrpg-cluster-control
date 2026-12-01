@@ -418,14 +418,15 @@ test('touch takeover cancels Move previews, resumes Add Orbit after pinch, and p
         await dispatchTouch(annotationCdp, 'touchStart', [point])
         await dispatchTouch(annotationCdp, 'touchEnd', [])
       }
-      const tapControl = async (name: string) => {
-        const control = dock.getByRole('button', { name, exact: true })
+      const tapControl = async (name: string, scope = dock) => {
+        const control = scope.getByRole('button', { name, exact: true })
         await expect(control).toBeEnabled()
         await expect(control).toBeInViewport({ ratio: 1 })
         await tapPoint(await pointAtCenter(control))
       }
       await tapControl('Annotate map')
-      await tapControl('Draw polygon')
+      await tapControl('Add annotation')
+      await tapControl('Draw polygon', page.getByRole('group', { name: 'Add annotation' }))
 
       const area = await map.boundingBox()
       if (!area) throw new Error('The map must remain visible with the annotation controls open.')
@@ -451,10 +452,12 @@ test('touch takeover cancels Move previews, resumes Add Orbit after pinch, and p
       await tapPoint(second)
       await expect(finish).toBeDisabled()
       await tapPoint(third)
-      await tapControl('Finish polygon')
+      await expect(finish).toBeEnabled()
+      const firstVertex = map.locator('[data-annotation-close-polygon]')
+      await tapPoint(await pointAtCenter(firstVertex))
       await tapControl('Save annotation')
 
-      await expect(dock.getByRole('button', { name: 'Draw polygon', exact: true })).toBeVisible()
+      await expect(dock.getByRole('button', { name: 'Add annotation', exact: true })).toBeVisible()
       const polygon = map.locator('polygon.annotation-polygon')
       await expect(polygon).toBeVisible()
       await expect.poll(async () => polygon.evaluate((element: SVGPolygonElement) => element.points.numberOfItems)).toBe(3)

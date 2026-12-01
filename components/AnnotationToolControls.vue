@@ -55,22 +55,16 @@
           @update:model-value="emit('label', String($event))"
           @keydown.enter.prevent="canSave && emit('save')"
         />
-        <USelect
-          :model-value="draft.color"
-          :items="colors"
-          aria-label="Annotation color"
-          size="sm"
-          class="w-28"
+        <MarkerColorField
+          :model-value="draft.color === DEFAULT_ANNOTATION_COLOR ? null : draft.color"
+          :default-color="DEFAULT_ANNOTATION_COLOR"
+          trigger-id="annotation-color"
+          hex-input-id="annotation-hex-color"
+          label="Annotation color"
+          :portal="true"
           :disabled="busy"
-          @update:model-value="emit('color', $event)"
-        >
-          <template #leading>
-            <span aria-hidden="true" class="annotation-color-swatch" :style="{ backgroundColor: draft.color }" />
-          </template>
-          <template #item-leading="{ item }">
-            <span aria-hidden="true" class="annotation-color-swatch" :style="{ backgroundColor: item.value }" />
-          </template>
-        </USelect>
+          @update:model-value="emit('color', $event ?? DEFAULT_ANNOTATION_COLOR)"
+        />
         <UButton
           ref="saveButton"
           size="xs"
@@ -85,19 +79,6 @@
       <UButton size="xs" color="neutral" variant="ghost" :disabled="busy" @click="emit('cancel')">Cancel</UButton>
     </template>
     <template v-else>
-      <UButton
-        v-for="tool in tools"
-        :key="tool.kind"
-        :data-annotation-tool="tool.kind"
-        size="xs"
-        color="primary"
-        variant="outline"
-        :icon="tool.icon"
-        :disabled="busy"
-        @click="emit('start', tool.kind)"
-      >
-        {{ tool.label }}
-      </UButton>
       <template v-if="annotations.length">
         <USelect
           :model-value="selectedId"
@@ -146,8 +127,9 @@
 
 <script setup lang="ts">
 import { computed, nextTick, ref, watch, type ComponentPublicInstance } from 'vue'
+import MarkerColorField from './inspector/MarkerColorField.vue'
 import {
-  ANNOTATION_COLOR_PALETTE,
+  DEFAULT_ANNOTATION_COLOR,
   MAX_ANNOTATION_LABEL_LENGTH,
   annotationKindName,
   isAnnotationLabel,
@@ -167,7 +149,6 @@ const props = defineProps<{
 }>()
 
 const emit = defineEmits<{
-  start: [kind: AnnotationKind]
   select: [id: string]
   edit: []
   'move-point': [index: number]
@@ -178,15 +159,8 @@ const emit = defineEmits<{
   'set-publication': [shared: boolean]
   remove: []
   cancel: []
+  'focus-add': []
 }>()
-
-const tools = [
-  { kind: 'rectangle', label: 'Draw rectangle', icon: 'i-lucide-square' },
-  { kind: 'circle', label: 'Draw circle', icon: 'i-lucide-circle' },
-  { kind: 'line', label: 'Draw line', icon: 'i-lucide-slash' },
-  { kind: 'polygon', label: 'Draw polygon', icon: 'i-lucide-pentagon' },
-  { kind: 'text', label: 'Place text', icon: 'i-lucide-type' },
-] as const satisfies readonly { kind: AnnotationKind, label: string, icon: string }[]
 
 const pointNames: Record<Exclude<AnnotationKind, 'polygon'>, readonly string[]> = {
   rectangle: ['first corner', 'opposite corner'],
@@ -197,19 +171,20 @@ const pointNames: Record<Exclude<AnnotationKind, 'polygon'>, readonly string[]> 
 
 const canSave = computed(() => {
   const draft = props.draft
-  return draft?.finished && draft.movingPoint === null && isAnnotationLabel(draft.kind, draft.label)
+  return draft?.finished && draft.movingPoint === null && !draft.translationOrigin && isAnnotationLabel(draft.kind, draft.label)
 })
 
 const instruction = computed(() => {
   const draft = props.draft
   if (!draft) return ''
   const owner = draft.owner ? props.ownerName : ''
+  if (draft.translationOrigin) return `${owner} · Click or tap the new position.`
   if (draft.kind === 'polygon') {
     if (draft.movingPoint !== null) return `${owner} · Place vertex ${draft.movingPoint + 1}.`
     if (draft.finished) return owner
     if (!owner) return 'Place the first vertex.'
     if (draft.points.length >= 3 && !props.canFinish) return `${owner} · Place a vertex away from the current line.`
-    const next = `Place vertex ${draft.points.length + 1}${props.canFinish ? ' or finish the polygon' : ''}.`
+    const next = `Place vertex ${draft.points.length + 1}${props.canFinish ? ' or click the first vertex to close' : ''}.`
     return `${owner} · ${next}`
   }
   const index = draft.movingPoint ?? (draft.finished ? null : draft.points.length)
@@ -228,11 +203,6 @@ const choices = computed(() => props.annotations.map((annotation, index) => ({
   label: annotation.label || `${annotationKindName(annotation.geometry.kind)} ${index + 1}`,
 })))
 const selectedAnnotation = computed(() => props.annotations.find(annotation => annotation.id === props.selectedId))
-const colors = computed(() => {
-  const color = props.draft?.color
-  if (!color || ANNOTATION_COLOR_PALETTE.some(choice => choice.value === color)) return ANNOTATION_COLOR_PALETTE
-  return [...ANNOTATION_COLOR_PALETTE, { label: 'Saved color', value: color }]
-})
 const controls = ref<HTMLElement | null>(null)
 const editButton = ref<ComponentPublicInstance | null>(null)
 const vertexSelect = ref<{ triggerRef?: HTMLButtonElement } | null>(null)
@@ -240,7 +210,7 @@ const saveButton = ref<ComponentPublicInstance | null>(null)
 
 watch(() => props.draft, async (current, previous) => {
   if (!controls.value?.contains(document.activeElement)) return
-  if (current?.editingId && !previous) {
+  if (current?.editingId && !current.translationOrigin && !previous) {
     await nextTick()
     if (current.kind === 'polygon') vertexSelect.value?.triggerRef?.focus()
     else controls.value?.querySelector<HTMLButtonElement>('[data-annotation-point-index="0"]')?.focus()
@@ -250,16 +220,7 @@ watch(() => props.draft, async (current, previous) => {
   } else if (!current && previous) {
     await nextTick()
     if (previous.editingId && props.selectedId) editButton.value?.$el.focus()
-    else controls.value?.querySelector<HTMLButtonElement>(`[data-annotation-tool="${previous.kind}"]`)?.focus()
+    else emit('focus-add')
   }
 })
 </script>
-
-<style scoped>
-.annotation-color-swatch {
-  width: 0.75rem;
-  height: 0.75rem;
-  flex: none;
-  border-radius: 50%;
-}
-</style>

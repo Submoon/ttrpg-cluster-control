@@ -1,7 +1,7 @@
 <template>
   <div class="grid min-w-0 gap-2">
     <UPopover
-      :portal="'#workspace-inspector-panel'"
+      :portal="props.portal ?? '#workspace-inspector-panel'"
       :content="{
         side: 'bottom',
         align: 'start',
@@ -21,7 +21,7 @@
         :ui="{ trailingIcon: 'ml-auto' }"
         v-bind="triggerAriaAttrs"
         :disabled="props.disabled"
-        :aria-label="`Marker color: ${caption}`"
+        :aria-label="`${props.label ?? 'Marker color'}: ${caption}`"
       >
         <template #leading>
           <span
@@ -86,6 +86,8 @@ const props = defineProps<{
   hexInputId: string
   error?: string
   disabled?: boolean
+  label?: string
+  portal?: boolean | string
 }>()
 
 const emit = defineEmits<{

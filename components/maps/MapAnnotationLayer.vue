@@ -17,11 +17,19 @@
           :fill="mark.shape.closed ? mark.color : 'none'"
           vector-effect="non-scaling-stroke"
         />
+        <component
+          :is="mark.shape.tag"
+          v-if="props.interactive"
+          class="annotation-hit"
+          v-bind="mark.shape.attributes"
+          :fill="mark.shape.closed ? 'transparent' : 'none'"
+          vector-effect="non-scaling-stroke"
+        />
       </template>
       <text
         v-if="mark.label.trim()"
         class="annotation-label"
-        :class="{ 'annotation-standalone-text': mark.shape.tag === null }"
+        :class="{ 'annotation-standalone-text': mark.shape.tag === null, 'annotation-interactive-label': props.interactive }"
         :style="{ fill: annotationLabelFill(mark.color, 'var(--map-text)', mark.shape.tag === null) }"
         :transform="`translate(${mark.shape.label.x} ${mark.shape.label.y}) scale(${1 / screenScale})`"
         :y="annotationLabelBaselinePixels"
@@ -32,6 +40,8 @@
       v-for="(point, index) in editPoints"
       :key="index"
       class="annotation-edit-handle"
+      :class="{ 'annotation-active-point': index === draft?.movingPoint }"
+      :data-annotation-point-index="index"
       :transform="`translate(${point.x} ${point.y}) scale(${1 / screenScale})`"
       aria-hidden="true"
     >
@@ -42,9 +52,10 @@
       v-for="(point, index) in placedPoints"
       :key="index"
       class="annotation-draft-point"
+      :data-annotation-close-polygon="canClosePolygon(index) ? '' : undefined"
       :cx="point.x"
       :cy="point.y"
-      :r="4 / screenScale"
+      :r="(canClosePolygon(index) ? 8 : 4) / screenScale"
       :fill="draft?.color"
       vector-effect="non-scaling-stroke"
     />
@@ -53,7 +64,7 @@
 
 <script setup lang="ts">
 import { computed } from 'vue'
-import { annotationGeometryPoints, type MapAnnotation } from '../../domain/map-annotations'
+import { annotationGeometryFromPoints, annotationGeometryPoints, translateAnnotationPoints, type MapAnnotation } from '../../domain/map-annotations'
 import type { Point } from '../../domain/workspace'
 import type { AnnotationDraft } from '../../composables/editor-workflows/useMapAnnotations'
 import { mapAnnotationShape } from '../../utils/map-annotation-geometry'
@@ -69,20 +80,28 @@ const props = defineProps<{
   suppressedId?: string
   cursor?: Point | null
   selectedId?: string
+  interactive?: boolean
   screenScale: number
 }>()
+
+function canClosePolygon(index: number): boolean {
+  const drawing = props.draft
+  return index === 0 && drawing?.kind === 'polygon' && !drawing.finished
+    && annotationGeometryFromPoints('polygon', drawing.points) !== null
+}
 
 const previewPoints = computed(() => {
   const draft = props.draft
   const cursor = props.cursor
   if (!draft) return []
   if (!cursor) return draft.points
+  if (draft.translationOrigin) return translateAnnotationPoints(draft.points, draft.translationOrigin, cursor)
   if (draft.movingPoint !== null) {
     return draft.points.map((point, index) => index === draft.movingPoint ? cursor : point)
   }
   return draft.finished || !draft.points.length ? draft.points : [...draft.points, cursor]
 })
-const editPoints = computed(() => props.draft?.editingId ? previewPoints.value : [])
+const editPoints = computed(() => props.draft?.editingId && !props.draft.translationOrigin ? props.draft.points : [])
 const placedPoints = computed(() => {
   const draft = props.draft
   return draft && (!draft.finished || (draft.kind === 'text' && !draft.label.trim())) ? draft.points : []
@@ -126,6 +145,18 @@ const marks = computed(() => {
   stroke-width: 3px;
 }
 
+.annotation-hit {
+  stroke: transparent;
+  stroke-width: 14px;
+  pointer-events: painted;
+  cursor: pointer;
+}
+
+.annotation-interactive-label {
+  pointer-events: all;
+  cursor: pointer;
+}
+
 .annotation-draft .annotation-outline,
 .annotation-draft .annotation-stroke {
   stroke-dasharray: 5 3;
@@ -150,10 +181,22 @@ const marks = computed(() => {
   stroke-width: 2px;
 }
 
+.annotation-edit-handle,
+.annotation-draft-point[data-annotation-close-polygon] {
+  pointer-events: all;
+  cursor: pointer;
+}
+
+.annotation-active-point circle {
+  fill: var(--map-bg);
+  stroke-width: 4px;
+}
+
 .annotation-edit-handle text {
   fill: var(--map-text);
   font-size: 10px;
   font-weight: 600;
+  pointer-events: none;
 }
 
 .annotation-draft-point {

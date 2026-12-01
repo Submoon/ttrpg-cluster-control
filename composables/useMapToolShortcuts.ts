@@ -1,5 +1,6 @@
 import { onBeforeUnmount, onMounted } from 'vue'
 import type { MapInteractionMode } from './editor-workflows/types'
+import { isAnnotationMode } from './editor-workflows/types'
 
 type MapToolMode = Extract<MapInteractionMode, 'select' | 'move'>
 
@@ -10,7 +11,7 @@ interface MapToolShortcutOptions {
   activeMapKey(): string | null
   mapMode(): MapInteractionMode
   addIntentActive(): boolean
-  changeMapMode(mode: MapToolMode): Promise<void>
+  changeMapMode(mode: MapToolMode | 'annotate' | 'move-annotation'): Promise<void>
   openAddChooser(): void
   focusActiveMap(): void
 }
@@ -56,10 +57,11 @@ export function useMapToolShortcuts(options: MapToolShortcutOptions): { isMapInp
     const contextKey = options.activeMapKey()
     const modeBefore = options.mapMode()
     const addWasActive = options.addIntentActive()
-    await options.changeMapMode(mode)
+    const targetMode = isAnnotationMode(modeBefore) ? (mode === 'select' ? 'annotate' : 'move-annotation') : mode
+    await options.changeMapMode(targetMode)
 
-    const modeWasAccepted = options.mapMode() === mode && !options.addIntentActive()
-    if (!modeWasAccepted || (modeBefore === mode && !addWasActive)
+    const modeWasAccepted = options.mapMode() === targetMode && !options.addIntentActive()
+    if (!modeWasAccepted || (modeBefore === targetMode && !addWasActive)
       || document.activeElement !== document.body || !document.hasFocus()
       || options.activeMapKey() !== contextKey) return
     options.focusActiveMap()
