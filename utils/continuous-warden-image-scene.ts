@@ -1,6 +1,5 @@
 import { routeContentsFor, type JumpCluster, type Point, type RouteObject, type StarSystem } from '../domain/workspace'
-import { annotationGeometryPoints, type MapAnnotation } from '../domain/map-annotations'
-import { mapAnnotationShape, type MapAnnotationShape } from './map-annotation-geometry'
+import { annotationPaintBounds, projectMapImageAnnotations, type MapImageAnnotation } from './map-image-annotations'
 import { buildContinuousWardenRouteGeometries } from './continuous-warden-routes'
 import type { ContinuousWardenSystemProjection } from './continuous-map-projection'
 import { continuousMapRouteCurve, type ContinuousMapRouteGeometry } from './continuous-map-route-geometry'
@@ -46,11 +45,7 @@ const selectedRoutePrefixLength = 60
 const systemNameFontPixels = CONTINUOUS_SYSTEM_NAME_FONT_PIXELS
 const routeLabelFontPixels = 11
 const overviewDetailSystemIds: ReadonlySet<string> = new Set()
-const annotationOutlineExtentPixels = 8 // The 4px outline can extend through a miter join.
-const annotationLabelFontPixels = 14
 const annotationLabelMaximumWidth = systemExportSvgMaximumEdge * 0.6
-export const annotationLabelFontFamily = '"Trebuchet MS", "Segoe UI", sans-serif'
-export const annotationLabelBaselinePixels = -6
 
 export interface ContinuousWardenImageSceneRequest {
   cluster: JumpCluster
@@ -124,7 +119,7 @@ export interface ContinuousWardenImageScene {
   systems: readonly ContinuousWardenImageSceneSystem[]
   routes: readonly ContinuousWardenImageSceneRoute[]
   labels: readonly ContinuousWardenImageSceneLabel[]
-  annotations: readonly WardenImageAnnotation[]
+  annotations: readonly MapImageAnnotation[]
   frame: MapImageSceneFrame & { outputWidth: number; outputHeight: number }
   scale: number
   sceneViewport: MapViewport
@@ -133,11 +128,6 @@ export interface ContinuousWardenImageScene {
   includeUnresolvedCaption: boolean
   dimmedObjectIds: ReadonlySet<string>
   title: string
-}
-
-type WardenImageAnnotation = Pick<MapAnnotation, 'id' | 'label' | 'color'> & {
-  shape: MapAnnotationShape
-  labelMetrics?: { fontSize: number; width: number }
 }
 
 type ExportRouteGeometry = NonNullable<ContinuousWardenImageSceneRoute['renderGeometry']>
@@ -198,9 +188,9 @@ export function prepareContinuousWardenImageScene(
   const systemsById = new Map(request.cluster.systems.map(system => [system.id, system]))
   const maximumLabelWidth = request.scope === 'system' ? annotationLabelMaximumWidth : Infinity
   const annotations = [
-    ...(selected ? [] : imageAnnotations(request.cluster.annotations, measurements, maximumLabelWidth)),
+    ...(selected ? [] : projectMapImageAnnotations(request.cluster.annotations, measurements.textWidth, maximumLabelWidth)),
     ...request.projections.flatMap(projection => detailSystemIds.has(projection.id)
-      ? imageAnnotations(systemsById.get(projection.id)?.annotations ?? [], measurements, maximumLabelWidth, projection.projectLocalPoint)
+      ? projectMapImageAnnotations(systemsById.get(projection.id)?.annotations ?? [], measurements.textWidth, maximumLabelWidth, projection.projectLocalPoint)
       : []),
   ]
   const annotationBounds = annotations.map(annotation => annotation.shape.bounds)
@@ -380,47 +370,6 @@ export function prepareContinuousWardenImageScene(
     dimmedObjectIds: new Set(request.scope === 'viewport' ? request.dimmedObjectIds : undefined),
     title,
   }
-}
-
-function imageAnnotations(
-  annotations: readonly MapAnnotation[],
-  measurements: ContinuousWardenImageSceneMeasurements,
-  maximumLabelWidth: number,
-  projectLocalPoint?: (point: Point) => Point,
-): WardenImageAnnotation[] {
-  return annotations.flatMap(({ id, geometry, label, color }) => {
-    const points = annotationGeometryPoints(geometry)
-    const shape = mapAnnotationShape(geometry.kind, projectLocalPoint ? points.map(projectLocalPoint) : points, true)
-    if (!shape) return []
-    if (!label.trim()) return [{ id, label, color, shape }]
-    const width = measurements.textWidth(label, annotationLabelFontPixels, annotationLabelFontFamily)
-    const labelScale = Math.min(1, maximumLabelWidth / Math.max(1, width))
-    return [{
-      id, label, color, shape,
-      labelMetrics: { fontSize: annotationLabelFontPixels * labelScale, width: width * labelScale },
-    }]
-  })
-}
-
-function annotationPaintBounds(annotations: readonly WardenImageAnnotation[], scale: number): SvgViewportRect[] {
-  const extent = annotationOutlineExtentPixels / scale
-  return annotations.flatMap(({ shape, labelMetrics }) => {
-    const { x, y, width, height } = shape.bounds
-    const bounds = shape.tag === null ? [] : [
-      { x: x - extent, y: y - extent, width: width + 2 * extent, height: height + 2 * extent },
-    ]
-    if (labelMetrics) {
-      const { fontSize, width: textWidth } = labelMetrics
-      const left = shape.tag === null ? 0 : textWidth / 2
-      bounds.push({
-        x: shape.label.x - (left + 4) / scale,
-        y: shape.label.y + (annotationLabelBaselinePixels - fontSize * 1.2 - 2) / scale,
-        width: (textWidth + 8) / scale,
-        height: (fontSize * 1.6 + 4) / scale,
-      })
-    }
-    return bounds
-  })
 }
 
 function scaleSystemNameForExport(

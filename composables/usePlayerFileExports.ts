@@ -87,7 +87,7 @@ export function usePlayerFileExports({ prepare, prepareImage, onPlayerLinkReady,
   function sceneHasPublicFeatures(scene: CurrentPlayerMapScene): boolean {
     return scene.kind === 'jump-cluster'
       ? playerClusterHasPublicFeatures(scene.document)
-      : scene.document.objects.length > 0
+      : scene.zone.map.objects.length > 0 || scene.zone.annotations.length > 0
   }
 
   function startExport(): number {
@@ -105,7 +105,7 @@ export function usePlayerFileExports({ prepare, prepareImage, onPlayerLinkReady,
     format: MapImageFormat,
   ): string {
     const isSystem = scene.kind === 'star-system'
-    const publicName = isSystem ? scene.label : document.title
+    const publicName = isSystem ? scene.zone.label : document.title
     const kind = isSystem ? 'star-system' : 'jump-cluster'
     return exportFileName(`${publicName}-player`, kind, format)
   }
