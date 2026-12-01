@@ -37,6 +37,7 @@ const props = defineProps<{
 const emit = defineEmits<{
   select: [mode: PublicationMode]
   'share-route': [shared: boolean]
+  'stage-discovery': []
   edit: []
   delete: []
   'move-selection': []
@@ -133,6 +134,12 @@ const items = computed(() => [
           }),
         ],
   },
+  ...(props.request?.target.kind === 'system' ? [{
+    label: 'Add to discovery',
+    icon: 'i-lucide-list-plus',
+    disabled: props.busy,
+    onSelect: () => emit('stage-discovery'),
+  }] : []),
   {
     label: 'Delete',
     description: props.lastSystem ? 'A Jump Cluster must keep at least one Zone.' : undefined,
