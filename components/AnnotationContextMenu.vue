@@ -39,7 +39,7 @@ const items = computed(() => [
     children: [false, true].map(shared => ({
       type: 'checkbox' as const,
       checked: props.shared === shared,
-      label: shared ? 'Shared with players' : 'Private',
+      label: shared ? 'Shared' : 'Private',
       onUpdateChecked: () => undefined,
       onSelect: () => emit('visibility', shared),
     })),

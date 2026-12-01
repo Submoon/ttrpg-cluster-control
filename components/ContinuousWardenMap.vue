@@ -33,6 +33,7 @@
           <stop offset="100%" stop-color="var(--map-text)" stop-opacity="0" />
         </radialGradient>
       </defs>
+      <g class="continuous-warden-entity-layers" :aria-hidden="annotationMode || undefined">
       <ContinuousMapRouteLayer
         ref="routeLayer"
         :routes="routeMarks"
@@ -40,6 +41,7 @@
         :detail-system-ids="ready ? detailSystemIds : undefined"
         :reduce-motion="reducesDetailMotion"
         :selected-route-id="selectedRouteId"
+        :interaction-disabled="annotationMode"
         :viewport="viewport"
         :viewport-rect="svgViewport"
         :svg-pixel-scale="svgPixelScale"
@@ -145,6 +147,7 @@
                   :system-id="projection.id"
                   :marks="orbitPaintBySystem.get(projection.id) ?? EMPTY_ORBIT_PAINT_MARKS"
                   :selected-orbit-id="selectedOrbitIdForSystem(projection.id)"
+                  :interaction-disabled="annotationMode"
                 />
                 <template v-for="orbit in projection.orbits" :key="`${orbit.id}-edit-controls`">
                   <circle
@@ -155,7 +158,7 @@
                     data-orbit-edit-kind="resize"
                     data-resize-axis="horizontal"
                     role="slider"
-                    tabindex="0"
+                    :tabindex="annotationMode ? undefined : 0"
                     :aria-label="`Resize horizontal radius of ${orbitLabel(projection.id, orbit.id)}`"
                     v-bind="orbitRadiusSliderValues(projection.id, orbit, 'horizontal')"
                     :cx="detailPaintPoint(projection, orbitAxisHandlePoint(orbit, 'horizontal')).x"
@@ -170,7 +173,7 @@
                     data-orbit-edit-kind="resize"
                     data-resize-axis="vertical"
                     role="slider"
-                    tabindex="0"
+                    :tabindex="annotationMode ? undefined : 0"
                     :aria-label="`Resize vertical radius of ${orbitLabel(projection.id, orbit.id)}`"
                     v-bind="orbitRadiusSliderValues(projection.id, orbit, 'vertical')"
                     aria-orientation="vertical"
@@ -185,7 +188,7 @@
                     :data-orbit-id="orbit.id"
                     data-orbit-edit-kind="rotation"
                     role="slider"
-                    tabindex="0"
+                    :tabindex="annotationMode ? undefined : 0"
                     :aria-label="`Rotate ${orbitLabel(projection.id, orbit.id)}`"
                     :aria-valuemin="0"
                     :aria-valuemax="360"
@@ -202,7 +205,7 @@
                     :data-orbit-id="orbit.id"
                     data-orbit-edit-kind="center"
                     role="button"
-                    tabindex="0"
+                    :tabindex="annotationMode ? undefined : 0"
                     :aria-label="`Move center of ${orbitLabel(projection.id, orbit.id)}`"
                     :cx="detailPaintPoint(projection, orbit.center).x"
                     :cy="detailPaintPoint(projection, orbit.center).y"
@@ -229,13 +232,13 @@
                   :data-object-id="object.id"
                   :data-system-id="projection.id"
                   role="button"
-                  tabindex="0"
+                  :tabindex="annotationMode ? undefined : 0"
                   :aria-label="`Select ${object.locationKey}, ${object.name}`"
                   :aria-pressed="isSelectedObject(projection.id, object.id)"
                 >
                   <circle
                     class="continuous-warden-object-hit-target"
-                    :r="objectHitRadius(projection) * detailPaintScale(projection)"
+                    :r="objectHitPaintRadius(projection)"
                   />
                   <circle
                     class="continuous-warden-object-marker-outline"
@@ -323,6 +326,7 @@
         :contents="contents"
         :detail-zoom-percent="props.detailZoomPercent"
         :compact-labels="props.compactLabels"
+        :interaction-disabled="annotationMode"
         :geometry="geometry"
         :projected="projected"
         :caption-offsets="objectCaptionLayout.offsets"
@@ -491,7 +495,7 @@
               :data-system-id="label.id"
               :transform="`translate(${label.x} ${label.y})`"
               role="button"
-              tabindex="0"
+              :tabindex="annotationMode ? undefined : 0"
               :aria-label="`Select ${label.name}`"
             >
               <rect
@@ -522,6 +526,7 @@
             >
               <button
                 type="button"
+                :disabled="annotationMode"
                 class="continuous-warden-system-resize-button"
                 :data-system-id="handle.systemId"
                 :data-system-resize-handle="handle.corner"
@@ -533,6 +538,7 @@
             </foreignObject>
           </template>
         </g>
+      </g>
       <g v-if="annotationMode" :transform="cameraTransform">
         <MapAnnotationLayer
           :interactive="!props.annotationDraft && !props.annotationBusy"
@@ -791,6 +797,8 @@ const emit = defineEmits<{
   'annotation-point': [point: Point, zoneAtPointId?: string, ownerLocalPoint?: Point]
   'annotation-hit': [id: string]
   'annotation-handle': [index: number]
+  'annotation-edge': [index: number, near?: Point]
+  'annotation-remove-vertex': []
   'finish-annotation': []
   'standalone-import-placement-anchor': [anchor: Point]
   'editing-gesture-change': [active: boolean]
@@ -1747,9 +1755,14 @@ const publicationBadgeTransform = computed(() => {
   return `translate(${24 * screenUnit} ${-13 * screenUnit}) scale(${1.5 * screenUnit})`
 })
 
-/** Cap Add's hit area around the visible glyph, independently of the selection hit area. */
-function objectHitRadius(projection: ContinuousWardenSystemProjection): number {
-  return props.creationType?.kind === 'object' ? Math.min(18, 22 / systemScreenScale(projection)) : 18
+function objectAddHitRadius(projection: ContinuousWardenSystemProjection): number {
+  return Math.min(18, 22 / systemScreenScale(projection))
+}
+
+function objectHitPaintRadius(projection: ContinuousWardenSystemProjection): number {
+  if (props.creationType?.kind === 'object') return objectAddHitRadius(projection) * detailPaintScale(projection)
+  const radius = 18 * detailTextPaintScale(projection)
+  return Math.min(22 / svgPixelScale.value, Math.max(12 / svgPixelScale.value, radius))
 }
 
 function orbitPaintTransform(
@@ -2926,7 +2939,7 @@ function addOwnersAtPoint(
       { kind: 'object', subtype },
       geometry,
       detailTargetsVisible,
-      detailTargetsVisible ? objectHitRadius(projection) : undefined,
+      detailTargetsVisible ? objectAddHitRadius(projection) : undefined,
     )
       .map(candidate => candidate.target.kind === 'orbit'
         && props.isEntityCommandBlocked?.({ kind: 'object-create', orbitId: candidate.target.orbitId })
@@ -4537,7 +4550,13 @@ function onClickCapture(event: MouseEvent): void {
     annotationCursor.value = null
     if (props.annotationDraft) {
       const handleIndex = target?.closest('[data-annotation-point-index]')?.getAttribute('data-annotation-point-index')
+      const edgeIndex = target?.closest('[data-annotation-edge-index]')?.getAttribute('data-annotation-edge-index')
       if (handleIndex != null) emit('annotation-handle', Number(handleIndex))
+      else if (edgeIndex != null && point) {
+        const zoneId = annotationDraftSystemId.value
+        const near = zoneId ? annotationPointInZone(point, zoneId) : point
+        if (near) emit('annotation-edge', Number(edgeIndex), near)
+      }
       else if (target?.closest('[data-annotation-close-polygon]')) emit('finish-annotation')
       else if (point) emitAnnotationPoint(point)
     } else {
@@ -4621,10 +4640,21 @@ function onClickCapture(event: MouseEvent): void {
 function onKeydownCapture(event: KeyboardEvent): void {
   if (event.defaultPrevented) return
   if (annotationMode.value) {
+    if (event.key === 'Delete' && !event.repeat && !props.keyboardOwnedOverlayOpen && props.annotationDraft?.editingId) {
+      event.preventDefault()
+      event.stopImmediatePropagation()
+      emit('annotation-remove-vertex')
+      return
+    }
     if (event.key === 'Enter' || event.key === ' ') {
       event.preventDefault()
       event.stopImmediatePropagation()
       if (event.repeat || props.keyboardOwnedOverlayOpen || !props.annotationDraft) return
+      const edgeIndex = event.target instanceof Element ? event.target.getAttribute('data-annotation-edge-index') : null
+      if (edgeIndex != null) {
+        emit('annotation-edge', Number(edgeIndex))
+        return
+      }
       const { x, y, k } = viewport.value
       const view = svgViewport.value
       emitAnnotationPoint({
@@ -5581,6 +5611,11 @@ defineExpose({
 .continuous-warden-object-hit-target {
   fill: transparent;
   pointer-events: all;
+}
+
+.continuous-warden-entity-layers[aria-hidden="true"],
+.continuous-warden-entity-layers[aria-hidden="true"] :deep(*) {
+  pointer-events: none !important;
 }
 
 .continuous-warden-object-marker-outline {

@@ -1,6 +1,8 @@
 import { computed, ref, shallowRef, watch, type Ref } from 'vue'
 import {
   DEFAULT_ANNOTATION_COLOR,
+  annotationEdgePoint,
+  annotationEditablePath,
   annotationGeometryFromPoints,
   annotationGeometryPoints,
   isMapAnnotation,
@@ -24,6 +26,7 @@ export interface AnnotationDraft {
   color: string
   editingId?: string
   movingPoint: number | null
+  selectedVertex: number | null
 }
 
 export interface AnnotationTranslation {
@@ -32,7 +35,7 @@ export interface AnnotationTranslation {
   to: Point
 }
 
-export const annotationPointNames: Record<Exclude<AnnotationKind, 'polygon'>, readonly string[]> = {
+export const annotationPointNames: Record<Exclude<AnnotationKind, 'polygon' | 'polyline'>, readonly string[]> = {
   rectangle: ['first corner', 'opposite corner'],
   circle: ['center', 'radius point'],
   line: ['first endpoint', 'second endpoint'],
@@ -43,6 +46,7 @@ const invalidPointMessage: Record<AnnotationKind, string> = {
   rectangle: 'Choose a corner with a different horizontal and vertical position.',
   circle: 'Choose a different radius point within the map bounds.',
   line: 'Choose a different endpoint.',
+  polyline: 'Choose a vertex distinct from its neighbors.',
   polygon: 'Choose a distinct vertex that keeps the polygon valid.',
   text: 'Choose an anchor within the map bounds.',
 }
@@ -88,10 +92,15 @@ export function useMapAnnotations(
     if (!drawing) return ''
     const index = drawing.movingPoint ?? (drawing.finished ? null : drawing.points.length)
     if (index === null) return ''
-    const point = drawing.kind === 'polygon'
+    const point = drawing.kind === 'polygon' || drawing.kind === 'polyline'
       ? index === 0 ? 'first vertex' : `vertex ${index + 1}`
       : annotationPointNames[drawing.kind][index]
     return `Place the ${point}${canFinish.value ? ' or select the first vertex to close' : ''}.`
+  })
+  const canRemoveVertex = computed(() => {
+    const drawing = draft.value
+    return !!drawing?.editingId && drawing.selectedVertex !== null && !busy.value
+      && (drawing.kind === 'polygon' && drawing.points.length > 3 || drawing.kind === 'polyline')
   })
   let contextGeneration = 0
 
@@ -106,7 +115,7 @@ export function useMapAnnotations(
     if (!annotations.some(annotation => annotation.id === selectedId.value)) selectedId.value = undefined
   })
 
-  function start(kind: AnnotationKind): void {
+  function start(kind: Exclude<AnnotationKind, 'polyline'>): void {
     if (!isActive() || !workspace.value || draft.value || busy.value) return
     error.value = ''
     draft.value = {
@@ -117,6 +126,7 @@ export function useMapAnnotations(
       label: '',
       color: DEFAULT_ANNOTATION_COLOR,
       movingPoint: null,
+      selectedVertex: null,
     }
   }
 
@@ -136,6 +146,7 @@ export function useMapAnnotations(
       color: annotation.color,
       editingId: annotation.id,
       movingPoint: null,
+      selectedVertex: null,
     }
     draft.value = editing
     return editing
@@ -145,7 +156,49 @@ export function useMapAnnotations(
     const drawing = draft.value
     if (!isActive() || !drawing?.editingId || !drawing.points[index] || busy.value) return
     error.value = ''
-    draft.value = { ...drawing, movingPoint: index }
+    draft.value = { ...drawing, movingPoint: index, selectedVertex: index }
+  }
+
+  function selectVertex(index: number): void {
+    const drawing = draft.value
+    if (!isActive() || !drawing?.editingId || !drawing.points[index] || busy.value) return
+    error.value = ''
+    draft.value = { ...drawing, movingPoint: null, selectedVertex: index }
+  }
+
+  function addVertex(edgeIndex: number, near?: Point): void {
+    const drawing = draft.value
+    if (!isActive() || !drawing?.editingId || drawing.movingPoint !== null || busy.value) return
+    const path = annotationEditablePath(drawing.kind, drawing.points)
+    if (!path) return
+    const first = path.vertices[edgeIndex]
+    const second = path.vertices[edgeIndex + 1] ?? (path.closed ? path.vertices[0] : undefined)
+    const point = first && second && annotationEdgePoint(first, second, near)
+    if (!point) return
+    const points = [...path.vertices]
+    const selectedVertex = edgeIndex + 1
+    points.splice(selectedVertex, 0, point)
+    const kind = path.closed ? 'polygon' : 'polyline'
+    if (!annotationGeometryFromPoints(kind, points)) {
+      error.value = invalidPointMessage[kind]
+      return
+    }
+    error.value = ''
+    draft.value = { ...drawing, kind, points, selectedVertex }
+  }
+
+  function removeVertex(): void {
+    const drawing = draft.value
+    const index = drawing?.selectedVertex
+    if (!isActive() || !drawing || index == null || !canRemoveVertex.value) return
+    const points = drawing.points.filter((_, candidate) => candidate !== index)
+    const kind = drawing.kind === 'polyline' && points.length === 2 ? 'line' : drawing.kind
+    if (!annotationGeometryFromPoints(kind, points)) {
+      error.value = kind === 'polygon' ? 'Removing this vertex would leave a straight line.' : 'Removing this vertex would join identical points.'
+      return
+    }
+    error.value = ''
+    draft.value = { ...drawing, kind, points, movingPoint: null, selectedVertex: Math.max(0, index - 1) }
   }
 
   async function move({ id, from, to }: AnnotationTranslation): Promise<void> {
@@ -346,7 +399,7 @@ export function useMapAnnotations(
   }
 
   return {
-    draft, saved, selectedId, ownerName, error, busy, canFinish, canSave, placementInstruction,
-    start, editSelected, move, movePoint, placePoint, finish, setLabel, setColor, cancel, save, removeSelected, setSelectedPublication,
+    draft, saved, selectedId, ownerName, error, busy, canFinish, canSave, canRemoveVertex, placementInstruction,
+    start, editSelected, move, movePoint, selectVertex, addVertex, removeVertex, placePoint, finish, setLabel, setColor, cancel, save, removeSelected, setSelectedPublication,
   }
 }

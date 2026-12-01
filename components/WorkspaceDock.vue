@@ -2,7 +2,7 @@
   <nav class="workspace-dock" role="toolbar" aria-label="Workspace navigation">
     <div class="workspace-dock-tools">
       <div class="workspace-dock-mode workspace-dock-category" role="group" aria-label="Map item category">
-        <UTooltip text="Objects" :ui="shortcutTooltipUi">
+        <UTooltip text="Objects" :kbds="['o']" :ui="shortcutTooltipUi">
           <UButton
             color="neutral"
             size="sm"
@@ -11,10 +11,12 @@
             :variant="annotationMode ? 'outline' : 'solid'"
             :aria-pressed="!annotationMode"
             aria-label="Objects"
+            aria-keyshortcuts="O"
+            aria-describedby="workspace-map-tool-shortcut-help"
             @click="commands.map.changeMode('select')"
           />
         </UTooltip>
-        <UTooltip text="Annotations" :ui="shortcutTooltipUi">
+        <UTooltip text="Annotations" :kbds="['n']" :ui="shortcutTooltipUi">
           <UButton
             color="neutral"
             size="sm"
@@ -23,6 +25,8 @@
             :variant="annotationMode ? 'solid' : 'outline'"
             :aria-pressed="annotationMode"
             aria-label="Annotate map"
+            aria-keyshortcuts="N"
+            aria-describedby="workspace-map-tool-shortcut-help"
             @click="commands.map.changeMode('annotate')"
           />
         </UTooltip>
@@ -155,7 +159,8 @@
         @cancel="emit('cancel-orbit-center-move')"
       />
       <p id="workspace-map-tool-shortcut-help" class="sr-only" role="note">
-        Focus the map or a map item to use these shortcuts: S Select, M Move, and A open Add. Text entry, map controls, and dialogs keep their own keys.
+        Focus the map or a map item to use these shortcuts: O Objects, N Annotations, S Select, M Move, and A open Add.
+        Text entry, map controls, and dialogs keep their own keys.
       </p>
       <slot name="placement" />
     </div>

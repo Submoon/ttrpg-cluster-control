@@ -16,6 +16,7 @@ export type AnnotationGeometry =
   | RectangleAnnotationGeometry
   | { kind: 'circle', center: Point, radiusPoint: Point }
   | { kind: 'line', endpoints: [Point, Point] }
+  | { kind: 'polyline', vertices: Point[] }
   | { kind: 'polygon', vertices: Point[] }
   | { kind: 'text', anchor: Point }
 
@@ -51,6 +52,7 @@ export function annotationGeometryPoints(geometry: AnnotationGeometry): readonly
     case 'rectangle': return geometry.corners
     case 'circle': return [geometry.center, geometry.radiusPoint]
     case 'line': return geometry.endpoints
+    case 'polyline':
     case 'polygon': return geometry.vertices
     case 'text': return [geometry.anchor]
   }
@@ -72,8 +74,9 @@ export function cloneAnnotationGeometry(geometry: AnnotationGeometry): Annotatio
       return { kind: 'circle', center: copyPoint(geometry.center), radiusPoint: copyPoint(geometry.radiusPoint) }
     case 'line':
       return { kind: 'line', endpoints: [copyPoint(geometry.endpoints[0]), copyPoint(geometry.endpoints[1])] }
+    case 'polyline':
     case 'polygon':
-      return { kind: 'polygon', vertices: geometry.vertices.map(copyPoint) }
+      return { kind: geometry.kind, vertices: geometry.vertices.map(copyPoint) }
     case 'text':
       return { kind: 'text', anchor: copyPoint(geometry.anchor) }
   }
@@ -82,6 +85,9 @@ export function cloneAnnotationGeometry(geometry: AnnotationGeometry): Annotatio
 export function annotationGeometryFromPoints(kind: AnnotationKind, points: readonly Point[]): AnnotationGeometry | null {
   if (kind === 'polygon') {
     return isValidPolygon(points) ? { kind, vertices: [...points] } : null
+  }
+  if (kind === 'polyline') {
+    return isValidPolyline(points) ? { kind, vertices: [...points] } : null
   }
   if (kind === 'text') {
     const [anchor] = points
@@ -134,6 +140,15 @@ function isValidLine(first: Point, second: Point): boolean {
   return first.x !== second.x || first.y !== second.y
 }
 
+function isValidPolyline(vertices: unknown): vertices is Point[] {
+  if (!Array.isArray(vertices) || vertices.length < 3) return false
+  for (let index = 0; index < vertices.length; index += 1) {
+    const vertex = vertices[index]
+    if (!isAnnotationPoint(vertex) || (index > 0 && !isValidLine(vertices[index - 1], vertex))) return false
+  }
+  return true
+}
+
 function isValidCircle(center: Point, radiusPoint: Point): boolean {
   const radius = annotationCircleRadius(center, radiusPoint)
   return radius > 0
@@ -169,6 +184,8 @@ export function isAnnotationGeometry(value: unknown): value is AnnotationGeometr
         && isValidCircle(value.center, value.radiusPoint)
     case 'line':
       return isAnnotationPointPair(value.endpoints) && isValidLine(...value.endpoints)
+    case 'polyline':
+      return isValidPolyline(value.vertices)
     case 'polygon':
       return isValidPolygon(value.vertices)
     case 'text':
@@ -176,4 +193,28 @@ export function isAnnotationGeometry(value: unknown): value is AnnotationGeometr
     default:
       return false
   }
+}
+
+export function annotationEditablePath(kind: AnnotationKind, points: readonly Point[]): { vertices: readonly Point[]; closed: boolean } | null {
+  switch (kind) {
+    case 'rectangle': {
+      const [first, second] = points
+      if (!first || !second) return null
+      return { vertices: [first, { x: second.x, y: first.y }, second, { x: first.x, y: second.y }], closed: true }
+    }
+    case 'polygon':
+      return { vertices: points, closed: true }
+    case 'line':
+    case 'polyline':
+      return { vertices: points, closed: false }
+    default:
+      return null
+  }
+}
+
+export function annotationEdgePoint(first: Point, second: Point, near?: Point): Point | null {
+  const dx = second.x - first.x
+  const dy = second.y - first.y
+  const t = near ? ((near.x - first.x) * dx + (near.y - first.y) * dy) / (dx * dx + dy * dy) : 0.5
+  return t > 0 && t < 1 ? { x: first.x + t * dx, y: first.y + t * dy } : null
 }

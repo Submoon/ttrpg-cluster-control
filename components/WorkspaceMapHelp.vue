@@ -120,7 +120,7 @@
               <p>Under <strong>Map files → Export an image</strong>, Warden images can cover the entire Cluster, the current viewport, or one Zone. SVG stays sharp at any size. PNG works as a regular picture. Choose a player export for a public version.</p>
               <p>Under <strong>Map files → Download or back up</strong>, choose <strong>Download private Jump Cluster JSON</strong>. To recover the Cluster from that file, choose <strong>Import or restore → Restore Jump Cluster from JSON</strong> and review the replacement before confirming. If startup offers a local recovery, choose <strong>Restore last valid backup</strong>.</p>
               <ul class="m-0 grid list-disc gap-1.5 pl-5">
-                <li>Focus the map or one of its items, then press S for Select, M for Move, or A to open Add.</li>
+                <li>Focus the map or one of its items, then press O for Objects, N for Annotations, S for Select, M for Move, or A to open Add.</li>
                 <li>Press Ctrl+K on Windows or Linux, or Cmd+K on Mac, to open Search.</li>
                 <li>Use the <strong>Undo</strong> and <strong>Redo</strong> toolbar buttons. Undo with Ctrl+Z or Cmd+Z. Redo with Ctrl+Shift+Z, Cmd+Shift+Z, or Ctrl+Y.</li>
                 <li>Focus the map and use the arrow keys to pan. In Add, press Enter or Space to use the focused mark or the center of the view.</li>

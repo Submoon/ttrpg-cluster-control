@@ -214,6 +214,44 @@ test('editing a Zone annotation keeps its owner and uses local corners in overvi
   }
 })
 
+test('a line edit can add a snapped vertex, bend it, then remove it as one undoable change per save @pure', async () => {
+  const initial = createLocalWorkspace('Kestrel Reach', 'Vesper')
+  const first = { x: 100, y: 100 }
+  const second = { x: 200, y: 100 }
+  const original: MapAnnotation = {
+    id: 'boundary',
+    geometry: { kind: 'line', endpoints: [first, second] },
+    label: 'Boundary',
+    color: '#157c9e',
+    playerShared: true,
+  }
+  initial.cluster.annotations.push(original)
+  const harness = makeFileActions(initial)
+  const annotations = useMapAnnotations(harness.workspace, harness.history, () => true)
+  try {
+    annotations.selectedId.value = original.id
+    annotations.editSelected()
+    annotations.addVertex(0, { x: 125, y: 106 })
+    expect(annotations.draft.value?.points).toEqual([first, { x: 125, y: 100 }, second])
+    annotations.movePoint(1)
+    annotations.placePoint({ x: 125, y: 140 })
+    await annotations.save()
+    const [bent] = annotations.saved.value
+    expect(bent).toEqual({ ...original, geometry: { kind: 'polyline', vertices: [first, { x: 125, y: 140 }, second] } })
+
+    annotations.editSelected()
+    annotations.selectVertex(1)
+    annotations.removeVertex()
+    await annotations.save()
+    expect(annotations.saved.value).toEqual([original])
+    expect(harness.history.getStatus().undoDepth).toBe(2)
+    await harness.history.undo()
+    expect(annotations.saved.value).toEqual([bent])
+  } finally {
+    harness.history.dispose()
+  }
+})
+
 test('editing rectangle geometry and text previews in place, cancels cleanly and applies once @pure', async () => {
   const workspace = createLocalWorkspace('Kestrel Reach', 'Vesper')
   const saved = {

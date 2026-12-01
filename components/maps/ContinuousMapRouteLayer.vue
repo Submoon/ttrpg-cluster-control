@@ -9,7 +9,7 @@
       :aria-label="mark.accessibleLabel"
       :aria-pressed="mark.id === selectedRouteId"
       role="button"
-      tabindex="0"
+      :tabindex="interactionDisabled ? undefined : 0"
     >
       <g :transform="routeTransform">
         <path class="cluster-route-line" :d="mark.geometry.path" aria-hidden="true" />
@@ -89,6 +89,7 @@ const props = defineProps<{
   labelClearance?: ContinuousMapLabelClearance
   captionOffsets?: ReadonlyMap<string, Point>
   moveEnabled?: boolean
+  interactionDisabled?: boolean
   moveSelectedExit?: boolean
   destinationsInForeground?: boolean
 }>()
