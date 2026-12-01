@@ -23,16 +23,16 @@ export type PlayerDifference =
   | { kind: FactKind; status: 'removed'; before: PlayerFact }
   | { kind: FactKind; status: 'changed'; before: PlayerFact; after: PlayerFact }
 
-function sameContent(left: unknown, right: unknown): boolean {
+export function samePlayerContent(left: unknown, right: unknown): boolean {
   if (left === right) return true
   if (Array.isArray(left) || Array.isArray(right)) {
     return Array.isArray(left) && Array.isArray(right) && left.length === right.length
-      && left.every((element, index) => sameContent(element, right[index]))
+      && left.every((element, index) => samePlayerContent(element, right[index]))
   }
   if (!left || !right || typeof left !== 'object' || typeof right !== 'object') return false
   const entries = Object.entries(left)
   return entries.length === Object.keys(right).length && entries.every(([key, value]) =>
-    Object.hasOwn(right, key) && sameContent(value, (right as Record<string, unknown>)[key]))
+    Object.hasOwn(right, key) && samePlayerContent(value, (right as Record<string, unknown>)[key]))
 }
 
 function facts({ document, correspondence }: ComparablePlayerProjection): Map<string, ComparableFact> {
@@ -118,7 +118,7 @@ export function comparePlayerProjections(before: ComparablePlayerProjection, aft
   for (const [id, current] of proposed) {
     const old = previous.get(id)
     if (!old) differences.push({ kind: current.kind, status: 'added', after: current.summary })
-    else if (!sameContent(old.content, current.content)) {
+    else if (!samePlayerContent(old.content, current.content)) {
       differences.push({ kind: current.kind, status: 'changed', before: old.summary, after: current.summary })
     }
   }

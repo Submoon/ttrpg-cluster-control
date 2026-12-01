@@ -67,7 +67,14 @@
             aria-label="Proposed player view"
             heading-level="h2"
           />
-          <PlayerDiscoveryDifferences title="Changes to the current player view" :differences="review.differences" />
+          <div class="grid min-w-0 gap-4">
+            <PlayerDiscoveryDifferences title="Changes to the current player view" :differences="review.differences" />
+            <PlayerDiscoveryDifferences
+              v-if="review.sinceLastLink"
+              title="Changes since the last generated link"
+              :differences="review.sinceLastLink"
+            />
+          </div>
         </div>
       </div>
 
