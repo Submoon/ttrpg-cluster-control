@@ -3,6 +3,7 @@ import { createLocalWorkspace, projectPlayerCluster, updateChartDetails } from '
 import type { PlayerClusterDocument } from '../domain/player-projection'
 import type { CurrentPlayerMapScene } from '../domain/player-scene'
 import { usePlayerFileExports } from '../composables/usePlayerFileExports'
+import { decodePlayerShareFragment } from '../utils/player-share-link'
 
 interface PreparedPlayerExport {
   document: PlayerClusterDocument
@@ -152,6 +153,7 @@ test('successful player link actions notify each current success without inline 
   const document = publicPlayerDocument()
   const navigatorDescriptor = Object.getOwnPropertyDescriptor(globalThis, 'navigator')
   const copiedUrls: string[] = []
+  const references: PlayerClusterDocument[] = []
   let readyNotifications = 0
   let copiedNotifications = 0
   Object.defineProperty(globalThis, 'navigator', {
@@ -159,7 +161,10 @@ test('successful player link actions notify each current success without inline 
     value: { clipboard: { writeText: async (url: string) => { copiedUrls.push(url) } } },
   })
   const owner = usePlayerFileExports({
-    prepare: async () => preparedExport(document),
+    prepare: async () => ({
+      ...preparedExport(document),
+      recordPlayerLink: encoded => references.push(encoded),
+    }),
     onPlayerLinkReady: () => { readyNotifications += 1 },
     onPlayerLinkCopied: () => { copiedNotifications += 1 },
   })
@@ -179,6 +184,7 @@ test('successful player link actions notify each current success without inline 
     await owner.copyPlayerLink()
     expect(copiedUrls).toEqual([owner.generatedPlayerUrl.value, owner.generatedPlayerUrl.value])
     expect(copiedNotifications).toBe(2)
+    expect(references).toEqual([document, document])
     expect(owner.playerLinkStatus.value).toBe('')
   } finally {
     owner.dispose()
@@ -187,15 +193,55 @@ test('successful player link actions notify each current success without inline 
   }
 })
 
+test('a generated link records the exact encoded document after a public rename @pure', async () => {
+  const document = publicPlayerDocument()
+  const records: PlayerClusterDocument[] = []
+  let latest = document
+  const owner = usePlayerFileExports({
+    prepare: async () => ({
+      ...preparedExport(latest),
+      recordPlayerLink: (encoded: PlayerClusterDocument) => records.push(encoded),
+    }),
+  })
+
+  try {
+    const first = await owner.generatePlayerLink('https://reader.example.test/player')
+    const original = document.systems[0]!
+    if (original.disclosure !== 'revealed') throw new Error('The initial Zone must be revealed.')
+    latest = {
+      ...document,
+      systems: [{ ...original, label: 'Vesper Arrival', position: { ...original.position, y: -0 } }],
+    }
+    const second = await owner.generatePlayerLink('https://reader.example.test/player')
+    if (first.status !== 'ready' || second.status !== 'ready') throw new Error('Expected two player links.')
+    const before = await decodePlayerShareFragment(new URL(first.url).hash)
+    const after = await decodePlayerShareFragment(new URL(second.url).hash)
+    expect(before.systems[0]?.label).toBe('Public Vesper')
+    expect(after.systems[0]?.label).toBe('Vesper Arrival')
+    expect(after.systems[0]?.position.y).toBe(0)
+    expect(records).toEqual([before, after])
+
+    const failed = await owner.generatePlayerLink('invalid-reader-url')
+    expect(failed.status).toBe('error')
+    expect(records).toEqual([before, after])
+  } finally {
+    owner.dispose()
+  }
+})
+
 test('a newer JSON export aborts pending native link compression and clears busy state @pure', async () => {
   const document = publicPlayerDocument()
   await withDownloadBoundary(async (downloads) => {
     await withGatedNativeCompression(async (gate) => {
       let prepareCount = 0
+      let recorded = 0
       const owner = usePlayerFileExports({
         prepare: async () => {
           prepareCount += 1
-          return preparedExport(document)
+          return {
+            ...preparedExport(document),
+            recordPlayerLink: () => { recorded += 1 },
+          }
         },
       })
       try {
@@ -210,6 +256,7 @@ test('a newer JSON export aborts pending native link compression and clears busy
         expect(prepareCount).toBe(2)
 
         expect(await linkAction).toEqual({ status: 'cancelled' })
+        expect(recorded).toBe(0)
         expect(owner.generatedPlayerUrl.value).toBe('')
         expect(owner.playerLinkStatus.value).toBe('')
         expect(owner.playerExportError.value).toBe('')
@@ -220,21 +267,30 @@ test('a newer JSON export aborts pending native link compression and clears busy
   })
 })
 
-test('a stale applied context cannot publish a URL after native compression completes @pure', async () => {
+test('a replaced workspace cannot receive a URL or reference from pending link compression @pure', async () => {
   const document = publicPlayerDocument()
   await withGatedNativeCompression(async (gate) => {
-    let current = true
+    const workspace = { id: 'initial', reference: publicPlayerDocument() }
+    let active = workspace
     const owner = usePlayerFileExports({
-      prepare: async () => preparedExport(document, () => current),
+      prepare: async () => {
+        const initial = active
+        return {
+          ...preparedExport(document, () => active === initial),
+          recordPlayerLink: encoded => { active.reference = encoded },
+        }
+      },
     })
     try {
       const linkAction = owner.generatePlayerLink('https://reader.example.test/player')
       await gate.started
       expect(owner.playerLinkBusy.value).toBe(true)
 
-      current = false
+      const restoredReference = { ...document, title: 'Restored campaign' }
+      active = { id: 'restored', reference: restoredReference }
       gate.release()
       expect(await linkAction).toEqual({ status: 'cancelled' })
+      expect(active.reference).toBe(restoredReference)
       expect(owner.generatedPlayerUrl.value).toBe('')
       expect(owner.playerLinkBusy.value).toBe(false)
       expect(owner.playerLinkStatus.value).toBe('')

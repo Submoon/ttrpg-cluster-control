@@ -23,6 +23,7 @@ import {
 } from './helpers'
 import { addStarSystem, createLocalWorkspace, createSystemObject, exportJumpCluster, restoreJumpClusterBackup, restoreLocalWorkspace } from '../domain/workspace'
 import { createWorkspaceSnapshot } from '../utils/workspace-storage'
+import { decodePlayerShareFragment } from '../utils/player-share-link'
 
 async function readWorkspaceRecoveryRecords(page: import('@playwright/test').Page): Promise<{ current: unknown; backup: unknown }> {
   return await page.evaluate(async () => {
@@ -362,8 +363,8 @@ test('restoring a workspace removes legacy object targets without deleting value
 })
 
 
-test('the default Warden map restores complete backups with retained layout and a hosted route object', async ({ page }) => {
-  test.setTimeout(90_000)
+test('the default Warden map restores complete backups with retained layout and a hosted route object', async ({ page, browser, baseURL, previewCookies }) => {
+  test.setTimeout(120_000)
   await captureMapExportBlobs(page)
   await page.goto('/')
   await page.getByLabel('Jump Cluster').fill('Kestrel Reach')
@@ -461,6 +462,13 @@ test('the default Warden map restores complete backups with retained layout and 
     await hideWorkspaceInspector(page)
 
     const migrated = restoreJumpClusterBackup(incoming)
+    const [vesperZone, harrow] = migrated.cluster.systems
+    harrow!.publication = 'revealed'
+    migrated.cluster.preparedDiscoveries = [{
+      id: 'vesper-arrival',
+      name: 'Arrival at Vesper',
+      changes: [{ kind: 'zone', id: vesperZone!.id, publication: 'revealed' }],
+    }]
     const { workspace: routeWorkspace, root, orbit } = workspaceWithRouteObjects()
     const routeId = 'campaign-baseline-route'
     const routeBranch = Object.values(routeWorkspace.cluster.routeContents)[0]!
@@ -533,6 +541,23 @@ test('the default Warden map restores complete backups with retained layout and 
     await staleTab.close()
   }
 
+  const sharing = await openMapFilesSection(page, 'Share with players', 'keyboard')
+  await sharing.getByRole('menuitem', { name: 'Generate player link', exact: true }).press('Enter')
+  const linkDialog = page.getByRole('dialog', { name: 'Player snapshot link', exact: true })
+  const link = linkDialog.getByRole('textbox')
+  await expect(link).toHaveValue(/\/player#player=/)
+  const generated = await decodePlayerShareFragment(new URL(await link.inputValue()).hash)
+  expect(generated.systems.map(zone => zone.label)).toEqual(['Harrow'])
+  await link.press('Escape')
+  await expect(linkDialog).toBeHidden()
+  await setHeaderMapActionsOpen(page, false)
+  await waitForWorkspaceSaved(page)
+
+  const publicEditor = await openChartDetailsEditor(page)
+  await publicEditor.getByLabel('Player-facing title', { exact: true }).fill('Arrival chart')
+  await publicEditor.getByRole('button', { name: 'Apply details', exact: true }).click()
+  await waitForWorkspaceSaved(page)
+
   await page.reload()
   await fitWorkspaceMap(page)
   const map = wardenMap(page)
@@ -542,6 +567,7 @@ test('the default Warden map restores complete backups with retained layout and 
   await expect(map.getByRole('button', { name: /Select VES-01, Patrol vessel/ })).toBeVisible()
 
   const importedExport = await downloadJson(page, 'Export Jump Cluster JSON')
+  expect(importedExport.cluster).toMatchObject({ lastGeneratedPlayer: { document: generated } })
   expect(importedExport.cluster?.id).toBe(campaignBaselineFixture.cluster.id)
   expect(importedExport.cluster!.systems.map(system => system.name)).toEqual(['Vesper Prime', 'Harrow'])
   const importedVesper = importedExport.cluster!.systems.find(system => system.name === 'Vesper Prime')!
@@ -580,4 +606,34 @@ test('the default Warden map restores complete backups with retained layout and 
   await importedHierarchy.getByRole('treeitem', { name: 'Vesper Prime', exact: true }).click()
   await importedHierarchy.getByRole('treeitem', { name: /Select PL-01, Iria/ }).click()
   await expect(page.getByLabel('Warden notes')).toHaveValue('Existing campaign record.')
+
+  const independent = await browser.newContext({ baseURL })
+  try {
+    if (previewCookies.length) await independent.addCookies(previewCookies)
+    const restoredPage = await independent.newPage()
+    await restoredPage.goto('/')
+    await waitForWorkspaceStartup(restoredPage)
+    await restoredPage.getByLabel('Jump Cluster').fill('Independent Reach')
+    await restoredPage.getByLabel('First Zone').fill('Independent Zone')
+    await restoredPage.getByRole('button', { name: 'Create local workspace' }).click()
+    const restore = await reviewJumpClusterBackup(restoredPage, 'discoveries.json', JSON.stringify(importedExport))
+    await resolveJumpClusterRestoreReview(restore, 'confirm')
+    await expect(restore).toBeHidden()
+
+    const restoredSharing = await openMapFilesSection(restoredPage, 'Share with players')
+    await restoredSharing.getByRole('menuitem', { name: 'Prepared discoveries', exact: true }).click()
+    const discoveries = restoredPage.getByRole('dialog', { name: 'Prepared discoveries', exact: true })
+    await discoveries.getByRole('button', { name: 'Arrival at Vesper', exact: true }).click()
+    await discoveries.getByRole('button', { name: 'Review player result', exact: true }).click()
+    const review = restoredPage.getByRole('dialog', { name: 'Review Arrival at Vesper', exact: true })
+    const current = review.getByRole('region', { name: 'Changes to the current player view', exact: true })
+    const cumulative = review.getByRole('region', { name: 'Changes since the last generated link', exact: true })
+    await expect(current).toContainText('Vesper Prime')
+    await expect(current).not.toContainText('Arrival chart')
+    await expect(cumulative).toContainText('Vesper Prime')
+    await expect(cumulative).toContainText(generated.title)
+    await expect(cumulative).toContainText('Arrival chart')
+  } finally {
+    await independent.close()
+  }
 })
