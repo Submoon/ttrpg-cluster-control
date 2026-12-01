@@ -253,6 +253,31 @@ test('moving an annotation selection across owners is atomic and undoable @pure'
   }
 })
 
+test('setting visibility on a mixed annotation selection changes only its members in one history action @pure', async () => {
+  const initial = createLocalWorkspace('Kestrel Reach', 'Vesper')
+  const text = (id: string, playerShared: boolean): MapAnnotation => ({
+    id, geometry: { kind: 'text', anchor: { x: 100, y: 120 } }, label: id, color: '#157c9e', playerShared,
+  })
+  initial.cluster.annotations.push(text('selected-cluster', true), text('unselected', true))
+  initial.cluster.systems[0]!.annotations.push(text('selected-zone', false))
+  const harness = makeFileActions(initial)
+  const annotations = useMapAnnotations(harness.workspace, harness.history, () => true)
+  try {
+    annotations.replaceSelection(['selected-cluster', 'selected-zone'])
+    expect(annotations.selectedPublication.value).toBeUndefined()
+    await annotations.setSelectedPublication(false)
+    expect(annotations.selectedPublication.value).toBe(false)
+    expect(annotations.saved.value.map(mark => mark.playerShared)).toEqual([false, true, false])
+    await annotations.setSelectedPublication(false)
+    expect(harness.history.getStatus().undoDepth).toBe(1)
+    await harness.history.undo()
+    expect(harness.workspace.value).toEqual(initial)
+    expect(annotations.selectedPublication.value).toBeUndefined()
+  } finally {
+    harness.history.dispose()
+  }
+})
+
 test('a line edit can add a snapped vertex, bend it, then remove it as one undoable change per save @pure', async () => {
   const initial = createLocalWorkspace('Kestrel Reach', 'Vesper')
   const first = { x: 100, y: 100 }
