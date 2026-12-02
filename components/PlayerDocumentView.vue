@@ -220,8 +220,8 @@
             <UIcon name="i-lucide-x" aria-hidden="true" />
           </UButton>
           <div class="player-workspace-map-caption">
-            <span class="section-kicker">{{ selectedSystemMarker ? 'ZONE INSPECTION' : 'PLAYER MAP' }}</span>
-            <h2>{{ selectedSystemMarker?.label ?? 'Jump Cluster' }}</h2>
+            <span class="section-kicker">{{ !props.discoveryReview && selectedSystemMarker ? 'ZONE INSPECTION' : 'PLAYER MAP' }}</span>
+            <h2>{{ props.discoveryReview ? 'Jump Cluster' : selectedSystemMarker?.label ?? 'Jump Cluster' }}</h2>
           </div>
         </div>
         <div class="player-workspace-actions">
@@ -283,6 +283,7 @@
             :get-usable-client-rect="usableRectReader"
             :active="isActive"
             :preserve-viewport-on-document-change="props.discoveryReview"
+            :hide-revealed-zone-markers="props.discoveryReview"
             :class="{ 'player-review-canvas': props.discoveryReview }"
             @select-system="selectPublicSystem"
             @inspect-object="inspectContinuousObject"
@@ -420,7 +421,7 @@ interface PlayerMapHandle {
   captureImageViewport(expectedDocument: PlayerClusterDocument): PlayerImageViewportSnapshot | null
   fitPlayerMap(): boolean
   centerSystem(systemId: string, expectedClusterDocument: PlayerClusterDocument): boolean
-  centerBranch(branchId: string, expectedClusterDocument: PlayerClusterDocument): boolean
+  centerBranch(branchId: string, expectedClusterDocument: PlayerClusterDocument, target?: PlayerInspectionTarget): boolean
   centerRoute(routeId: string, expectedClusterDocument: PlayerClusterDocument): boolean
 }
 interface PendingReveal {
@@ -859,7 +860,7 @@ async function locateReviewTarget(target: PlayerReviewMapTarget, document: Playe
   if (target.kind === 'zone' && target.detail) await inspectTarget(target.detail, true)
   else if (target.kind === 'zone') systemMapHandle.value?.centerSystem(target.id, document)
   else if (target.kind === 'route') systemMapHandle.value?.centerRoute(target.id, document)
-  else systemMapHandle.value?.centerBranch(target.id, document)
+  else systemMapHandle.value?.centerBranch(target.id, document, target.detail)
 }
 
 defineExpose({ locateReviewTarget })
@@ -886,7 +887,7 @@ function inspectContinuousRoute(publicRouteId: string): void {
   selectedRouteDocument.value = props.document
   selectedRouteId.value = publicRouteId
   if (props.workspacePresentation && isCompactViewport.value) compactPanel.value = 'inspector'
-  else desktopInspectorVisible.value = true
+  else if (!props.discoveryReview) desktopInspectorVisible.value = true
 }
 
 async function centerSelectedRoute(): Promise<void> {
@@ -944,7 +945,7 @@ function inspectBranch(branchId: string, target: PlayerInspectionTarget): void {
   selectedBranchId.value = branchId
   selectedTarget.value = target
   if (props.workspacePresentation && isCompactViewport.value) compactPanel.value = 'inspector'
-  else desktopInspectorVisible.value = true
+  else if (!props.discoveryReview) desktopInspectorVisible.value = true
 }
 
 function inspectObject(publicObjectId: string): void {
@@ -989,7 +990,7 @@ async function inspectTarget(target: PlayerInspectionTarget, fromSearch = false)
   selectedTarget.value = copiedTarget
   if (props.workspacePresentation && isCompactViewport.value) {
     compactPanel.value = 'inspector'
-  } else {
+  } else if (!props.discoveryReview) {
     desktopInspectorVisible.value = true
   }
   if (!fromSearch) {

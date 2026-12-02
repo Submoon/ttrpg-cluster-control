@@ -166,7 +166,37 @@ test('a mixed discovery changes newly generated player links while original link
   const before = review.getByRole('region', { name: 'Before player view', exact: true })
   await expect(before.getByRole('button', { name: 'Inspect Vesper Prime', exact: true })).toHaveCount(0)
   await differences.getByRole('button', { name: 'Show Iria on map', exact: true }).click()
-  await expect(proposed.getByRole('button', { name: 'Inspect Iria', exact: true })).toBeVisible()
+  const iriaMark = proposed.getByRole('button', { name: 'Inspect Iria', exact: true })
+  await expect(iriaMark).toHaveAttribute('aria-pressed', 'true')
+  const reviewMap = proposed.getByRole('region', { name: 'Player-visible continuous map', exact: true })
+  const reviewNavigation = reviewMap.getByRole('group', { name: 'Player map navigation', exact: true })
+  const marker = iriaMark.locator('.player-continuous-object-hit-target')
+  // The bottom toolbar covers part of the drawing surface. Center in the area above it.
+  await expect.poll(async () => {
+    const [bounds, scene, navigation] = await Promise.all([
+      marker.boundingBox(),
+      reviewMap.locator('svg.player-continuous-map-scene').boundingBox(),
+      reviewNavigation.boundingBox(),
+    ])
+    if (!bounds || !scene || !navigation) return Infinity
+    return Math.hypot(
+      bounds.x + bounds.width / 2 - (scene.x + scene.width / 2),
+      bounds.y + bounds.height / 2 - (scene.y + navigation.y) / 2,
+    )
+  }).toBeLessThan(3)
+  await expect(proposed.getByText(/^zone inspection$/i)).toHaveCount(0)
+  await expect(reviewMap.locator('.player-continuous-system-anchor--revealed')).toHaveCount(0)
+  const openInspector = proposed.getByRole('button', { name: 'Inspect', exact: true })
+  await expect(openInspector).toHaveAttribute('aria-expanded', 'false')
+  const clearInspection = proposed.getByRole('button', { name: 'Clear inspection', exact: true })
+  await clearInspection.click()
+  await iriaMark.locator('.player-continuous-object-label').click()
+  await expect(iriaMark).toHaveAttribute('aria-pressed', 'true')
+  await clearInspection.click()
+  await iriaMark.locator('.player-continuous-object-glyph').click()
+  await expect(iriaMark).toHaveAttribute('aria-pressed', 'true')
+  await openInspector.click()
+  await expect(proposed.getByRole('region', { name: 'Player object details', exact: true })).toContainText(publicText)
   await review.getByRole('button', { name: 'Apply discovery', exact: true }).click()
   await discoveries.getByRole('button', { name: 'Close', exact: true }).click()
   await expect(page.getByRole('button', { name: 'Map files', exact: true })).toBeFocused()

@@ -186,6 +186,7 @@
             </g>
 
           <g
+            v-if="!props.hideRevealedZoneMarkers || system.disclosure !== 'revealed'"
             class="player-continuous-system-anchor"
             :class="[`player-continuous-system-anchor--${system.disclosure}`, { 'is-selected': props.selectedSystemId === system.id }]"
             :transform="screenMarkTransform(system.anchor)"
@@ -316,7 +317,7 @@ import { centerContinuousMapRouteViewport } from '../utils/continuous-map-route-
 import { projectPlayerContinuousRouteEndpoints } from '../utils/player-continuous-route-projection'
 import ContinuousMapRouteLayer from './maps/ContinuousMapRouteLayer.vue'
 import PlayerRouteBranchLayer from './maps/PlayerRouteBranchLayer.vue'
-import { playerRouteBranchBounds, projectPlayerRouteBranch } from '../utils/player-route-branch-geometry'
+import { playerRouteBranchBounds, playerRouteBranchTargetBounds, projectPlayerRouteBranch } from '../utils/player-route-branch-geometry'
 import { routeBranchShowsDetail } from '../utils/route-object-geometry'
 
 const props = withDefaults(defineProps<{
@@ -333,6 +334,7 @@ const props = withDefaults(defineProps<{
   getUsableClientRect?: PlayerUsableRectReader
   workspacePresentation?: boolean
   preserveViewportOnDocumentChange?: boolean
+  hideRevealedZoneMarkers?: boolean
 }>(), { active: true, selectedObjectId: null, selectedOrbitId: null, searchLocatorObjectId: null, workspacePresentation: false })
 
 const emit = defineEmits<{
@@ -722,7 +724,7 @@ function centerSystem(systemId: string): boolean {
 
 function centerSelection(): boolean {
   if (props.selectedRouteId) return centerRoute(props.selectedRouteId)
-  if (props.selectedBranchId) return centerBranch(props.selectedBranchId, props.document)
+  if (props.selectedBranchId) return centerBranch(props.selectedBranchId, props.document, branchSelection.value ?? undefined)
   const systemId = props.selectedSystemId
   if (!systemId) return false
   if (props.selectedObjectId) return centerTarget({ kind: 'object', id: props.selectedObjectId }, systemId)
@@ -730,12 +732,14 @@ function centerSelection(): boolean {
   return centerSystem(systemId)
 }
 
-function centerBranch(branchId: string, expectedDocument: PlayerClusterDocument): boolean {
+function centerBranch(branchId: string, expectedDocument: PlayerClusterDocument, target?: PlayerInspectionTarget): boolean {
   if (!props.active || props.document !== expectedDocument) return false
   const branch = props.document.routeBranches.find(branch => branch.id === branchId)
   if (!branch) return false
   const geometry = projectPlayerRouteBranch(branch, displayedRouteCurves.value)
-  return geometry ? frameBounds(playerRouteBranchBounds(geometry), camera.value.k) : false
+  if (!geometry) return false
+  const bounds = target ? playerRouteBranchTargetBounds(geometry, target) : playerRouteBranchBounds(geometry)
+  return bounds ? frameBounds(bounds, camera.value.k) : false
 }
 
 function routeGeometryAt(routeId: string, scale: number): ContinuousMapRouteGeometry | undefined {
@@ -973,12 +977,12 @@ defineExpose({ captureImageViewport, centerBranch, centerRoute: centerRouteForDo
 .player-continuous-object-glyph {
   fill: var(--text-secondary);
   font: calc(16px * var(--map-object-text-scale, 1)) Consolas, monospace;
-  pointer-events: none;
+  pointer-events: all;
 }
 .player-continuous-object-label {
   fill: var(--text-primary);
   font: calc(12px * var(--map-object-text-scale, 1)) Georgia, serif;
-  pointer-events: none;
+  pointer-events: all;
 }
 .player-continuous-object-text { pointer-events: none; }
 .player-continuous-object--dimmed .player-continuous-object-glyph,
