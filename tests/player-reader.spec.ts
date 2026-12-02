@@ -294,7 +294,8 @@ test('the default player reader opens shared links and files with one camera and
   // Center the actual object so its complete label fits before testing zoom-preserving search.
   await system.getByRole('button', { name: 'Center selection', exact: true }).click()
   let harborAnchor = await readPlayerMarkerAnchor(harborMarker)
-  for (let step = 0; step < 12 && isPlayerAnchorInsideMap(harborAnchor); step += 1) {
+  // The target starts centered. Leave room for the SVG viewport's letterboxed area as well.
+  for (let step = 0; step < 24 && isPlayerAnchorInsideMap(harborAnchor); step += 1) {
     const horizontalOffset = harborAnchor.x - (harborAnchor.left + harborAnchor.right) / 2
     const verticalOffset = harborAnchor.y - (harborAnchor.top + harborAnchor.bottom) / 2
     const horizontalControl = horizontalOffset >= 0 ? 'Pan left' : 'Pan right'
