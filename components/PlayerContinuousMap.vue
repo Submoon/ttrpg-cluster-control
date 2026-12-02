@@ -714,6 +714,7 @@ function centerSystem(systemId: string): boolean {
     width: markerMargin * 2,
     height: markerMargin * 2,
   }
+  measureSvg()
   const minimumScale = playerContinuousTargetMinimumScale(
     system,
     svgPixelScale.value,
@@ -777,6 +778,8 @@ function centerTarget(target: PlayerInspectionTarget, systemId: string): boolean
   if (!system?.geometry) return false
   const bounds = playerContinuousTargetBounds(system.geometry, target)
   if (!bounds) return false
+  // A review can reveal the map and frame the target before the resize observer runs.
+  measureSvg()
   const minimumScale = playerContinuousTargetMinimumScale(
     system,
     svgPixelScale.value,

@@ -1223,8 +1223,10 @@ async function closeActivePanel(): Promise<void> {
   .player-embedded-toolbar { gap: .35rem; padding: .35rem; }
   .player-workspace-actions { flex: 1 1 100%; justify-content: flex-start; }
   .player-inline-map-layout { grid-template-columns: minmax(0, 1fr); }
-  .player-document-view--discovery-review .player-inline-map-layout { flex: 0 0 auto; grid-template-rows: auto; }
-  .player-review-canvas { height: auto; }
-  .player-review-canvas :deep(.player-continuous-map-scene) { height: clamp(17rem, 55dvh, 31rem); }
+  .player-document-view--discovery-review .player-inline-map-layout:not(.player-inline-map-layout--wide) { flex: 0 0 auto; grid-template-rows: auto; }
+  .player-inline-map-layout:not(.player-inline-map-layout--wide) .player-review-canvas { height: auto; }
+  .player-inline-map-layout:not(.player-inline-map-layout--wide) .player-review-canvas :deep(.player-continuous-map-scene) {
+    height: clamp(17rem, 55dvh, 31rem);
+  }
 }
 </style>
