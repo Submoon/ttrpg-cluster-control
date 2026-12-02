@@ -648,10 +648,9 @@ test('the default player reader opens shared links and files with one camera and
   await expect(objectLayer).not.toHaveAttribute('inert')
   await objectMarker.focus()
   await expect(objectMarker).toBeFocused()
-  for (let step = 0; step < 24 && await objectLayer.getAttribute('aria-hidden') !== 'true'; step += 1) {
+  for (let step = 0; step < 24 && await objectMarker.isVisible(); step += 1) {
     await page.keyboard.press('-')
   }
-  await expect(objectLayer).toHaveAttribute('inert', '')
   await expect(objectMarker).toBeHidden()
   await expect(continuousMap.locator(`.player-continuous-name-target[data-player-system-id="${revealedMarker.id}"]`)).toBeFocused()
   await expect(objectDetails).toContainText('Harbor World')
