@@ -51,7 +51,7 @@
           text-anchor="middle"
           aria-hidden="true"
         >{{ object.label }}</text>
-        <PlayerDiscoveryAdditionBadge v-if="isReviewAddition(branchId, object.id)" transform="translate(14 -14)" />
+        <PlayerDiscoveryAdditionBadge v-if="isReviewAddition(branchId, object.id)" transform="translate(16 0)" />
       </g>
     </g>
   </g>
