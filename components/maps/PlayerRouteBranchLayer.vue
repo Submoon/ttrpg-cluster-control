@@ -94,7 +94,7 @@ function orbitLabel(geometry: NonNullable<ReturnType<typeof projectPlayerRouteBr
   stroke: var(--map-text);
   stroke-width: 1.5;
 }
-.player-branch-marker text { font-size: 14px; pointer-events: none; }
+.player-branch-marker text { font-size: 14px; pointer-events: all; }
 .player-branch-marker .player-branch-caption { fill: var(--map-text); font: 12px Georgia, serif; }
 .player-branch-marker--dimmed { opacity: .4; }
 .player-branch-orbit {
