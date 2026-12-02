@@ -166,7 +166,7 @@
                 </g>
                 <PlayerDiscoveryAdditionBadge
                   v-if="isReviewAddition(system.id, object.id)"
-                  :transform="`scale(${1 / scenePixelScale}) translate(14 -14)`"
+                  :transform="`scale(${1 / scenePixelScale}) translate(16 0)`"
                 />
               </g>
             </g>
@@ -482,7 +482,7 @@ const objectCaptionLayout = computed(() => {
     for (const object of system.geometry.objects) {
       objects.push({
         id: continuousMapObjectCaptionId(system.id, object.id),
-        point: toViewport(object.scenePosition), radius: isReviewAddition(system.id, object.id) ? 21 * routeUnit : objectHitRadius.value * k,
+        point: toViewport(object.scenePosition), radius: isReviewAddition(system.id, object.id) ? 23 * routeUnit : objectHitRadius.value * k,
         unit: systemUnit, name: objectPresentation(system, object.id).label,
         selected: isObjectSelected(system.id, object.id), preferRight: true,
       })
@@ -495,7 +495,7 @@ const objectCaptionLayout = computed(() => {
       if (object.placement.kind !== 'branch-root' && !showBranchDetail && !selected) continue
       objects.push({
         id: continuousMapObjectCaptionId(branchId, object.id), point: toViewport(point),
-        radius: (isReviewAddition(branchId, object.id) ? 21 : 13) * routeUnit, unit: routeUnit,
+        radius: (isReviewAddition(branchId, object.id) ? 23 : 13) * routeUnit, unit: routeUnit,
         name: showBranchDetail ? object.label : undefined, selected,
       })
     }
