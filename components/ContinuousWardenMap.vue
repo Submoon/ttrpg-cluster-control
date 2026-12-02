@@ -288,7 +288,7 @@
                 </g>
               </g>
               <g aria-hidden="true" pointer-events="none">
-                <WardenObjectPublicationBadge
+                <WardenMapPublicationBadge
                   v-for="object in projection.objects"
                   :key="object.id"
                   :identity="`object-${projection.id}-${object.id}`"
@@ -369,6 +369,7 @@
         <MapAnnotationLayer
           v-if="!annotationMode"
           :annotations="props.cluster.annotations"
+          show-publication
           :suppressed-id="props.annotationDraft?.editingId"
           :screen-scale="svgPixelScale * viewport.k"
         />
@@ -378,6 +379,8 @@
             :key="system.id"
             :transform="systemTransform(projection)"
             :annotations="system.annotations"
+            :parent-publication="system.publication"
+            show-publication
             :screen-scale="svgPixelScale * viewport.k * projection.scale"
           />
         </template>
@@ -545,6 +548,7 @@
           :suppressed-id="props.annotationDraft?.editingId"
           :selected-ids="props.selectedAnnotationIds"
           :annotations="props.cluster.annotations"
+          show-publication
           :screen-scale="svgPixelScale * viewport.k"
         />
         <MapAnnotationLayer
@@ -558,6 +562,8 @@
           :data-annotation-system-id="system.id"
           :transform="systemTransform(projection)"
           :annotations="system.annotations"
+          :parent-publication="system.publication"
+          show-publication
           :screen-scale="svgPixelScale * viewport.k * projection.scale"
         />
       </g>
@@ -700,7 +706,7 @@ import type { SystemObjectBranch } from '../domain/workspace-object-branch'
 import type { CatalogueObjectTransferRequest, CatalogueObjectTransferReview, RouteContents, RouteLanding, RouteObject } from '../domain/workspace'
 import type { RouteObjectPlacementRequest } from '../composables/editor-workflows/useRouteObjectPlacement'
 import ContinuousWardenOrbitLayer from './maps/ContinuousWardenOrbitLayer.vue'
-import WardenObjectPublicationBadge from './maps/WardenObjectPublicationBadge.vue'
+import WardenMapPublicationBadge from './maps/WardenMapPublicationBadge.vue'
 import MapAnnotationLayer from './maps/MapAnnotationLayer.vue'
 
 const EMPTY_ORBIT_PAINT_MARKS = [] as const

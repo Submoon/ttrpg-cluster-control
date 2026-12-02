@@ -8,6 +8,7 @@
       :key="group.id"
       :name="group.name"
       :annotations="group.annotations"
+      :zone-publication="group.zonePublication"
       :selection="selection"
       :disabled="disabled"
       @select="(id, toggle) => emit('select', id, group.id, toggle)"
@@ -28,8 +29,10 @@ const emit = defineEmits<{
   context: [id: string, point: Point, opener: HTMLElement]
 }>()
 const groups = computed(() => ([
-  { id: undefined, name: `Jump Cluster · ${props.cluster.name}`, annotations: props.cluster.annotations },
-  ...props.cluster.systems.map(zone => ({ id: zone.id, name: `Zone · ${zone.name}`, annotations: zone.annotations })),
+  { id: undefined, name: `Jump Cluster · ${props.cluster.name}`, annotations: props.cluster.annotations, zonePublication: undefined },
+  ...props.cluster.systems.map(zone => ({
+    id: zone.id, name: `Zone · ${zone.name}`, annotations: zone.annotations, zonePublication: zone.publication,
+  })),
 ].filter(group => group.annotations.length)))
 const selection = computed(() => new Set(props.selectedIds))
 </script>

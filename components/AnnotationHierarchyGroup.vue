@@ -4,11 +4,11 @@
     <button
       v-for="annotation in annotations"
       :key="annotation.id"
-      v-memo="[annotation, selection.has(annotation.id), selection.size === 1 && selection.has(annotation.id), disabled]"
+      v-memo="[annotation, selection.has(annotation.id), selection.size === 1 && selection.has(annotation.id), disabled, zonePublication]"
       type="button"
       :aria-current="selection.size === 1 && selection.has(annotation.id) ? 'true' : undefined"
       :aria-pressed="selection.has(annotation.id)"
-      :aria-description="annotation.playerShared ? 'Shared with players' : 'Private'"
+      :aria-description="publication[annotation.playerShared ? 'shared' : 'private'].description"
       aria-keyshortcuts="Shift+F10"
       class="annotation-hierarchy-row flex min-h-10 min-w-0 items-center gap-2 rounded-sm border border-transparent px-2 text-left text-sm text-[var(--text-primary)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--focus)] disabled:opacity-50"
       :disabled="disabled"
@@ -18,7 +18,14 @@
     >
       <span class="size-2.5 shrink-0 rounded-full border border-[var(--line-strong)]" :style="{ backgroundColor: annotation.color }" aria-hidden="true" />
       <span class="min-w-0 flex-1 [overflow-wrap:anywhere]">{{ annotation.label || annotationKindName(annotation.geometry.kind) }}</span>
-      <UIcon :name="annotation.playerShared ? 'i-lucide-eye' : 'i-lucide-eye-off'" class="shrink-0" aria-hidden="true" />
+      <span
+        class="inline-flex shrink-0 gap-1 text-[var(--text-muted)]"
+        :title="publication[annotation.playerShared ? 'shared' : 'private'].description"
+        aria-hidden="true"
+      >
+        <UIcon :name="annotation.playerShared ? sharedIcon : privateIcon" class="shrink-0" />
+        <UIcon v-if="annotation.playerShared && publication.shared.parentBlocked" name="i-lucide-lock-keyhole" class="shrink-0" />
+      </span>
       <span class="grid size-4 shrink-0 place-items-center text-[var(--accent)]" aria-hidden="true">
         <UIcon v-if="selection.has(annotation.id)" name="i-lucide-check" class="size-4" data-testid="annotation-selection-indicator" />
       </span>
@@ -27,10 +34,24 @@
 </template>
 
 <script setup lang="ts">
+import { computed } from 'vue'
 import { annotationKindName, type MapAnnotation } from '../domain/map-annotations'
-import type { Point } from '../domain/workspace'
+import type { Point, PublicationMode } from '../domain/workspace'
+import { annotationPublicationStatus, publicationPresentation } from '../utils/publication-presentation'
 
-const props = defineProps<{ name: string, annotations: readonly MapAnnotation[], selection: ReadonlySet<string>, disabled: boolean }>()
+const props = defineProps<{
+  name: string
+  annotations: readonly MapAnnotation[]
+  zonePublication?: PublicationMode
+  selection: ReadonlySet<string>
+  disabled: boolean
+}>()
+const privateIcon = publicationPresentation('hidden').icon
+const sharedIcon = publicationPresentation('revealed').icon
+const publication = computed(() => ({
+  private: annotationPublicationStatus(false),
+  shared: annotationPublicationStatus(true, props.zonePublication),
+}))
 const emit = defineEmits<{
   select: [id: string, toggle: boolean]
   context: [id: string, point: Point, opener: HTMLElement]

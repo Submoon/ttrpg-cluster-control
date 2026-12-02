@@ -29,6 +29,7 @@ test('published player content opens in a separate browser context and survives 
   const { root } = workspaceWithRouteObjects()
   const campaign = restoreJumpClusterBackup(campaignBaselineFixture)
   const vesper = campaign.cluster.systems.find(system => system.name === 'Vesper Prime')!
+  vesper.publication = 'known-type'
   campaign.cluster.annotations = [{
     id: 'private-source-corridor',
     geometry: { kind: 'line', endpoints: [{ x: 350, y: 270 }, { x: 510, y: 280 }] },
@@ -56,6 +57,13 @@ test('published player content opens in a separate browser context and survives 
   await importCampaignWorkspace(page, exportJumpCluster(campaign), { width: 1440, height: 900 })
   const hierarchy = await openWorkspaceHierarchy(page)
   await hierarchy.getByRole('treeitem', { name: 'Vesper Prime', exact: true }).click()
+
+  const dock = workspaceNavigation(page)
+  await dock.getByRole('button', { name: 'Annotate map', exact: true }).click()
+  const annotationHierarchy = await openWorkspaceHierarchy(page, 'Annotation hierarchy')
+  const localAnnotationRow = annotationHierarchy.getByRole('button', { name: localLabel, exact: true })
+  await expect(localAnnotationRow).toHaveAccessibleDescription('Shared. Players cannot see this annotation until its Zone is Revealed.')
+  await dock.getByRole('button', { name: 'Objects', exact: true }).click()
 
   const chart = await openChartDetailsEditor(page)
   await chart.getByLabel('Player-facing title', { exact: true }).fill(publicTitle)
@@ -93,9 +101,8 @@ test('published player content opens in a separate browser context and survives 
   await page.getByRole('button', { name: 'Set Jump Route visibility to Shared', exact: true }).click()
   await waitForWorkspaceSaved(page)
 
-  const dock = workspaceNavigation(page)
   await dock.getByRole('button', { name: 'Annotate map', exact: true }).click()
-  const annotationHierarchy = await openWorkspaceHierarchy(page, 'Annotation hierarchy')
+  await expect(localAnnotationRow).toHaveAccessibleDescription('Shared. Players can see this annotation.')
   await annotationHierarchy.getByRole('button', { name: regionalLabel, exact: true }).click()
   const annotationControls = page.getByRole('region', { name: 'Annotation details' })
   const publish = annotationControls.getByRole('button', { name: 'Set annotation visibility to Shared', exact: true })
