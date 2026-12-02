@@ -55,7 +55,7 @@
             <text class="warden-route-object-key" text-anchor="middle" y="-14" aria-hidden="true">{{ mark.locationKey }}</text>
             <text class="warden-route-object-name" text-anchor="middle" aria-hidden="true">{{ mark.name }}</text>
           </g>
-          <WardenObjectPublicationBadge
+          <WardenMapPublicationBadge
             v-if="!preview"
             :identity="mark.publicationIdentity"
             :mode="mark.publication"
@@ -83,7 +83,7 @@ import {
 } from '../../utils/route-object-geometry'
 import type { SystemMapGeometry } from '../../utils/system-map-geometry'
 import type { SystemObjectBranch } from '../../domain/workspace-object-branch'
-import WardenObjectPublicationBadge from './WardenObjectPublicationBadge.vue'
+import WardenMapPublicationBadge from './WardenMapPublicationBadge.vue'
 
 const props = defineProps<{
   routeId: string

@@ -1,5 +1,14 @@
 <template>
   <g class="map-annotations" pointer-events="none">
+    <defs v-if="props.showPublication && savedMarks.length" class="gm-publication-admin">
+      <WardenMapPublicationBadge :id="`${badgeId}-hidden`" :identity="`${badgeId}-hidden`" mode="hidden" />
+      <WardenMapPublicationBadge
+        :id="`${badgeId}-revealed`"
+        :identity="`${badgeId}-revealed`"
+        mode="revealed"
+        :parent-publication="props.parentPublication"
+      />
+    </defs>
     <g
       v-for="mark in marks"
       :key="mark.id"
@@ -9,6 +18,7 @@
       :role="props.interactive ? 'button' : undefined"
       :tabindex="props.interactive ? 0 : undefined"
       :aria-label="props.interactive ? `Select ${mark.label || annotationKindName(mark.kind)}` : undefined"
+      :aria-description="props.interactive ? mark.publication?.description : undefined"
       :aria-pressed="props.interactive ? isSelected(mark.id) : undefined"
       :class="{
         'annotation-draft': mark.draft,
@@ -18,6 +28,7 @@
         'annotation-dragging': props.translations?.has(mark.id),
       }"
     >
+      <title v-if="props.interactive && mark.publication" class="gm-publication-admin">{{ mark.publication.description }}</title>
       <template v-if="mark.shape.tag !== null">
         <component
           :is="mark.shape.tag"
@@ -55,6 +66,18 @@
         :text-anchor="mark.shape.tag === null ? 'start' : 'middle'"
       >{{ mark.label }}</text>
     </g>
+    <use
+      v-for="mark in publicationMarks"
+      :key="mark.id"
+      v-memo="[mark, props.translations?.get(mark.id), screenScale]"
+      :href="`#${badgeId}-${mark.publication.mode}`"
+      :transform="publicationBadgeTransform(mark.shape, mark.label, props.translations?.get(mark.id))"
+      class="gm-publication-admin annotation-publication-badge"
+      :class="{ 'has-parent-publication-gate': mark.publication.parentBlocked }"
+      aria-hidden="true"
+      pointer-events="none"
+      data-gm-publication-admin
+    />
     <line
       v-for="({ first, second }, index) in editEdges"
       :key="index"
@@ -103,19 +126,21 @@
 </template>
 
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, useId } from 'vue'
 import { annotationEditablePath, annotationGeometryFromPoints, annotationGeometryPoints, annotationKindName, type MapAnnotation } from '../../domain/map-annotations'
-import type { Point } from '../../domain/workspace'
+import type { Point, PublicationMode } from '../../domain/workspace'
 import { annotationVertexName, type AnnotationDraft, type AnnotationVertexMove } from '../../composables/editor-workflows/useMapAnnotations'
-import { mapAnnotationShape } from '../../utils/map-annotation-geometry'
+import { mapAnnotationShape, type MapAnnotationShape } from '../../utils/map-annotation-geometry'
 import { annotationFillOpacity, annotationLabelBaselinePixels, annotationLabelFill, annotationLabelFontFamily, annotationLabelFontPixels, annotationLabelFontWeight, annotationOutlinePixels, annotationStrokePixels } from '../../utils/map-annotation-paint'
+import { annotationPublicationStatus } from '../../utils/publication-presentation'
+import WardenMapPublicationBadge from './WardenMapPublicationBadge.vue'
 
 const strokeWidth = annotationStrokePixels + 'px'
 const outlineWidth = annotationOutlinePixels + 'px'
 const fontSize = annotationLabelFontPixels + 'px'
 
 const props = defineProps<{
-  annotations: readonly Pick<MapAnnotation, 'id' | 'geometry' | 'label' | 'color'>[]
+  annotations: readonly (Pick<MapAnnotation, 'id' | 'geometry' | 'label' | 'color'> & Partial<Pick<MapAnnotation, 'playerShared'>>)[]
   draft?: AnnotationDraft | null
   suppressedId?: string
   cursor?: Point | null
@@ -125,12 +150,26 @@ const props = defineProps<{
   translations?: ReadonlyMap<string, Point>
   vertexMove?: AnnotationVertexMove
   screenScale: number
+  showPublication?: boolean
+  parentPublication?: PublicationMode
 }>()
+// Reuse two badge glyphs per layer and keep the badges outside the marks measured for marquee selection.
+const badgeId = `annotation-publication-${useId()}`
+const publication = computed(() => ({
+  private: annotationPublicationStatus(false),
+  shared: annotationPublicationStatus(true, props.parentPublication),
+}))
 const selection = computed(() => new Set(props.translations?.keys() ?? props.selectedIds))
 const isSelected = (id: string) => selection.value.has(id)
 
 function translationTransform(offset?: Point): string | undefined {
   return offset ? `translate(${offset.x} ${offset.y})` : undefined
+}
+
+function publicationBadgeTransform(shape: MapAnnotationShape, label: string, translation?: Point): string {
+  const { x, y } = shape.label
+  const offset = shape.tag === null ? '-13 -12' : label.trim() ? '0 -29' : '0 -13'
+  return `translate(${x + (translation?.x ?? 0)} ${y + (translation?.y ?? 0)}) scale(${1 / props.screenScale}) translate(${offset}) scale(1.5)`
 }
 
 function canClosePolygon(index: number): boolean {
@@ -168,8 +207,18 @@ const placedPoints = computed(() => {
 const savedMarks = computed(() => props.annotations.flatMap(annotation => {
   if (annotation.id === props.suppressedId || annotation.id === props.draft?.editingId) return []
   const shape = mapAnnotationShape(annotation.geometry.kind, annotationGeometryPoints(annotation.geometry), true)
-  return shape ? [{ id: annotation.id, kind: annotation.geometry.kind, color: annotation.color, label: annotation.label, shape, draft: false }] : []
+  if (!shape) return []
+  return [{
+    id: annotation.id, kind: annotation.geometry.kind, color: annotation.color, label: annotation.label, shape, draft: false,
+    publication: props.showPublication && annotation.playerShared !== undefined
+      ? publication.value[annotation.playerShared ? 'shared' : 'private']
+      : undefined,
+  }]
 }))
+type SavedMark = (typeof savedMarks.value)[number]
+const publicationMarks = computed(() => savedMarks.value.filter(
+  (mark): mark is SavedMark & { publication: NonNullable<SavedMark['publication']> } => mark.publication !== undefined,
+))
 
 const marks = computed(() => {
   const draft = props.draft
@@ -183,6 +232,7 @@ const marks = computed(() => {
     label: draft.label,
     shape,
     draft: true,
+    publication: undefined,
   }]
 })
 
