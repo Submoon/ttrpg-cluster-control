@@ -284,6 +284,7 @@
             :active="isActive"
             :preserve-viewport-on-document-change="props.discoveryReview"
             :hide-revealed-zone-markers="props.discoveryReview"
+            :review-added-objects="props.reviewAddedObjects"
             :class="{ 'player-review-canvas': props.discoveryReview }"
             @select-system="selectPublicSystem"
             @inspect-object="inspectContinuousObject"
@@ -405,6 +406,7 @@ const props = withDefaults(defineProps<{
   hideImageExports?: boolean
   workspacePresentation?: boolean
   discoveryReview?: boolean
+  reviewAddedObjects?: ReadonlyMap<string, ReadonlySet<string>>
 }>(), {
   active: true,
   ariaLabel: 'Player document view',
