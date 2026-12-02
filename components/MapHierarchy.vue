@@ -44,17 +44,10 @@
             <small class="mt-[0.18rem] block">{{ system.objects.length }} map objects</small>
           </span>
         </button>
-        <UButton
-          class="quiet-button min-h-[2.5rem] w-[2.5rem] shrink-0 justify-center px-0"
-          color="neutral"
-          variant="ghost"
-          type="button"
-          :aria-label="`Change visibility for ${system.name}`"
-          :title="`Change visibility for ${system.name}`"
-          @click.stop="openSystemMenuFromButton($event, system)"
-        >
-          <UIcon name="i-lucide-eye" aria-hidden="true" />
-        </UButton>
+        <HierarchyActionsButton
+          :item-label="system.name"
+          @open="(event, opener, point) => openSystemMenu(event, system.id, opener, point)"
+        />
       </div>
     </nav>
 
@@ -175,31 +168,12 @@
               <small v-if="item.kind === 'object' || item.kind === 'orbit'" class="mt-[0.12rem] block">{{ item.ownerName }}</small>
             </span>
             <div class="col-start-2 row-start-1 flex min-w-0 flex-col items-center gap-0.5 self-center">
-              <UButton
-                v-if="item.kind === 'system'"
-                class="tree-publication-control min-h-[2rem] min-w-[2rem] shrink-0 justify-center px-0"
-                color="neutral"
-                variant="ghost"
-                size="xs"
-                :aria-label="`Change visibility for ${item.system.name}`"
-                :title="`Change visibility for ${item.system.name}`"
-                @click.stop="openSystemMenuFromButton($event, item.system)"
-              >
-                <UIcon name="i-lucide-eye" aria-hidden="true" />
-              </UButton>
-              <UButton
-                v-if="item.kind === 'object' && !item.ownerRouteId"
-                class="tree-publication-control min-h-[2rem] min-w-[2rem] shrink-0 justify-center px-0"
-                color="neutral"
-                variant="ghost"
-                size="xs"
-                :tabindex="-1"
-                :aria-label="`Change visibility for ${item.row.object.name}`"
-                :title="`Change visibility for ${item.row.object.name}`"
-                @click.stop="openObjectMenuFromButton($event, item.row.object.id, item.ownerSystemId)"
-              >
-                <UIcon name="i-lucide-eye" aria-hidden="true" />
-              </UButton>
+              <HierarchyActionsButton
+                v-if="hierarchyItemTarget(item)"
+                :item-label="item.label"
+                :tabindex="item.kind === 'system' ? undefined : -1"
+                @open="(event, opener, point) => openHierarchyItemMenu(event, item, opener, point)"
+              />
               <UButton
                 v-if="hierarchyItemsByKey.get(item.key)?.children?.length"
                 class="tree-expand-control min-h-[2rem] min-w-[2rem] shrink-0 justify-center px-0"
@@ -368,31 +342,12 @@
             </span>
           </template>
           <div class="col-start-2 row-span-2 flex min-w-0 flex-col items-center gap-0.5 self-center">
-            <UButton
-              v-if="item.kind === 'system'"
-              class="tree-publication-control min-h-[2rem] min-w-[2rem] shrink-0 justify-center px-0"
-              color="neutral"
-              variant="ghost"
-              size="xs"
-              :aria-label="`Change visibility for ${item.system.name}`"
-              :title="`Change visibility for ${item.system.name}`"
-              @click.stop="openSystemMenuFromButton($event, item.system)"
-            >
-              <UIcon name="i-lucide-eye" aria-hidden="true" />
-            </UButton>
-            <UButton
-              v-if="item.kind === 'object'"
-              class="tree-publication-control min-h-[2rem] min-w-[2rem] shrink-0 justify-center px-0"
-              color="neutral"
-              variant="ghost"
-              size="xs"
-              :tabindex="-1"
-              :aria-label="`Change visibility for ${item.row.object.name}`"
-              :title="`Change visibility for ${item.row.object.name}`"
-              @click.stop="openObjectMenuFromButton($event, item.row.object.id)"
-            >
-              <UIcon name="i-lucide-eye" aria-hidden="true" />
-            </UButton>
+            <HierarchyActionsButton
+              v-if="hierarchyItemTarget(item)"
+              :item-label="item.label"
+              :tabindex="item.kind === 'system' ? undefined : -1"
+              @open="(event, opener, point) => openHierarchyItemMenu(event, item, opener, point)"
+            />
             <UButton
               v-if="item.children?.length"
               class="tree-expand-control min-h-[2rem] min-w-[2rem] shrink-0 justify-center px-0"
@@ -438,6 +393,7 @@ import { useEditorUiStore } from '../stores/editor-ui'
 import { useEditorCommands } from '../composables/editor-workflows/editor-command-context'
 import type { EntityContextTarget } from '../composables/editor-workflows/publication-types'
 import { publicationPresentation, publicationStatus } from '../utils/publication-presentation'
+import HierarchyActionsButton from './HierarchyActionsButton.vue'
 import type { TreeItemSelectEvent, TreeItemToggleEvent } from 'reka-ui'
 
 interface HierarchyTreeItemBase {
@@ -980,16 +936,6 @@ function openSystemContextMenuFromKeyboard(event: KeyboardEvent, system: { id: s
   openSystemMenu(event, system.id, opener, { x: bounds.left, y: bounds.bottom })
 }
 
-function openSystemMenuFromButton(event: MouseEvent, system: { id: string }): void {
-  const opener = event.currentTarget
-  if (!(opener instanceof HTMLElement)) return
-  const bounds = opener.getBoundingClientRect()
-  const point = event.detail === 0
-    ? { x: bounds.left, y: bounds.bottom }
-    : { x: event.clientX, y: event.clientY }
-  openSystemMenu(event, system.id, opener, point)
-}
-
 function hierarchyItemTarget(item: HierarchyTreeItem): EntityContextTarget | null {
   if (item.kind === 'system') return systemTarget(item.system.id)
   if (item.kind === 'route') return routeTarget(item.route.id)
@@ -1002,20 +948,26 @@ function hierarchyItemTarget(item: HierarchyTreeItem): EntityContextTarget | nul
 
 function openHierarchyMenu(event: MouseEvent, item: HierarchyTreeItem): void {
   if (!(event.currentTarget instanceof HTMLElement)) return
-  const target = hierarchyItemTarget(item)
-  if (!target) return
   const opener = event.currentTarget.closest<HTMLElement>('[role="treeitem"]') ?? event.currentTarget
-  openEntityMenu(event, target, opener, { x: event.clientX, y: event.clientY }, target.kind === 'object')
+  openHierarchyItemMenu(event, item, opener, { x: event.clientX, y: event.clientY })
 }
 
 function openHierarchyMenuFromKeyboard(event: KeyboardEvent, item: HierarchyTreeItem): void {
   if (event.key !== 'ContextMenu' && !(event.key === 'F10' && event.shiftKey)) return
   if (!(event.currentTarget instanceof HTMLElement)) return
-  const target = hierarchyItemTarget(item)
-  if (!target) return
   const opener = event.currentTarget.closest<HTMLElement>('[role="treeitem"]') ?? event.currentTarget
   const bounds = opener.getBoundingClientRect()
-  openEntityMenu(event, target, opener, { x: bounds.left, y: bounds.bottom }, target.kind === 'object')
+  openHierarchyItemMenu(event, item, opener, { x: bounds.left, y: bounds.bottom })
+}
+
+function openHierarchyItemMenu(
+  event: Event,
+  item: HierarchyTreeItem,
+  opener: HTMLElement,
+  point: { x: number; y: number },
+): void {
+  const target = hierarchyItemTarget(item)
+  if (target) openEntityMenu(event, target, opener, point, target.kind === 'object')
 }
 
 function routeTarget(routeId: string): EntityContextTarget {
@@ -1034,17 +986,6 @@ function openRouteContextMenuFromKeyboard(event: KeyboardEvent, routeId: string)
   if (!(opener instanceof HTMLElement)) return
   const bounds = opener.getBoundingClientRect()
   openEntityMenu(event, routeTarget(routeId), opener, { x: bounds.left, y: bounds.bottom })
-}
-
-function openObjectMenuFromButton(event: MouseEvent, objectId: string, ownerSystemId?: string): void {
-  const opener = event.currentTarget
-  if (!(opener instanceof HTMLElement)) return
-  const bounds = opener.getBoundingClientRect()
-  const point = event.detail === 0
-    ? { x: bounds.left, y: bounds.bottom }
-    : { x: event.clientX, y: event.clientY }
-  const target = objectTarget(objectId, ownerSystemId ?? (props.continuousMap ? ownerSystemForObject(objectId)?.id : undefined))
-  if (target) openEntityMenu(event, target, opener, point)
 }
 
 function toggleHierarchyItem(event: TreeItemToggleEvent<HierarchyTreeItem>): void {
