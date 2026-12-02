@@ -18,6 +18,53 @@ import campaignBaselineFixture from './fixtures/workspace-data-campaign-baseline
 import { workspaceWithRouteObjects } from './support/route-objects-fixture'
 import { importCampaignWorkspace } from './scenarios/campaign-workspace'
 
+test('reviewing a discovery lets the Warden click a new object beside an existing marker @preview-smoke', async ({ page }) => {
+  const campaign = restoreJumpClusterBackup(campaignBaselineFixture)
+  const zone = campaign.cluster.systems[0]!
+  const primaryStar = zone.objects[0]!
+  const iria = zone.objects[1]!
+  zone.publication = 'revealed'
+  primaryStar.publication = 'revealed'
+  primaryStar.placement = { kind: 'system', x: .5, y: .45 }
+  iria.publication = 'hidden'
+  iria.placement = { kind: 'system', x: .5, y: .5 }
+  iria.markerColor = '#A13B7C'
+  // The earlier-painted new object is close enough for the other object's old, zoom-scaled hit circle to cover it.
+  zone.objects = [iria, primaryStar, ...zone.objects.slice(2)]
+  campaign.cluster.preparedDiscoveries = [{
+    id: 'check-nearby-objects',
+    name: 'Survey update',
+    changes: [{ kind: 'object', id: iria.id, publication: 'revealed' }],
+  }]
+  await importCampaignWorkspace(page, exportJumpCluster(campaign), { width: 1440, height: 900 })
+  const sharing = await openMapFilesSection(page, 'Share with players')
+  await sharing.getByRole('menuitem', { name: 'Prepared discoveries', exact: true }).click()
+  await page.getByRole('button', { name: 'Survey update', exact: true }).click()
+  await page.getByRole('button', { name: 'Review player result', exact: true }).click()
+  const review = page.getByRole('dialog', { name: 'Review Survey update', exact: true })
+  await review.getByRole('button', { name: 'Show Iria on map', exact: true }).click()
+  const iriaMark = review.getByRole('button', { name: 'Inspect Iria', exact: true })
+  const starMark = review.getByRole('button', { name: 'Inspect Primary Star', exact: true })
+  await expect(iriaMark).toBeVisible()
+  const clearInspection = review.getByRole('button', { name: 'Clear inspection', exact: true })
+  await clearInspection.click()
+  const iriaGlyph = iriaMark.locator('.player-continuous-object-glyph')
+  const symbol = await iriaGlyph.boundingBox()
+  if (!symbol) throw new Error('Iria has no rendered glyph.')
+  await page.mouse.click(symbol.x + symbol.width / 2, symbol.y + symbol.height * .45)
+  await expect(iriaMark).toHaveAttribute('aria-pressed', 'true')
+  await expect(starMark).toHaveAttribute('aria-pressed', 'false')
+  await expect(iriaMark).toHaveAccessibleDescription('Newly visible in this comparison.')
+  await expect(starMark).not.toHaveAttribute('aria-description')
+  await expect(iriaGlyph).toHaveCSS('fill', 'rgb(161, 59, 124)')
+  await clearInspection.click()
+  await iriaMark.locator('.player-discovery-addition circle').click()
+  await expect(iriaMark).toHaveAttribute('aria-pressed', 'true')
+  await review.getByRole('button', { name: 'Visible now', exact: true }).click()
+  await expect(iriaMark).toHaveCount(0)
+  await expect(review.locator('.player-discovery-addition')).toHaveCount(0)
+})
+
 test('a mixed discovery changes newly generated player links while original links stay readable @preview-smoke', async ({
   page, browser, previewCookies,
 }) => {
@@ -153,6 +200,8 @@ test('a mixed discovery changes newly generated player links while original link
   await expect(proposed).toBeVisible()
   await expect(proposed.getByRole('button', { name: 'Fit player map', exact: true })).toBeInViewport({ ratio: 1 })
   await expect(proposed.getByRole('button', { name: 'Map files', exact: true })).toHaveCount(0)
+  await expect(proposed.getByRole('button', { name: `Inspect ${root.name}`, exact: true }))
+    .toHaveAccessibleDescription('Newly visible in this comparison.')
   const differences = review.getByRole('region', { name: 'Changes to the current player view', exact: true })
   for (const fact of ['Iria', publicText, 'Atmosphere', 'Breathable', 'Jump Level 1', root.name, 'Orbit around Unknown presence']) {
     await expect(differences).toContainText(fact)
@@ -215,6 +264,7 @@ test('a mixed discovery changes newly generated player links while original link
   await expect(closePreview).toBeFocused()
   const previewMap = preview.getByRole('region', { name: 'Player-visible continuous map', exact: true })
   await expect(previewMap.locator('[data-gm-publication-admin]')).toHaveCount(0)
+  await expect(previewMap.locator('.player-discovery-addition')).toHaveCount(0)
   await expect(previewMap.getByRole('button', { name: /Jump Level 1 from/ })).toBeVisible()
   await previewMap.locator('.player-continuous-name-target')
     .and(previewMap.getByRole('button', { name: 'Inspect Vesper Prime', exact: true })).press('Enter')

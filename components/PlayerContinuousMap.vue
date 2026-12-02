@@ -33,7 +33,7 @@
       viewBox="0 0 960 560"
       preserveAspectRatio="xMidYMid meet"
       tabindex="0"
-      @click.capture="inspectRouteFromClick"
+      @click.capture="inspectMapFromClick"
       @keydown.capture="inspectRouteFromKeyboard"
       @keydown="handleMapKeydown"
       @contextmenu.prevent.stop
@@ -120,6 +120,7 @@
                 ]"
                 :transform="`translate(${object.scenePosition.x} ${object.scenePosition.y})`"
                 :aria-label="`Inspect ${objectPresentation(system, object.id).label}`"
+                :aria-description="isReviewAddition(system.id, object.id) ? 'Newly visible in this comparison.' : undefined"
                 :aria-pressed="isObjectSelected(system.id, object.id)"
                 :data-player-system-id="system.id"
                 :data-player-object-id="object.id"
@@ -130,17 +131,17 @@
               >
                 <circle
                   class="player-continuous-object-hit-target"
-                  r="8"
+                  :r="objectHitRadius"
                   fill="transparent"
                   stroke="none"
                   pointer-events="all"
                   aria-hidden="true"
                 />
-                <circle v-if="objectIsUnknown(system, object.id)" class="player-continuous-object-unknown" r="4" aria-hidden="true" />
+                <circle v-if="objectIsUnknown(system, object.id)" class="player-continuous-object-unknown" :r="4 * objectTextScale" aria-hidden="true" />
                 <circle
                   v-if="objectMarkerColor(system, object.id)"
                   class="player-continuous-object-marker-outline"
-                  r="7"
+                  :r="7 * objectTextScale"
                   aria-hidden="true"
                 />
                 <g class="player-continuous-object-text" :style="{ '--map-object-text-scale': objectTextScale }">
@@ -163,6 +164,10 @@
                     {{ objectPresentation(system, object.id).label }}
                   </text>
                 </g>
+                <PlayerDiscoveryAdditionBadge
+                  v-if="isReviewAddition(system.id, object.id)"
+                  :transform="`scale(${1 / scenePixelScale}) translate(14 -14)`"
+                />
               </g>
             </g>
             <circle
@@ -220,6 +225,7 @@
           :transform="`translate(${label.x} ${label.y})`"
           :data-player-system-id="label.systemId"
           :aria-label="`Inspect ${label.name}`"
+          :aria-description="hasReviewAdditionsInOverview(label.systemId) ? 'Contains newly visible objects in this comparison.' : undefined"
           :aria-pressed="props.selectedSystemId === label.systemId"
           role="button"
           tabindex="0"
@@ -246,6 +252,10 @@
             text-anchor="middle"
             aria-hidden="true"
           >{{ label.displayName }}</text>
+          <PlayerDiscoveryAdditionBadge
+            v-if="hasReviewAdditionsInOverview(label.systemId)"
+            :transform="`translate(${label.width / 2} 0) scale(${1 / svgPixelScale})`"
+          />
         </g>
       </g>
       <g class="player-continuous-route-destinations" aria-hidden="true">
@@ -278,6 +288,7 @@
         :selected-branch-id="props.selectedBranchId"
         :selection="branchSelection"
         :dimmed-objects="props.dimmedBranchObjects"
+        :review-added-objects="props.reviewAddedObjects"
         @inspect="(branchId, target) => emit('inspect-branch', branchId, target)"
       />
     </svg>
@@ -317,6 +328,7 @@ import { centerContinuousMapRouteViewport } from '../utils/continuous-map-route-
 import { projectPlayerContinuousRouteEndpoints } from '../utils/player-continuous-route-projection'
 import ContinuousMapRouteLayer from './maps/ContinuousMapRouteLayer.vue'
 import PlayerRouteBranchLayer from './maps/PlayerRouteBranchLayer.vue'
+import PlayerDiscoveryAdditionBadge from './maps/PlayerDiscoveryAdditionBadge.vue'
 import { playerRouteBranchBounds, playerRouteBranchTargetBounds, projectPlayerRouteBranch } from '../utils/player-route-branch-geometry'
 import { routeBranchShowsDetail } from '../utils/route-object-geometry'
 
@@ -335,6 +347,7 @@ const props = withDefaults(defineProps<{
   workspacePresentation?: boolean
   preserveViewportOnDocumentChange?: boolean
   hideRevealedZoneMarkers?: boolean
+  reviewAddedObjects?: ReadonlyMap<string, ReadonlySet<string>>
 }>(), { active: true, selectedObjectId: null, selectedOrbitId: null, searchLocatorObjectId: null, workspacePresentation: false })
 
 const emit = defineEmits<{
@@ -395,6 +408,7 @@ const detailMotion = useContinuousMapDetailMotion(detailSystemIds)
 const nameViewport = shallowRef<SvgViewportRect>(VIEWPORT)
 const scenePixelScale = computed(() => camera.value.k * svgPixelScale.value)
 const objectTextScale = computed(() => continuousMapTextScale(scenePixelScale.value, 16, 28))
+const objectHitRadius = computed(() => Math.max(12 / scenePixelScale.value, 8 * objectTextScale.value))
 const routeDescriptors = computed(() => projectPlayerContinuousRouteEndpoints(
   props.document,
   projection.value.systems,
@@ -468,7 +482,7 @@ const objectCaptionLayout = computed(() => {
     for (const object of system.geometry.objects) {
       objects.push({
         id: continuousMapObjectCaptionId(system.id, object.id),
-        point: toViewport(object.scenePosition), radius: Math.max(8 * k, 8 * systemUnit),
+        point: toViewport(object.scenePosition), radius: isReviewAddition(system.id, object.id) ? 21 * routeUnit : objectHitRadius.value * k,
         unit: systemUnit, name: objectPresentation(system, object.id).label,
         selected: isObjectSelected(system.id, object.id), preferRight: true,
       })
@@ -480,7 +494,8 @@ const objectCaptionLayout = computed(() => {
       const selected = props.selectedBranchId === branchId && props.selectedObjectId === object.id
       if (object.placement.kind !== 'branch-root' && !showBranchDetail && !selected) continue
       objects.push({
-        id: continuousMapObjectCaptionId(branchId, object.id), point: toViewport(point), radius: 13 * routeUnit, unit: routeUnit,
+        id: continuousMapObjectCaptionId(branchId, object.id), point: toViewport(point),
+        radius: (isReviewAddition(branchId, object.id) ? 21 : 13) * routeUnit, unit: routeUnit,
         name: showBranchDetail ? object.label : undefined, selected,
       })
     }
@@ -582,6 +597,14 @@ function isObjectSelected(systemId: string, objectId: string): boolean {
   return props.selectedSystemId === systemId && props.selectedObjectId === objectId
 }
 
+function isReviewAddition(ownerId: string, objectId: string): boolean {
+  return props.reviewAddedObjects?.get(ownerId)?.has(objectId) ?? false
+}
+
+function hasReviewAdditionsInOverview(systemId: string): boolean {
+  return !detailSystemIds.value.has(systemId) && (props.reviewAddedObjects?.has(systemId) ?? false)
+}
+
 function isOrbitSelected(systemId: string, orbitId: string): boolean {
   return props.selectedSystemId === systemId && props.selectedOrbitId === orbitId
 }
@@ -663,8 +686,9 @@ function inspectOrbitFromKeyboard(event: KeyboardEvent, systemId: string, orbitI
   inspectOrbit(systemId, orbitId)
 }
 
-function inspectRouteFromClick(event: MouseEvent): void {
+function inspectMapFromClick(event: MouseEvent): void {
   if (!props.active) return
+  if (event.detail > 0 && resolveOverlappingObjectHit(event)) return
   const destinationId = event.target instanceof Element
     ? event.target.closest('[data-player-destination-route-id]')?.getAttribute('data-player-destination-route-id')
     : null
@@ -672,6 +696,41 @@ function inspectRouteFromClick(event: MouseEvent): void {
   if (!routeId || !routeDescriptors.value.some(route => route.id === routeId)) return
   if (destinationId) routeLayer.value?.focusRoute(routeId)
   emit('inspect-route', routeId)
+}
+
+/** A transparent tolerance circle must not win over a neighbouring symbol or caption. */
+function resolveOverlappingObjectHit(event: MouseEvent): boolean {
+  const map = mapElement.value
+  const target = event.target
+  if (!map || !(target instanceof Element) || !target.closest('.player-continuous-object')
+    || target.closest('.player-continuous-object-label, .player-discovery-addition')) return false
+  let winner: SVGGElement | undefined
+  let winnerIsSymbol = false
+  let distance = Infinity
+  for (const hit of map.ownerDocument.elementsFromPoint(event.clientX, event.clientY)) {
+    if (!map.contains(hit)) continue
+    const mark = hit.closest<SVGGElement>('.player-continuous-object')
+    if (!mark) continue
+    if (hit.matches('.player-continuous-object-label') || hit.closest('.player-discovery-addition')) {
+      winner = mark
+      break
+    }
+    const isSymbol = hit.matches('.player-continuous-object-glyph, .player-continuous-object-unknown')
+    if (!isSymbol && (winnerIsSymbol || !hit.matches('.player-continuous-object-hit-target'))) continue
+    const bounds = hit.getBoundingClientRect()
+    const candidateDistance = Math.hypot(bounds.x + bounds.width / 2 - event.clientX, bounds.y + bounds.height / 2 - event.clientY)
+    if ((isSymbol && !winnerIsSymbol) || candidateDistance < distance) {
+      winner = mark
+      winnerIsSymbol = isSymbol
+      distance = candidateDistance
+    }
+  }
+  const { playerSystemId, playerObjectId } = winner?.dataset ?? {}
+  if (!winner || winner.contains(target) || !playerSystemId || !playerObjectId) return false
+  event.stopPropagation()
+  winner.focus({ preventScroll: true })
+  inspectObject(playerSystemId, playerObjectId)
+  return true
 }
 
 function inspectRouteFromKeyboard(event: KeyboardEvent): void {
@@ -976,6 +1035,7 @@ defineExpose({ captureImageViewport, centerBranch, centerRoute: centerRouteForDo
   stroke: var(--text-muted);
   stroke-width: 2;
   vector-effect: non-scaling-stroke;
+  pointer-events: all;
 }
 .player-continuous-object-glyph {
   fill: var(--text-secondary);

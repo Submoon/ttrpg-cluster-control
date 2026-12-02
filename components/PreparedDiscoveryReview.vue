@@ -17,14 +17,21 @@
         class="min-h-0 min-w-0 flex-col overflow-auto overscroll-contain lg:flex"
         :class="compactPane === 'map' ? 'flex' : 'hidden'"
       >
-        <div class="mb-2 flex shrink-0 flex-wrap items-center gap-1" role="group" aria-label="Map snapshot">
-          <UButton size="sm" color="neutral" :variant="side === 'before' ? 'solid' : 'outline'" :aria-pressed="side === 'before'" @click="side = 'before'">{{ beforeLabel }}</UButton>
-          <UButton size="sm" color="neutral" :variant="side === 'after' ? 'solid' : 'outline'" :aria-pressed="side === 'after'" @click="side = 'after'">After applying</UButton>
+        <div class="mb-2 flex shrink-0 flex-wrap items-center justify-between gap-2">
+          <div class="flex flex-wrap gap-1" role="group" aria-label="Map snapshot">
+            <UButton size="sm" color="neutral" :variant="side === 'before' ? 'solid' : 'outline'" :aria-pressed="side === 'before'" @click="side = 'before'">{{ beforeLabel }}</UButton>
+            <UButton size="sm" color="neutral" :variant="side === 'after' ? 'solid' : 'outline'" :aria-pressed="side === 'after'" @click="side = 'after'">After applying</UButton>
+          </div>
+          <span v-if="addedObjects.size" class="inline-flex items-center gap-1.5 text-xs text-muted">
+            <UIcon name="i-lucide-plus-circle" class="text-success" aria-hidden="true" />
+            Newly visible objects
+          </span>
         </div>
         <PlayerDocumentView
           ref="playerView"
           :document="shownDocument"
           :active="props.active"
+          :review-added-objects="addedObjects"
           :aria-label="side === 'after' ? 'Proposed player view' : 'Before player view'"
           heading-level="h2"
           discovery-review
@@ -121,6 +128,20 @@ const beforeDocument = computed(() => reference.value === 'last-link' && props.r
 const shownDocument = computed(() => side.value === 'before' ? beforeDocument.value : props.review.document)
 const differences = computed(() => reference.value === 'last-link' && props.review.sinceLastLink
   ? props.review.sinceLastLink : props.review.differences)
+const addedObjects = computed(() => {
+  const idsByOwner = new Map<string, Set<string>>()
+  if (side.value === 'after') {
+    for (const difference of differences.value) {
+      if (difference.status !== 'added' || difference.kind !== 'object') continue
+      const location = difference.after.location
+      if (!location || location.kind === 'route' || location.detail?.kind !== 'object') continue
+      const ids = idsByOwner.get(location.id) ?? new Set<string>()
+      ids.add(location.detail.id)
+      idsByOwner.set(location.id, ids)
+    }
+  }
+  return idsByOwner
+})
 
 watch(() => props.review.lastLinkDocument, (document) => {
   if (!document) selectReference('current')

@@ -26,6 +26,7 @@
         :class="{ 'player-branch-marker--dimmed': props.dimmedObjects.get(branchId)?.has(object.id) }"
         :transform="`translate(${point.x} ${point.y}) scale(${markerScale})`"
         :aria-label="`Inspect ${object.label}`"
+        :aria-description="isReviewAddition(branchId, object.id) ? 'Newly visible in this comparison.' : undefined"
         :aria-pressed="isSelected(branchId, 'object', object.id)"
         role="button"
         tabindex="0"
@@ -34,7 +35,7 @@
         @keydown.space.stop.prevent="emit('inspect', branchId, { kind: 'object', id: object.id })"
       >
         <title>{{ object.label }}</title>
-        <circle r="12" aria-hidden="true" />
+        <circle class="player-branch-core" r="12" aria-hidden="true" />
         <text
           v-if="object.disclosure !== 'unknown'"
           :fill="object.markerColor ?? 'var(--map-text)'"
@@ -50,6 +51,7 @@
           text-anchor="middle"
           aria-hidden="true"
         >{{ object.label }}</text>
+        <PlayerDiscoveryAdditionBadge v-if="isReviewAddition(branchId, object.id)" transform="translate(14 -14)" />
       </g>
     </g>
   </g>
@@ -63,6 +65,7 @@ import type { PlayerInspectionTarget } from '../../utils/player-inspection'
 import { playerObjectPresentation } from '../../utils/player-object-presentation'
 import type { projectPlayerRouteBranch } from '../../utils/player-route-branch-geometry'
 import { routeBranchShowsDetail } from '../../utils/route-object-geometry'
+import PlayerDiscoveryAdditionBadge from './PlayerDiscoveryAdditionBadge.vue'
 
 const props = defineProps<{
   layers: readonly { branchId: string; geometry: NonNullable<ReturnType<typeof projectPlayerRouteBranch>> }[]
@@ -73,6 +76,7 @@ const props = defineProps<{
   selectedBranchId?: string | null
   selection?: PlayerInspectionTarget | null
   dimmedObjects: ReadonlyMap<string, ReadonlySet<string>>
+  reviewAddedObjects?: ReadonlyMap<string, ReadonlySet<string>>
 }>()
 const emit = defineEmits<{ inspect: [branchId: string, target: PlayerInspectionTarget] }>()
 const showDetail = computed(() => routeBranchShowsDetail(props.cameraScale, props.svgPixelScale))
@@ -82,6 +86,10 @@ function isSelected(branchId: string, kind: PlayerInspectionTarget['kind'], enti
   return props.selectedBranchId === branchId && props.selection?.kind === kind && props.selection.id === entityId
 }
 
+function isReviewAddition(branchId: string, objectId: string): boolean {
+  return props.reviewAddedObjects?.get(branchId)?.has(objectId) ?? false
+}
+
 function orbitLabel(geometry: NonNullable<ReturnType<typeof projectPlayerRouteBranch>>, hostId: string | null): string {
   return `Orbit around ${geometry.objects.find(({ object }) => object.id === hostId)?.object.label ?? 'public object'}`
 }
@@ -89,7 +97,7 @@ function orbitLabel(geometry: NonNullable<ReturnType<typeof projectPlayerRouteBr
 
 <style scoped>
 .player-branch-marker { cursor: pointer; }
-.player-branch-marker circle {
+.player-branch-core {
   fill: var(--map-bg, var(--surface));
   stroke: var(--map-text);
   stroke-width: 1.5;
@@ -105,8 +113,8 @@ function orbitLabel(geometry: NonNullable<ReturnType<typeof projectPlayerRouteBr
   vector-effect: non-scaling-stroke;
   cursor: pointer;
 }
-.player-branch-marker:focus-visible circle,
-.player-branch-marker[aria-pressed="true"] circle,
+.player-branch-marker:focus-visible .player-branch-core,
+.player-branch-marker[aria-pressed="true"] .player-branch-core,
 .player-branch-orbit:focus-visible,
 .player-branch-orbit[aria-pressed="true"] {
   stroke: var(--map-selected, var(--map-text));
