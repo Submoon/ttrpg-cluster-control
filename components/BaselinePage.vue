@@ -485,6 +485,7 @@
                     :key="`${workspace.id}:${activeMapKey ?? 'cluster-map'}`"
                     ref="clusterMapRef"
                     @editing-gesture-change="mapControls.setEditingGestureActive"
+                    @orbital-edit-start="resetWardenOrbitalPlayback"
                     active-view="cluster"
                     continuous-map
                     :standalone-import-placement-enabled="standaloneImportPlacementEnabled"
@@ -3214,7 +3215,8 @@ const wardenHasOrbitalMotion = computed(() => {
   return !!cluster && (cluster.systems.some(hasMobileOrbitOccupants)
     || Object.values(cluster.routeContents).some(hasMobileOrbitOccupants))
 })
-const wardenOrbitalEditActive = computed(() => editingGestureActive.value
+const wardenOrbitalEditActive = computed(() => chartEditing.value || !!entitySession.value
+  || !!routeObjectSession.value || !!routeSession.value || !!annotations.draft.value
   || !!wardenDraftWorkspace.value || !!orbitAdjustmentPreview.value || !!transferMapPlacementLease.value
   || mapMoveTargeting.value || clusterSystemMapMoveTargeting.value || standaloneImportPlacementEnabled.value
   || !!mapCreationType.value || !!clusterAddType.value)
@@ -3222,40 +3224,35 @@ const {
   elapsedMs: wardenOrbitalElapsedMs,
   playing: wardenOrbitalPlaying,
   reducedMotion: wardenReducesOrbitalMotion,
-  canPlay: wardenCanPlayOrbits,
+  canPlay: canStartWardenOrbits,
   canReset: wardenCanResetOrbits,
   play: playWardenOrbits,
   pause: pauseWardenOrbits,
   reset: resetWardenOrbitalPlayback,
 } = useOrbitalPlayback(
-  () => workspace.value,
+  () => workspace.value?.cluster,
   () => workspace.value !== null && !wardenOrbitalEditActive.value,
   () => wardenHasOrbitalMotion.value,
-  () => motion.value !== 'full',
+  { mapReducesMotion: () => motion.value !== 'full', pauseWhenHidden: false },
 )
-watch(mapMode, resetWardenOrbitalPlayback, { flush: 'sync' })
+watch([() => workspace.value?.id, () => workspace.value?.layout], resetWardenOrbitalPlayback, { flush: 'sync' })
+const wardenCanPlayOrbits = computed(() => canStartWardenOrbits.value
+  && (wardenOrbitalPlaying.value || !editingGestureActive.value))
 
 const wardenOrbitalUnavailable = computed(() => {
   if (!wardenHasOrbitalMotion.value) return 'No movable objects on Orbits.'
   if (wardenReducesOrbitalMotion.value) return 'Motion is disabled by display preferences.'
   if (wardenOrbitalEditActive.value) return 'Finish the current map edit to play.'
+  if (!wardenOrbitalPlaying.value && editingGestureActive.value) return 'Finish the current map gesture to play.'
   return ''
 })
 
-async function toggleWardenOrbitalPlayback(): Promise<void> {
+function toggleWardenOrbitalPlayback(): void {
   if (wardenOrbitalPlaying.value) {
     pauseWardenOrbits()
     return
   }
-  if (!wardenCanPlayOrbits.value) return
-  const isSelectMode = () => mapMode.value === 'select'
-  if (!isSelectMode()) {
-    const source = workspace.value
-    const isCurrent = () => workspace.value === source && wardenCanPlayOrbits.value
-    await changeMapMode('select', isCurrent)
-    if (!isCurrent() || !isSelectMode()) return
-  }
-  playWardenOrbits()
+  if (wardenCanPlayOrbits.value) playWardenOrbits()
 }
 
 function openPreparedDiscoveries(focusMapFiles: () => void): void {

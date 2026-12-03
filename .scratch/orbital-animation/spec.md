@@ -23,7 +23,7 @@ The product scope was approved and implemented on 2026-12-03.
 - The map displays the static published layout while the system requests reduced motion, including when that preference changes during playback.
 - Each newly opened player document or Warden preview starts at its published layout. Play starts or resumes motion, Pause freezes the view, and returning to the published layout clears elapsed playback time.
 - The Warden map, player map, and Warden's player preview show a labeled playback control at the bottom of the map. The control explains when playback is unavailable. The Warden can also open the player preview from **Map files → Share with players → Preview player view**.
-- Warden playback uses the complete saved map, including private Orbit occupants. Starting playback takes the Warden to Select. Inspection and navigation remain available, and switching to a placement tool restores saved positions. Saved positions, undo history, and image exports use the committed map.
+- Warden playback uses the complete saved map, including private Orbit occupants. Selection, navigation, and tool changes without edits leave playback running. Opening an edit, starting a move or resize, or arming an addition restores the saved positions. Saved positions, undo history, and image exports use the committed map.
 
 ## Compatibility and acceptance
 

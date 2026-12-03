@@ -3,17 +3,20 @@ import { exportJumpCluster, parsePlayerJson, restoreJumpClusterBackup } from '..
 import { decodePlayerShareFragment } from '../utils/player-share-link'
 import { expect, test } from './fixtures'
 import {
+  dockAction,
   editMapObject,
   openChartDetailsEditor,
   openMapFilesSection,
   openPlayerPreview,
   openWorkspaceHierarchy,
+  quitSystemAdd,
   saveMapObject,
   selectDraftPublication,
   setHeaderMapActionsOpen,
   waitForWorkspaceSaved,
   wardenMap,
   workspaceNavigation,
+  workspaceZoomControls,
 } from './helpers'
 import campaignBaselineFixture from './fixtures/workspace-data-campaign-baseline.json' with { type: 'json' }
 import { workspaceWithRouteObjects } from './support/route-objects-fixture'
@@ -54,17 +57,71 @@ test('the Warden plays Orbits directly and can make a shared object Static', asy
   const savedPrivateMoon = (await editorPrivateMoon.getAttribute('transform'))!
   const editorPlayback = page.getByRole('group', { name: 'Orbital animation', exact: true })
   const editorPlay = editorPlayback.getByRole('button', { name: 'Play orbital animation', exact: true })
+  const editorPause = editorPlayback.getByRole('button', { name: 'Pause orbital animation', exact: true })
+  const editorReset = editorPlayback.getByRole('button', { name: 'Restore saved positions', exact: true })
   const editorMove = workspaceNavigation(page).getByRole('button', { name: 'Move', exact: true })
+  const editorSelect = workspaceNavigation(page).getByRole('button', { name: 'Select', exact: true })
   await expect(editorPlay).toHaveText('Play orbital animation')
   await editorMove.click()
   await editorPlay.click()
+  await expect(editorMove).toHaveAttribute('aria-pressed', 'true')
   await expect(editorNix).not.toHaveAttribute('transform', savedNix)
   await expect(editorPrivateMoon).not.toHaveAttribute('transform', savedPrivateMoon)
   await expect(editorIria).toHaveAttribute('transform', savedIria)
-  await editorPlayback.getByRole('button', { name: 'Pause orbital animation', exact: true }).click()
+  await editorSelect.click()
+  await workspaceZoomControls(page).getByRole('button', { name: 'Zoom in', exact: true }).click()
+  await editorIria.click()
+  await expect(editorPause).toBeVisible()
+
+  await editorPause.click()
+  await expect(editorReset).toBeEnabled()
+  await editorReset.click()
+  const savedZoomedIria = (await editorIria.getAttribute('transform'))!
+  const savedZoomedNix = (await editorNix.getAttribute('transform'))!
+  await editorPlay.click()
   await editorMove.click()
-  await expect(editorNix).toHaveAttribute('transform', savedNix)
-  await expect(editorPlayback.getByRole('button', { name: 'Restore saved positions', exact: true })).toBeDisabled()
+  const iriaBounds = (await editorIria.boundingBox())!
+  const x = iriaBounds.x + iriaBounds.width / 2
+  const y = iriaBounds.y + iriaBounds.height / 2
+  await page.mouse.move(x, y)
+  await page.mouse.down()
+  try {
+    await expect(editorPause).toBeVisible()
+    await page.mouse.move(x + 24, y + 12)
+    await expect(editorReset).toBeDisabled()
+    await editorIria.press('Escape')
+  } finally {
+    await page.mouse.up()
+  }
+  await expect(editorIria).toHaveAttribute('transform', savedZoomedIria)
+  await expect(editorNix).toHaveAttribute('transform', savedZoomedNix)
+
+  await editorSelect.click()
+  await editorIria.press('Enter')
+  await editorPlay.click()
+  await editMapObject(page)
+  await expect(editorPlay).toBeDisabled()
+  await expect(editorNix).toHaveAttribute('transform', savedZoomedNix)
+  await inspector.getByRole('button', { name: /^Discard changes/ }).click()
+  await editorPlay.click()
+  const addZone = await dockAction(page, 'Add Zone')
+  await expect(editorPause).toBeVisible()
+  await addZone.click()
+  await expect(editorReset).toBeDisabled()
+  await expect(editorNix).toHaveAttribute('transform', savedZoomedNix)
+  await quitSystemAdd(page)
+
+  const orbit = editorMap.locator('.continuous-warden-orbit-target[data-orbit-id="campaign-baseline-iria-orbit"]')
+  await expect(orbit).toBeVisible()
+  await orbit.press('Enter')
+  const resizeOrbit = editorMap.getByRole('slider', { name: /^Resize horizontal radius/ })
+  await expect(resizeOrbit).toBeVisible()
+  const savedRadius = (await resizeOrbit.getAttribute('aria-valuenow'))!
+  await editorPlay.click()
+  await resizeOrbit.press('ArrowRight')
+  await expect(editorReset).toBeDisabled()
+  await expect(resizeOrbit).not.toHaveAttribute('aria-valuenow', savedRadius)
+  await waitForWorkspaceSaved(page)
 
   const preview = await openPlayerPreview(page)
   const play = preview.getByRole('button', { name: 'Play orbital animation', exact: true })
