@@ -72,6 +72,7 @@ export interface ObjectDraft {
   playerFieldMasks: string[]
   publication: PublicationMode
   markerColor: string | null
+  isStatic: boolean
   subtype: string
   placement: string
   routePercentage?: string

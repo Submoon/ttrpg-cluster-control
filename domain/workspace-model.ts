@@ -96,6 +96,8 @@ export type ObjectPlacement =
 export interface SystemObject<P extends CataloguePlacement = ObjectPlacement> {
   id: string
   publication: PublicationMode
+  /** Omission preserves fixed orbital placement during player playback. */
+  isStatic?: boolean
   /** Optional per-object glyph fill; absence retains the map's current theme and type styling. */
   markerColor?: string
   family: ObjectFamily
@@ -310,6 +312,7 @@ export interface PreparedJsonImport {
 /** Partial fields accepted by the object-edit command; omitted fields retain their current values. */
 export interface SystemObjectChanges {
   publication?: PublicationMode
+  isStatic?: boolean
   /** Null removes the saved override; omission preserves it. */
   markerColor?: string | null
   playerText?: string

@@ -1,0 +1,108 @@
+import type { PlayerObjectMarker, PlayerOrbit, PlayerSystemDocument } from '../domain/player-projection'
+import type { Point } from '../domain/workspace-model'
+import { orbitPointAtAngle } from './system-map-geometry'
+
+const turn = 2 * Math.PI
+const segments = 128
+const angleStep = turn / segments
+
+export interface PlayerOrbitalFrame {
+  positions: ReadonlyMap<string, Point>
+  centers: ReadonlyMap<string, Point>
+}
+
+function prepareOrbitTrack({ radii }: PlayerOrbit) {
+  const radius = Math.max(radii.horizontal, radii.vertical)
+  // Sample normalized arc length once. Equal progress keeps occupants spaced even on narrow ellipses.
+  const distances = [0]
+  for (let index = 0; index < segments; index++) {
+    const midpoint = (index + 0.5) * angleStep
+    const tangent = Math.hypot(Math.sin(midpoint) * (radii.horizontal / radius),
+      Math.cos(midpoint) * (radii.vertical / radius))
+    distances.push(distances[index]! + tangent * angleStep)
+  }
+  const length = distances[segments]!
+  const size = Math.sqrt(radius)
+  const periodMs = 24_000 + 56_000 * (size / (size + 25))
+
+  function advanceFrom(angle: number) {
+    const index = ((angle % turn + turn) % turn) / angleStep
+    const start = Math.min(segments - 1, Math.floor(index))
+    const offset = distances[start]! + (distances[start + 1]! - distances[start]!) * (index - start)
+    return (elapsedMs: number): number => {
+      const distance = (offset + ((elapsedMs % periodMs) / periodMs) * length) % length
+      let lower = 0
+      let upper = segments
+      while (upper - lower > 1) {
+        const middle = Math.floor((lower + upper) / 2)
+        if (distances[middle]! <= distance) lower = middle
+        else upper = middle
+      }
+      const fraction = (distance - distances[lower]!) / (distances[upper]! - distances[lower]!)
+      return (lower + fraction) * angleStep
+    }
+  }
+  return advanceFrom
+}
+
+/** Prepare motion entirely from the detached public map. The published points also supply the reset pose. */
+export function preparePlayerOrbitalMotion(map: PlayerSystemDocument) {
+  const orbits = new Map(map.orbits.map(orbit => [orbit.id, orbit]))
+  const objects = new Map(map.objects.map(object => [object.id, object]))
+  const tracks = new Map<string, ReturnType<typeof prepareOrbitTrack>>()
+  const advances = new Map<string, (elapsedMs: number) => number>()
+  for (const object of map.objects) {
+    if (!object.orbitalMotion || object.placement.kind !== 'orbit') continue
+    const orbit = orbits.get(object.placement.orbitId)
+    if (!orbit) continue
+    let advanceFrom = tracks.get(orbit.id)
+    if (!advanceFrom) {
+      advanceFrom = prepareOrbitTrack(orbit)
+      tracks.set(orbit.id, advanceFrom)
+    }
+    advances.set(object.id, advanceFrom(object.placement.angle))
+  }
+  if (!advances.size) return undefined
+
+  function frameAt(elapsedMs: number): PlayerOrbitalFrame {
+    const positions = new Map<string, Point>()
+    const centers = new Map<string, Point>()
+    if (!(elapsedMs > 0) || !Number.isFinite(elapsedMs)) return { positions, centers }
+
+    function centerOf(orbit: PlayerOrbit): Point {
+      const cached = centers.get(orbit.id)
+      if (cached) return cached
+      const host = orbit.hostId === null ? undefined : objects.get(orbit.hostId)
+      const position = host && positionOf(host)
+      const center = host && position ? {
+        x: orbit.center.x + (position.x - host.position.x),
+        y: orbit.center.y + (position.y - host.position.y),
+      } : orbit.center
+      centers.set(orbit.id, center)
+      return center
+    }
+
+    function positionOf(object: PlayerObjectMarker): Point {
+      const cached = positions.get(object.id)
+      if (cached) return cached
+      let point = object.position
+      const orbit = object.placement.kind === 'orbit' && orbits.get(object.placement.orbitId)
+      if (orbit) {
+        const center = centerOf(orbit)
+        const advance = advances.get(object.id)
+        point = advance ? orbitPointAtAngle(center, orbit.radii, advance(elapsedMs), orbit.rotation) : {
+          x: point.x + (center.x - orbit.center.x),
+          y: point.y + (center.y - orbit.center.y),
+        }
+      }
+      positions.set(object.id, point)
+      return point
+    }
+
+    for (const object of map.objects) positionOf(object)
+    for (const orbit of map.orbits) centerOf(orbit)
+    return { positions, centers }
+  }
+
+  return { frameAt }
+}

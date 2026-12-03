@@ -92,6 +92,96 @@ function playerRouteFitsViewport(path: Locator): Promise<boolean> {
   })
 }
 
+test('orbital playback retains time through zoom and restores the published pose @ui-smoke', async ({ page }) => {
+  test.setTimeout(60_000)
+  const { document } = createPlayerInterfaceFixture()
+  const system = document.systems.find(marker => marker.disclosure === 'revealed')!
+  for (const object of system.map.objects.filter(marker => ['Harbor World', 'Quiet Moon'].includes(marker.label))) {
+    object.orbitalMotion = true
+  }
+  document.systems.push({
+    id: 'system-2', position: { x: 875, y: 440 }, disclosure: 'known-type', type: 'star-system', label: 'Zone',
+  })
+  await page.goto('/player')
+  const input = page.getByLabel('Open player JSON', { exact: true })
+  await expect(input).toBeEnabled({ timeout: 30_000 })
+  await uploadPlayerJson(input, 'orbits.json', serializePlayerJson(document))
+  const map = page.getByRole('region', { name: 'Player-visible continuous map', exact: true })
+  const play = map.getByRole('button', { name: 'Play orbital animation', exact: true })
+  const pause = map.getByRole('button', { name: 'Pause orbital animation', exact: true })
+  const reset = map.getByRole('button', { name: 'Restore published positions', exact: true })
+  const world = map.getByRole('button', { name: 'Inspect Harbor World', exact: true })
+  const moon = map.getByRole('button', { name: 'Inspect Quiet Moon', exact: true })
+  const scene = map.locator('svg.player-continuous-map-scene')
+  const center = map.getByRole('button', { name: 'Center selection', exact: true })
+  const scenePosition = async (marker: Locator) => {
+    const camera = parseMapCameraTransform(await scene.getAttribute('data-camera-transform'))
+    const point = await marker.evaluate(element => {
+      const { e, f } = (element as SVGGraphicsElement).transform.baseVal.getItem(0).matrix
+      return { x: e, y: f }
+    })
+    return { x: (point.x - camera.x) / camera.k, y: (point.y - camera.y) / camera.k }
+  }
+  const expectPosition = async (marker: Locator, expected: { x: number; y: number }) => {
+    const actual = await scenePosition(marker)
+    expect(actual.x).toBeCloseTo(expected.x, 3)
+    expect(actual.y).toBeCloseTo(expected.y, 3)
+  }
+  const downloadZoneSvg = async () => {
+    const files = page.getByRole('button', { name: 'Map files', exact: true })
+    await files.click()
+    const options = page.getByRole('dialog', { name: 'Map files', exact: true })
+    await options.getByRole('radio', { name: /^selected Zone$/i }).click()
+    const download = page.waitForEvent('download')
+    await options.getByRole('button', { name: 'Export Selected Zone SVG', exact: true }).click()
+    const svg = await readFile(await (await download).path(), 'utf8')
+    await page.keyboard.press('Escape')
+    return svg
+  }
+  await expect(play).toBeEnabled()
+  await map.locator('.player-continuous-name-target')
+    .and(map.getByRole('button', { name: 'Inspect Public System', exact: true })).press('Enter')
+  await center.click()
+  await expect(world).toBeVisible()
+  const publishedWorld = await scenePosition(world)
+  const publishedMoon = await scenePosition(moon)
+  const publishedSvg = await downloadZoneSvg()
+  await map.getByRole('button', { name: 'Fit player map', exact: true }).click()
+  await expect(world).toHaveCount(0)
+
+  await page.clock.install()
+  await play.click()
+  await page.clock.fastForward(7_000)
+  await center.click()
+  await expect(world).toBeVisible()
+  const animatedWorld = await scenePosition(world)
+  expect(Math.hypot(animatedWorld.x - publishedWorld.x, animatedWorld.y - publishedWorld.y)).toBeGreaterThan(5)
+  expect(await downloadZoneSvg()).toBe(publishedSvg)
+  await pause.click()
+  const pausedWorld = (await world.getAttribute('transform'))!
+  const pausedMoon = (await moon.getAttribute('transform'))!
+  await page.clock.fastForward(5_000)
+  await expect(world).toHaveAttribute('transform', pausedWorld)
+  await expect(moon).toHaveAttribute('transform', pausedMoon)
+  const screenshot = test.info().outputPath('orbital-playback.png')
+  await map.screenshot({ path: screenshot })
+  await test.info().attach('Paused orbital playback', { path: screenshot, contentType: 'image/png' })
+  const hit = await readPlayerMarkerAnchor(moon)
+  await page.mouse.click(hit.x, hit.y)
+  await expect(moon).toHaveAttribute('aria-pressed', 'true')
+  await reset.click()
+  await expectPosition(world, publishedWorld)
+  await expectPosition(moon, publishedMoon)
+  const published = (await world.getAttribute('transform'))!
+
+  await play.click()
+  await page.clock.fastForward(7_000)
+  await expect(world).not.toHaveAttribute('transform', published)
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await expect(play).toBeDisabled()
+  await expectPosition(world, publishedWorld)
+})
+
 test('the default player reader opens shared links and files with one camera and public image scopes', async ({ page, baseURL }) => {
   // This journey exercises file and fragment replacement as well as two document shapes.
   test.setTimeout(90_000)

@@ -5,6 +5,7 @@ import { rotatedEllipseBounds } from './continuous-map-history-reveal'
 import { mapImageBounds } from './map-image-scope'
 import { pointOnRoute } from './route-object-geometry'
 import type { PlayerInspectionTarget } from './player-inspection'
+import type { PlayerOrbitalFrame } from './player-orbital-motion'
 
 const MARKER_MARGIN = 22
 
@@ -16,6 +17,7 @@ export function playerRouteBranchRoot(branch: PlayerRouteBranch) {
 export function projectPlayerRouteBranch(
   branch: PlayerRouteBranch,
   routes: ReadonlyMap<string, ContinuousMapRouteGeometry>,
+  frame?: PlayerOrbitalFrame,
 ) {
   let anchor: Point
   if (branch.anchor.kind === 'detached') {
@@ -26,8 +28,8 @@ export function projectPlayerRouteBranch(
     anchor = pointOnRoute(curve, branch.anchor.progression)
   }
   const scenePoint = ({ x, y }: Point): Point => ({ x: x + anchor.x, y: y + anchor.y })
-  const objects = branch.map.objects.map(object => ({ object, point: scenePoint(object.position) }))
-  const orbits = branch.map.orbits.map(orbit => ({ ...orbit, center: scenePoint(orbit.center) }))
+  const objects = branch.map.objects.map(object => ({ object, point: scenePoint(frame?.positions.get(object.id) ?? object.position) }))
+  const orbits = branch.map.orbits.map(orbit => ({ ...orbit, center: scenePoint(frame?.centers.get(orbit.id) ?? orbit.center) }))
   return { anchor, objects, orbits }
 }
 

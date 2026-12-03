@@ -29,6 +29,12 @@ Resolve object positions, Orbit centers, radii, rotations and default angles aga
 
 Retain each public object's required placement/host chain, promoting only otherwise Hidden physical hosts to Unknown in the projection. Retain each required Orbit once and omit unrelated branches. An unoccupied center remains geometry. Copy resolved numeric values into detached DTO records, remap every relationship to public identities and omit source ordering. This preserves effective geometry without handing the source renderer or private records to the player component.
 
+### Orbital playback permission
+
+Project a playback permission for a retained Orbit occupant when the Warden turns off its Static setting. Apply the same rule to every retained occupant, including an otherwise Hidden host shown as an Unknown presence because another published object requires it. This lets a generic marker participate in the public orbital scene while keeping its classification and private Fields under their existing disclosure rules.
+
+The player reader derives live motion from the permission and the published geometry. The published layout remains the basis for saved locations, shared snapshots, and static images. Earlier player documents default to fixed orbital placement.
+
 ## Assignment-local content and import policy
 
 Only Revealed objects may project player text and Field values. Field publication belongs to reusable definitions or native settings; per-object masks restrict that permission further. Applicability remains independent, and inactive assignments/masks remain in the complete source. Publish only the permitted assignment's name, type and value, never a definition inventory, unused options, applicability or source Field identities. A selected value such as Merchants must not disclose another option such as Cult. GM notes never substitute missing player text.

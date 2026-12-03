@@ -740,6 +740,13 @@ function restoreObject(
   const position = readPoint(value.position, budget)
   budget.addKey('placement')
   const placement = restorePlacement(value.placement, orbitById, budget, rootKind)
+  const geometry: Pick<PlayerObjectMarker, 'id' | 'position' | 'placement' | 'orbitalMotion'> = { id, position, placement }
+  if (value.orbitalMotion !== undefined) {
+    if (value.orbitalMotion !== true || placement.kind !== 'orbit') return invalidDocument()
+    budget.addKey('orbitalMotion')
+    budget.addBoolean(true)
+    geometry.orbitalMotion = true
+  }
 
   if (value.disclosure === 'unknown') {
     if (value.label !== 'Unknown presence') return invalidDocument()
@@ -748,7 +755,7 @@ function restoreObject(
     budget.addKey('label')
     budget.addString('Unknown presence')
     budget.endObject()
-    return { id, position, placement, disclosure: 'unknown', label: 'Unknown presence' }
+    return { ...geometry, disclosure: 'unknown', label: 'Unknown presence' }
   }
   if (value.disclosure !== 'known-type' && value.disclosure !== 'revealed') return invalidDocument()
 
@@ -771,9 +778,7 @@ function restoreObject(
     }
     budget.endObject()
     return {
-      id,
-      position,
-      placement,
+      ...geometry,
       disclosure: 'known-type',
       family,
       subtype,
@@ -817,9 +822,7 @@ function restoreObject(
   budget.endObject()
 
   return {
-    id,
-    position,
-    placement,
+    ...geometry,
     disclosure: 'revealed',
     family,
     subtype,

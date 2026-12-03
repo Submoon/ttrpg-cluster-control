@@ -143,6 +143,9 @@ export function updateCatalogueObject<T extends CatalogueObject>(
   if (changes.publication !== undefined && !isPublicationMode(changes.publication)) {
     throw new Error('Choose a valid object publication mode.')
   }
+  if (changes.isStatic !== undefined && typeof changes.isStatic !== 'boolean') {
+    throw new Error('Choose whether the object is static.')
+  }
   const { markerColor, ...otherChanges } = changes
   if (markerColor !== undefined && markerColor !== null && !isMarkerColor(markerColor)) {
     throw new Error('Choose a valid marker color in #RRGGBB format.')

@@ -19,6 +19,43 @@ import campaignBaselineFixture from './fixtures/workspace-data-campaign-baseline
 import { workspaceWithRouteObjects } from './support/route-objects-fixture'
 import { importCampaignWorkspace } from './scenarios/campaign-workspace'
 
+test('the Warden enables motion in the object inspector and reopening the preview resets playback', async ({ page }) => {
+  const campaign = restoreJumpClusterBackup(campaignBaselineFixture)
+  const zone = campaign.cluster.systems[0]!
+  const iria = zone.objects[1]!
+  zone.publication = 'revealed'
+  iria.publication = 'revealed'
+  zone.objects[2]!.publication = 'revealed'
+  await importCampaignWorkspace(page, exportJumpCluster(campaign), { width: 1440, height: 900 })
+  const hierarchy = await openWorkspaceHierarchy(page)
+  await hierarchy.getByRole('treeitem', { name: 'Vesper Prime', exact: true }).click()
+  await hierarchy.getByRole('treeitem', { name: /Select PL-01, Iria in Vesper Prime/ }).click()
+  await editMapObject(page)
+  const inspector = page.getByRole('region', { name: 'Object inspector', exact: true })
+  const isStatic = inspector.getByRole('checkbox', { name: /^Static$/i })
+  await expect(isStatic).toBeChecked()
+  await isStatic.uncheck()
+  await saveMapObject(page)
+  await waitForWorkspaceSaved(page)
+
+  const preview = await openPlayerPreview(page)
+  const play = preview.getByRole('button', { name: 'Play orbital animation', exact: true })
+  const reset = preview.getByRole('button', { name: 'Restore published positions', exact: true })
+  const mark = preview.getByRole('button', { name: 'Inspect Iria', exact: true })
+  await preview.locator('.player-continuous-name-target')
+    .and(preview.getByRole('button', { name: 'Inspect Vesper Prime', exact: true })).press('Enter')
+  await preview.getByRole('button', { name: 'Center selection', exact: true }).click()
+  await expect(mark).toBeVisible()
+  const published = (await mark.getAttribute('transform'))!
+  await play.click()
+  await expect(mark).not.toHaveAttribute('transform', published)
+  await preview.getByRole('button', { name: 'Close player preview', exact: true }).click()
+  await expect(preview).toBeHidden()
+  await openPlayerPreview(page)
+  await expect(play).toBeEnabled()
+  await expect(reset).toBeDisabled()
+})
+
 test('reviewing a discovery lets the Warden click a new object beside an existing marker @preview-smoke', async ({ page }) => {
   const campaign = restoreJumpClusterBackup(campaignBaselineFixture)
   const zone = campaign.cluster.systems[0]!
