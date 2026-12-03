@@ -12,6 +12,7 @@
       tabindex="0"
       @pointerdown.capture="onPointerDownCapture"
       @pointermove.capture="onPointerMoveCapture"
+      @pointerleave="annotationCursor = null"
       @pointerup.capture="onPointerEndCapture"
       @pointercancel.capture="onPointerEndCapture"
       @lostpointercapture.capture="onLostPointerCapture"
@@ -32,6 +33,7 @@
           <stop offset="100%" stop-color="var(--map-text)" stop-opacity="0" />
         </radialGradient>
       </defs>
+      <g class="continuous-warden-entity-layers" :aria-hidden="annotationMode || undefined">
       <ContinuousMapRouteLayer
         ref="routeLayer"
         :routes="routeMarks"
@@ -39,6 +41,7 @@
         :detail-system-ids="ready ? detailSystemIds : undefined"
         :reduce-motion="reducesDetailMotion"
         :selected-route-id="selectedRouteId"
+        :interaction-disabled="annotationMode"
         :viewport="viewport"
         :viewport-rect="svgViewport"
         :svg-pixel-scale="svgPixelScale"
@@ -144,6 +147,7 @@
                   :system-id="projection.id"
                   :marks="orbitPaintBySystem.get(projection.id) ?? EMPTY_ORBIT_PAINT_MARKS"
                   :selected-orbit-id="selectedOrbitIdForSystem(projection.id)"
+                  :interaction-disabled="annotationMode"
                 />
                 <template v-for="orbit in projection.orbits" :key="`${orbit.id}-edit-controls`">
                   <circle
@@ -154,7 +158,7 @@
                     data-orbit-edit-kind="resize"
                     data-resize-axis="horizontal"
                     role="slider"
-                    tabindex="0"
+                    :tabindex="annotationMode ? -1 : 0"
                     :aria-label="`Resize horizontal radius of ${orbitLabel(projection.id, orbit.id)}`"
                     v-bind="orbitRadiusSliderValues(projection.id, orbit, 'horizontal')"
                     :cx="detailPaintPoint(projection, orbitAxisHandlePoint(orbit, 'horizontal')).x"
@@ -169,7 +173,7 @@
                     data-orbit-edit-kind="resize"
                     data-resize-axis="vertical"
                     role="slider"
-                    tabindex="0"
+                    :tabindex="annotationMode ? -1 : 0"
                     :aria-label="`Resize vertical radius of ${orbitLabel(projection.id, orbit.id)}`"
                     v-bind="orbitRadiusSliderValues(projection.id, orbit, 'vertical')"
                     aria-orientation="vertical"
@@ -184,7 +188,7 @@
                     :data-orbit-id="orbit.id"
                     data-orbit-edit-kind="rotation"
                     role="slider"
-                    tabindex="0"
+                    :tabindex="annotationMode ? -1 : 0"
                     :aria-label="`Rotate ${orbitLabel(projection.id, orbit.id)}`"
                     :aria-valuemin="0"
                     :aria-valuemax="360"
@@ -201,7 +205,7 @@
                     :data-orbit-id="orbit.id"
                     data-orbit-edit-kind="center"
                     role="button"
-                    tabindex="0"
+                    :tabindex="annotationMode ? -1 : 0"
                     :aria-label="`Move center of ${orbitLabel(projection.id, orbit.id)}`"
                     :cx="detailPaintPoint(projection, orbit.center).x"
                     :cy="detailPaintPoint(projection, orbit.center).y"
@@ -228,13 +232,13 @@
                   :data-object-id="object.id"
                   :data-system-id="projection.id"
                   role="button"
-                  tabindex="0"
+                  :tabindex="annotationMode ? -1 : 0"
                   :aria-label="`Select ${object.locationKey}, ${object.name}`"
                   :aria-pressed="isSelectedObject(projection.id, object.id)"
                 >
                   <circle
                     class="continuous-warden-object-hit-target"
-                    :r="objectHitRadius(projection) * detailPaintScale(projection)"
+                    :r="objectHitPaintRadius(projection)"
                   />
                   <circle
                     class="continuous-warden-object-marker-outline"
@@ -284,7 +288,7 @@
                 </g>
               </g>
               <g aria-hidden="true" pointer-events="none">
-                <WardenObjectPublicationBadge
+                <WardenMapPublicationBadge
                   v-for="object in projection.objects"
                   :key="object.id"
                   :identity="`object-${projection.id}-${object.id}`"
@@ -322,6 +326,7 @@
         :contents="contents"
         :detail-zoom-percent="props.detailZoomPercent"
         :compact-labels="props.compactLabels"
+        :interaction-disabled="annotationMode"
         :geometry="geometry"
         :projected="projected"
         :caption-offsets="objectCaptionLayout.offsets"
@@ -361,6 +366,24 @@
         />
       </template>
       <g class="cluster-map-content" :transform="cameraTransform">
+        <MapAnnotationLayer
+          v-if="!annotationMode"
+          :annotations="props.cluster.annotations"
+          show-publication
+          :suppressed-id="props.annotationDraft?.editingId"
+          :screen-scale="svgPixelScale * viewport.k"
+        />
+        <template v-if="!annotationMode">
+          <MapAnnotationLayer
+            v-for="{ system, projection } in annotationZoneLayers"
+            :key="system.id"
+            :transform="systemTransform(projection)"
+            :annotations="system.annotations"
+            :parent-publication="system.publication"
+            show-publication
+            :screen-scale="svgPixelScale * viewport.k * projection.scale"
+          />
+        </template>
         <g class="cluster-map-items">
           <g
             v-if="landingBranchPreview"
@@ -473,7 +496,7 @@
               :data-system-id="label.id"
               :transform="`translate(${label.x} ${label.y})`"
               role="button"
-              tabindex="0"
+              :tabindex="annotationMode ? -1 : 0"
               :aria-label="`Select ${label.name}`"
             >
               <rect
@@ -504,6 +527,7 @@
             >
               <button
                 type="button"
+                :disabled="annotationMode"
                 class="continuous-warden-system-resize-button"
                 :data-system-id="handle.systemId"
                 :data-system-resize-handle="handle.corner"
@@ -515,6 +539,53 @@
             </foreignObject>
           </template>
         </g>
+      </g>
+      <g v-if="annotationMode" :transform="cameraTransform">
+        <MapAnnotationLayer
+          :interactive="!props.annotationDraft && !props.annotationBusy"
+          :drag-all="props.mode === 'move-annotation'"
+          :translations="props.annotationTranslations"
+          :suppressed-id="props.annotationDraft?.editingId"
+          :selected-ids="props.selectedAnnotationIds"
+          :annotations="props.cluster.annotations"
+          show-publication
+          :screen-scale="svgPixelScale * viewport.k"
+        />
+        <MapAnnotationLayer
+          v-for="{ system, projection } in annotationZoneLayers"
+          :key="system.id"
+          :interactive="!props.annotationDraft && !props.annotationBusy"
+          :drag-all="props.mode === 'move-annotation'"
+          :translations="props.annotationTranslations"
+          :suppressed-id="props.annotationDraft?.editingId"
+          :selected-ids="props.selectedAnnotationIds"
+          :data-annotation-system-id="system.id"
+          :transform="systemTransform(projection)"
+          :annotations="system.annotations"
+          :parent-publication="system.publication"
+          show-publication
+          :screen-scale="svgPixelScale * viewport.k * projection.scale"
+        />
+      </g>
+      <g v-if="props.annotationDraft" :transform="cameraTransform">
+        <MapAnnotationLayer
+          v-if="annotationDraftProjection"
+          :transform="systemTransform(annotationDraftProjection)"
+          :annotations="[]"
+          :draft="props.annotationDraft"
+          :cursor="zoneAnnotationCursor"
+          :vertex-move="props.annotationVertexPreview"
+          :screen-scale="svgPixelScale * viewport.k * annotationDraftProjection.scale"
+        />
+        <MapAnnotationLayer
+          v-else-if="!annotationDraftSystemId"
+          :annotations="[]"
+          :draft="props.annotationDraft"
+          :cursor="annotationCursor"
+          :vertex-move="props.annotationVertexPreview"
+          :screen-scale="svgPixelScale * viewport.k"
+        />
+      </g>
     </svg>
     <div
       v-if="selectedObjectDragPreview"
@@ -542,8 +613,10 @@ import { orbitGeometrySource } from '../utils/orbit-geometry-source'
 import { measureSystemObjectBranchBounds, resolveSystemObjectBranch } from '../utils/system-object-branch'
 import { continuousOrbitKeyboardChange } from '../utils/continuous-orbit-interaction'
 import type { EntityCommand, MapHistoryTarget, MapInteractionMode, OrbitCenterMoveCandidate, OrbitCreationMapPreview, SelectMapObjectDragContext, SystemCreationCandidate, SystemCreationType, SystemObjectMoveTarget } from '../composables/editor-workflows/types'
+import { isAnnotationMode } from '../composables/editor-workflows/types'
 import type { OrbitAdjustmentInput, OrbitAdjustmentPreview } from '../composables/editor-workflows/continuous-orbit-adjustments'
 import type { StandaloneImportPlacementView } from '../composables/useWorkspaceFiles'
+import type { AnnotationDraft, AnnotationVertexMove } from '../composables/editor-workflows/useMapAnnotations'
 import type { InspectedMapTarget } from '../stores/editor-ui'
 import type { SystemObjectTransferDrop, SystemObjectTransferMapPreview } from '../composables/editor-workflows/system-object-transfer-types'
 import { initialClusterSystemPosition } from '../domain/workspace-cluster'
@@ -574,7 +647,7 @@ import { systemFrameInsetsFromRect } from '../utils/continuous-map-projection'
 import { applySelectedObjectTranslation, planSelectedObjectTranslation } from '../utils/selected-object-placement'
 import { continuousObjectDragTarget, hasMapDragThreshold } from '../utils/continuous-object-drag'
 import { updateWorkspaceObject } from '../domain/workspace-placement'
-import { creationCandidatesAtPoint, fromNormalizedMapPoint, toNormalizedMapPoint, type SystemMapGeometry } from '../utils/system-map-geometry'
+import { creationCandidatesAtPoint, fromNormalizedMapPoint, toNormalizedMapPoint, type SystemMapGeometry, type SystemMapProjectionSource } from '../utils/system-map-geometry'
 import {
   continuousOrbitAddKeyboardPoint,
   resolveContinuousObjectOwnerResolution,
@@ -596,7 +669,9 @@ import type { ClientRectBounds } from '../utils/map-usable-area'
 import { createMapTouchNavigation } from './maps/map-touch-navigation'
 import { useWardenMapDom } from './maps/useWardenMapDom'
 import type { MapImageExportOptions, MapImageFormat, MapImagePalette } from '../utils/map-image-export'
-import { mapImageContextKey, type MapImageScope } from '../utils/map-image-scope'
+import { annotationGeometryPoints } from '../domain/map-annotations'
+import { mapAnnotationShape } from '../utils/map-annotation-geometry'
+import { mapImageContextKey, type MapImageContextSnapshot, type MapImageScope } from '../utils/map-image-scope'
 import { exportContinuousWardenMapImage } from '../utils/continuous-warden-image-export'
 import { prepareFittedCatalogueObjectTransfer, projectZoneObjectBranch } from '../utils/zone-object-branch'
 import { resolveSystemObjectTransferMapPlacement } from '../utils/system-object-transfer-map-placement'
@@ -631,7 +706,8 @@ import type { SystemObjectBranch } from '../domain/workspace-object-branch'
 import type { CatalogueObjectTransferRequest, CatalogueObjectTransferReview, RouteContents, RouteLanding, RouteObject } from '../domain/workspace'
 import type { RouteObjectPlacementRequest } from '../composables/editor-workflows/useRouteObjectPlacement'
 import ContinuousWardenOrbitLayer from './maps/ContinuousWardenOrbitLayer.vue'
-import WardenObjectPublicationBadge from './maps/WardenObjectPublicationBadge.vue'
+import WardenMapPublicationBadge from './maps/WardenMapPublicationBadge.vue'
+import MapAnnotationLayer from './maps/MapAnnotationLayer.vue'
 
 const EMPTY_ORBIT_PAINT_MARKS = [] as const
 const SEARCH_LOCATOR_LOCAL_RADIUS = 25
@@ -671,6 +747,11 @@ const props = defineProps<{
   routeObjectEditingId?: string
   inspectedTarget: InspectedMapTarget | null
   mode: MapInteractionMode
+  annotationDraft?: AnnotationDraft | null
+  annotationBusy?: boolean
+  annotationTranslations?: ReadonlyMap<string, Point>
+  annotationVertexPreview?: AnnotationVertexMove
+  selectedAnnotationIds?: readonly string[]
   creationType: SystemCreationType | null
   orbitCreationPreview?: OrbitCreationMapPreview | null
   creationOtherType: string | null
@@ -718,12 +799,21 @@ const emit = defineEmits<{
   'move-system': [id: string, position: Point]
   'move-unresolved-exit': [routeId: string, position: Point]
   'move-target': [point: Point]
+  'annotation-point': [point: Point, zoneAtPointId?: string, ownerLocalPoint?: Point]
+  'annotation-hit': [id?: string, toggle?: boolean]
+  'annotation-handle': [index: number]
+  'annotation-vertex-move': [move: AnnotationVertexMove]
+  'annotation-edge': [index: number, near?: Point]
+  'annotation-remove-vertex': []
+  'finish-annotation': []
   'standalone-import-placement-anchor': [anchor: Point]
   'editing-gesture-change': [active: boolean]
   'viewport-change': [viewport: MapViewport]
 }>()
 
 const svgElement = ref<SVGSVGElement | null>(null)
+const annotationCursor = shallowRef<Point | null>(null)
+const annotationMode = computed(() => isAnnotationMode(props.mode))
 const mapDom = useWardenMapDom({
   getRoot: () => svgElement.value,
   getUsableClientRect: () => props.getUsableClientRect?.(),
@@ -1097,6 +1187,22 @@ const systemFrameResizeHandles = computed(() => {
   })
 })
 const presentationProjectionById = computed(() => new Map(presentationProjections.value.map(projection => [projection.id, projection] as const)))
+const annotationDraftSystemId = computed(() => {
+  const owner = props.annotationDraft?.owner
+  return owner?.kind === 'system' ? owner.id : undefined
+})
+const annotationDraftProjection = computed(() => annotationDraftSystemId.value
+  ? presentationProjectionById.value.get(annotationDraftSystemId.value)
+  : undefined)
+const annotationZoneLayers = computed(() => props.cluster.systems.flatMap(system => {
+  if (!detailSystemIds.value.has(system.id) || !system.annotations.length) return []
+  const projection = presentationProjectionById.value.get(system.id)
+  return projection ? [{ system, projection }] : []
+}))
+const zoneAnnotationCursor = computed(() => {
+  if (!annotationCursor.value || !annotationDraftSystemId.value) return null
+  return annotationPointInZone(annotationCursor.value, annotationDraftSystemId.value)
+})
 const appliedObjectOwners = computed(() => new Map(props.cluster.systems.flatMap(system =>
   system.objects.map(object => [object.id, system.id] as const),
 )))
@@ -1314,7 +1420,7 @@ const hasOverlappingOverviewRoutes = computed(() =>
 const standaloneImportProjection = computed(() => {
   const placement = props.standaloneImportPlacement
   if (!props.standaloneImportPlacementEnabled || !placement) return null
-  const system: StarSystem = {
+  const system: SystemMapProjectionSource = {
     ...placement.system,
     objects: placement.system.objects.map(object => ({
       ...object,
@@ -1599,6 +1705,37 @@ function systemIdsAtDisplayPoint(point: Point, rounded = false): string[] {
   }).map(projection => projection.id)
 }
 
+function annotationPointInZone(point: Point, systemId: string): Point | undefined {
+  const projection = presentationProjectionById.value.get(systemId)
+  if (!projection) return undefined
+  const delta = anchorDelta(projection)
+  return projection.unprojectLocalPoint({ x: point.x - delta.x, y: point.y - delta.y })
+}
+
+function getAnnotationScales(ids: readonly string[]): Map<string, number> {
+  const wanted = new Set(ids)
+  const scales = new Map<string, number>()
+  for (const mark of props.cluster.annotations) {
+    if (wanted.has(mark.id)) scales.set(mark.id, 1)
+  }
+  for (const zone of props.cluster.systems) {
+    const projection = presentationProjectionById.value.get(zone.id)
+    if (!projection) continue
+    for (const mark of zone.annotations) {
+      if (wanted.has(mark.id)) scales.set(mark.id, projection.scale)
+    }
+  }
+  return scales
+}
+
+function emitAnnotationPoint(point: Point): void {
+  const candidateId = props.annotationDraft?.owner
+    ? undefined
+    : systemIdsAtDisplayPoint(point, true).find(id => detailSystemIds.value.has(id))
+  const ownerSystemId = annotationDraftSystemId.value ?? candidateId
+  emit('annotation-point', point, candidateId, ownerSystemId ? annotationPointInZone(point, ownerSystemId) : undefined)
+}
+
 function systemTransform(projection: ContinuousWardenSystemProjection): string {
   const anchor = anchorFor(projection)
   return `translate(${anchor.x - CONTINUOUS_MAP_LOCAL_ORIGIN.x * projection.scale} ${anchor.y - CONTINUOUS_MAP_LOCAL_ORIGIN.y * projection.scale}) scale(${projection.scale})`
@@ -1635,9 +1772,14 @@ const publicationBadgeTransform = computed(() => {
   return `translate(${24 * screenUnit} ${-13 * screenUnit}) scale(${1.5 * screenUnit})`
 })
 
-/** Cap Add's hit area around the visible glyph, independently of the selection hit area. */
-function objectHitRadius(projection: ContinuousWardenSystemProjection): number {
-  return props.creationType?.kind === 'object' ? Math.min(18, 22 / systemScreenScale(projection)) : 18
+function objectAddHitRadius(projection: ContinuousWardenSystemProjection): number {
+  return Math.min(18, 22 / systemScreenScale(projection))
+}
+
+function objectHitPaintRadius(projection: ContinuousWardenSystemProjection): number {
+  if (props.creationType?.kind === 'object') return objectAddHitRadius(projection) * detailPaintScale(projection)
+  const radius = 18 * detailTextPaintScale(projection)
+  return Math.min(22 / svgPixelScale.value, Math.max(12 / svgPixelScale.value, radius))
 }
 
 function orbitPaintTransform(
@@ -1984,6 +2126,17 @@ function getObjectIdsWithinClientRect(rect: Pick<DOMRect, 'left' | 'top' | 'righ
     })
     .map(mark => mark.getAttribute('data-object-id'))
     .filter((id): id is string => id !== null)
+}
+
+function getAnnotationIdsWithinClientRect(rect: Pick<DOMRect, 'left' | 'top' | 'right' | 'bottom'>): string[] {
+  const marks = svgElement.value?.querySelectorAll<SVGGElement>('.annotation-interactive-mark[data-annotation-id]')
+  if (!marks) return []
+  return [...marks].flatMap(mark => {
+    const bounds = mark.getBoundingClientRect()
+    const id = mark.dataset.annotationId
+    return id && bounds.left <= rect.right && bounds.right >= rect.left
+      && bounds.top <= rect.bottom && bounds.bottom >= rect.top ? [id] : []
+  })
 }
 
 function getFitBounds(): SvgViewportRect | undefined {
@@ -2537,6 +2690,39 @@ function revealHistoryTarget(target: MapHistoryTarget, usableRect?: SvgViewportR
   return true
 }
 
+function revealHistoryAnnotation(id: string, ownerSystemId: string | undefined, usableRect: SvgViewportRect): boolean {
+  if (!svgElement.value || !zoomBehavior) return false
+  const rect = normalizeSvgViewportRect(usableRect)
+  if (!rect) return false
+  const system = props.cluster.systems.find(candidate => candidate.id === ownerSystemId)
+  const projection = ownerSystemId ? presentationProjectionById.value.get(ownerSystemId) : undefined
+  if (system && (!projection || !detailSystemIds.value.has(system.id))) {
+    return revealHistoryTarget({ kind: 'system', id: system.id }, rect)
+  }
+
+  const annotation = (system?.annotations ?? props.cluster.annotations).find(mark => mark.id === id)
+  const shape = annotation && mapAnnotationShape(annotation.geometry.kind, annotationGeometryPoints(annotation.geometry), true)
+  if (!shape) {
+    return system ? revealHistoryTarget({ kind: 'system', id: system.id }, rect) : revealHistoryCluster(rect)
+  }
+
+  const current = getViewport()
+  const delta = projection ? anchorDelta(projection) : { x: 0, y: 0 }
+  const point = projection ? projection.projectLocalPoint(shape.label) : shape.label
+  const x = point.x + delta.x
+  const y = point.y + delta.y
+  const screenX = current.x + x * current.k
+  const screenY = current.y + y * current.k
+  if (screenX >= rect.x && screenX <= rect.x + rect.width
+    && screenY >= rect.y && screenY <= rect.y + rect.height) return true
+  const margin = 24 / (current.k * svgPixelScale.value)
+  const bounds = { x: x - margin, y: y - margin, width: margin * 2, height: margin * 2 }
+  const next = minimumHistoryRevealViewport({ current, targetBounds: bounds, usableRect: rect })
+  if (!next) return false
+  if (Math.abs(next.x - current.x) >= 0.01 || Math.abs(next.y - current.y) >= 0.01) setViewport(next)
+  return true
+}
+
 function revealHistoryCluster(usableRect?: SvgViewportRect): boolean {
   const element = svgElement.value
   if (projections.value.length === 0 || !element || !zoomBehavior) return false
@@ -2781,7 +2967,7 @@ function addOwnersAtPoint(
       { kind: 'object', subtype },
       geometry,
       detailTargetsVisible,
-      detailTargetsVisible ? objectHitRadius(projection) : undefined,
+      detailTargetsVisible ? objectAddHitRadius(projection) : undefined,
     )
       .map(candidate => candidate.target.kind === 'orbit'
         && props.isEntityCommandBlocked?.({ kind: 'object-create', orbitId: candidate.target.orbitId })
@@ -2904,7 +3090,7 @@ function onOrbitAdjustmentKeydown(event: KeyboardEvent): boolean {
 
 function onWheelCapture(event: WheelEvent): void {
   touchCameraNavigation.clearDoubleTap()
-  if (!props.standaloneImportPlacementEnabled && event.ctrlKey && event.deltaY !== 0
+  if (!annotationMode.value && !props.standaloneImportPlacementEnabled && event.ctrlKey && event.deltaY !== 0
     && props.creationType == null && props.clusterAddType == null && !props.clusterChooserOpen
     && !props.moveTargeting && !props.clusterMoveTargeting) {
     const hit = orbitTargetAtTarget(event.target)
@@ -4056,6 +4242,7 @@ function onPointerDownCapture(event: PointerEvent): void {
   clearOwnedGestureClickSuppression()
   takePendingMapClickTarget()
   routeDragGeneration += 1
+  if (annotationMode.value) return
   const routeObject = routeObjectTargetAt(event.target)
   const element = svgElement.value
   if (routeObject) {
@@ -4152,6 +4339,12 @@ function startSystemNameDrag(event: PointerEvent, element: SVGSVGElement, system
 }
 
 function onPointerMoveCapture(event: PointerEvent): void {
+  if (annotationMode.value) {
+    const drawing = props.annotationDraft
+    const previewPoint = drawing?.points.length && !drawing.finished
+    annotationCursor.value = previewPoint && event.pointerType !== 'touch' && !event.buttons ? cameraPoint(event) : null
+    return
+  }
   if (activeRouteObjectDrag?.pointerId === event.pointerId) {
     updateRouteObjectDrag(activeRouteObjectDrag, event)
     return
@@ -4375,6 +4568,36 @@ function onClickCapture(event: MouseEvent): void {
     }
     return
   }
+  if (annotationMode.value) {
+    event.preventDefault()
+    event.stopImmediatePropagation()
+    if (props.keyboardOwnedOverlayOpen || props.annotationBusy || event.altKey) return
+    const toggle = event.ctrlKey || event.metaKey || event.shiftKey
+    const target = event.target instanceof Element ? event.target : null
+    annotationCursor.value = null
+    if (props.annotationDraft) {
+      if (toggle) return
+      const point = cameraPoint(event)
+      const handle = target?.closest<SVGGElement>('[data-annotation-point-index]')
+      const handleIndex = handle?.dataset.annotationPointIndex
+      const edgeIndex = target?.closest('[data-annotation-edge-index]')?.getAttribute('data-annotation-edge-index')
+      if (handleIndex != null) {
+        handle?.focus({ preventScroll: true })
+        emit('annotation-handle', Number(handleIndex))
+      }
+      else if (edgeIndex != null && point) {
+        const zoneId = annotationDraftSystemId.value
+        const near = zoneId ? annotationPointInZone(point, zoneId) : point
+        if (near) emit('annotation-edge', Number(edgeIndex), near)
+      }
+      else if (target?.closest('[data-annotation-close-polygon]')) emit('finish-annotation')
+      else if (point && !props.annotationDraft.finished) emitAnnotationPoint(point)
+    } else {
+      const id = target?.closest('[data-annotation-id]')?.getAttribute('data-annotation-id')
+      if (props.mode === 'annotate' || !toggle) emit('annotation-hit', id ?? undefined, toggle)
+    }
+    return
+  }
   if (props.moveTargeting || props.clusterMoveTargeting) {
     const point = cameraPoint(event)
     if (point) {
@@ -4449,6 +4672,65 @@ function onClickCapture(event: MouseEvent): void {
 
 function onKeydownCapture(event: KeyboardEvent): void {
   if (event.defaultPrevented) return
+  if (annotationMode.value) {
+    if (props.keyboardOwnedOverlayOpen || props.annotationBusy || props.annotationVertexPreview) return
+    const target = event.target instanceof Element ? event.target : null
+    const indexedHandle = target?.getAttribute('data-annotation-point-index')
+    const drawing = props.annotationDraft
+    if (event.key === 'Escape' && !drawing && props.mode === 'annotate' && props.selectedAnnotationIds?.length) {
+      event.preventDefault()
+      event.stopImmediatePropagation()
+      emit('annotation-hit')
+      return
+    }
+    if (event.key === 'Delete' && !event.repeat && drawing?.editingId) {
+      event.preventDefault()
+      event.stopImmediatePropagation()
+      emit('annotation-remove-vertex')
+      return
+    }
+    if (drawing && indexedHandle != null && drawing.selectedVertex === Number(indexedHandle)) {
+      const deltas: Record<string, readonly [number, number]> = {
+        ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1],
+      }
+      const delta = deltas[event.key]
+      const point = drawing.points[drawing.selectedVertex]
+      if (delta && point) {
+        event.preventDefault()
+        event.stopImmediatePropagation()
+        const unit = (event.shiftKey ? 10 : 1) / (svgPixelScale.value * viewport.value.k * (annotationDraftProjection.value?.scale ?? 1))
+        emit('annotation-vertex-move', { index: drawing.selectedVertex, point: { x: point.x + delta[0] * unit, y: point.y + delta[1] * unit } })
+        return
+      }
+    }
+    if (event.key === 'Enter' || event.key === ' ') {
+      event.preventDefault()
+      event.stopImmediatePropagation()
+      if (event.repeat || event.altKey) return
+      if (!drawing) {
+        const id = target?.getAttribute('data-annotation-id')
+        if (id) emit('annotation-hit', id, props.mode === 'annotate' && (event.ctrlKey || event.metaKey || event.shiftKey))
+        return
+      }
+      if (indexedHandle != null) {
+        emit('annotation-handle', Number(indexedHandle))
+        return
+      }
+      const edgeIndex = target?.getAttribute('data-annotation-edge-index')
+      if (edgeIndex != null) {
+        emit('annotation-edge', Number(edgeIndex))
+        return
+      }
+      if (drawing.finished) return
+      const { x, y, k } = viewport.value
+      const view = svgViewport.value
+      emitAnnotationPoint({
+        x: (view.x + view.width / 2 - x) / k,
+        y: (view.y + view.height / 2 - y) / k,
+      })
+    }
+    return
+  }
   if (event.key === 'Escape' && editingPointerId() !== undefined) {
     event.preventDefault()
     event.stopPropagation()
@@ -4795,8 +5077,8 @@ function exportImage(
   })
 }
 
-function getImageContextKey(scope: MapImageScope | null = 'viewport'): string {
-  return mapImageContextKey(scope, {
+function getMapImageContextSnapshot(): MapImageContextSnapshot {
+  return {
     clusterId: props.cluster.id,
     viewport: getViewport(),
     viewportRect: { ...svgViewport.value },
@@ -4807,7 +5089,11 @@ function getImageContextKey(scope: MapImageScope | null = 'viewport'): string {
     selectedRouteObjectId: props.inspectedTarget?.kind === 'route-object' ? props.inspectedTarget.objectId : undefined,
     detailZoomPercent: props.detailZoomPercent,
     compactLabelObjectIds: props.compactLabels ? props.selectedObjectIds : undefined,
-  })
+  }
+}
+
+function getImageContextKey(scope: MapImageScope | null = 'viewport'): string {
+  return mapImageContextKey(scope, getMapImageContextSnapshot())
 }
 
 function cancelActiveGesture(): void {
@@ -5021,8 +5307,11 @@ watch(projections, () => {
 defineExpose({
   exportImage,
   getImageContextKey,
+  getMapImageContextSnapshot,
   getRenderedSystemProjections,
   getObjectIdsWithinClientRect,
+  getAnnotationIdsWithinClientRect,
+  getAnnotationScales,
   getMinimumZoomScale: () => minimumZoomScale.value,
   getViewport,
   setViewport,
@@ -5037,6 +5326,8 @@ defineExpose({
   dismissSearchLocator,
   revealHistoryTarget,
   revealHistoryCluster,
+  revealHistoryAnnotation,
+  annotationScenePointFromClient: cameraPoint,
   focusMap,
   cancelActiveGesture,
   ownsPointerClick: () => suppressNextMapClick || pendingMapClickTarget !== null,
@@ -5389,6 +5680,11 @@ defineExpose({
 .continuous-warden-object-hit-target {
   fill: transparent;
   pointer-events: all;
+}
+
+.continuous-warden-entity-layers[aria-hidden="true"],
+.continuous-warden-entity-layers[aria-hidden="true"] :deep(*) {
+  pointer-events: none !important;
 }
 
 .continuous-warden-object-marker-outline {

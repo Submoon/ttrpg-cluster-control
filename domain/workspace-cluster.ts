@@ -37,6 +37,7 @@ function initialZone(name: string): StarSystem {
     publication: 'known-type',
     objects: [],
     orbits: [],
+    annotations: [],
   }
 }
 
@@ -65,7 +66,7 @@ export function createLocalWorkspace(clusterName: string, systemName: string): L
   const system = initialZone(systemName)
 
   return {
-    version: 8,
+    version: 10,
     id: crypto.randomUUID(),
     cluster: {
       id: crypto.randomUUID(),
@@ -74,6 +75,7 @@ export function createLocalWorkspace(clusterName: string, systemName: string): L
       systems: [system],
       preparedDiscoveries: [],
       routes: [],
+      annotations: [],
       routeContents: {},
     },
     layout: {

@@ -2,6 +2,7 @@ import { computed, onBeforeUnmount, ref, type Ref } from 'vue'
 import type { TransitionDecision, TransitionGuard, TransitionOptions } from './types'
 import type { ChartNamesSession } from './useChartNamesSession'
 import type { RouteInspectorSession } from './useRouteInspectorSession'
+import type { AnnotationDraft, useMapAnnotations } from './useMapAnnotations'
 
 /** Owns pending Apply/Discard/Stay sequencing across independent parent-owned draft sessions. */
 export function useEditorTransitions(options: {
@@ -24,10 +25,11 @@ export function useEditorTransitions(options: {
     apply(sessionId: number, onApplied?: () => void): Promise<boolean>
     discard(sessionId?: number): void
   }
+  annotation?: Pick<ReturnType<typeof useMapAnnotations>, 'draft' | 'busy' | 'save' | 'cancel'>
   clearEditorError(): void
   beforeWorkspaceOperation?(): Promise<boolean>
 }) {
-  const { chart, entity, route, clearEditorError } = options
+  const { chart, entity, route, annotation, clearEditorError } = options
   const transitionGuard = ref<TransitionGuard>(null)
   const chartNamesDialogOpen = computed(() => transitionGuard.value !== null)
   let pendingTransition: {
@@ -37,6 +39,7 @@ export function useEditorTransitions(options: {
     chartSessionId: number | null
     entitySessionId: number | null
     routeSessionId: number | null
+    annotationDraft: AnnotationDraft | null
     resolve: (accepted: boolean) => void
     choiceInFlight: boolean
     isCurrent: () => boolean
@@ -62,7 +65,9 @@ export function useEditorTransitions(options: {
     const chartNeedsResolution = hasChartDraft && chart.hasUncommittedNames.value
     const entityNeedsResolution = leaveEntitySession && entity.hasModified.value
     const routeNeedsResolution = leaveRouteSession && route.hasModified.value
-    if (!chartNeedsResolution && !entityNeedsResolution && !routeNeedsResolution) {
+    const annotationDraft = annotation?.draft.value ?? null
+    if (annotationDraft && annotation?.busy.value) return false
+    if (!chartNeedsResolution && !entityNeedsResolution && !routeNeedsResolution && !annotationDraft) {
       if (hasChartDraft) chart.discard()
       if (leaveEntitySession && entity.session.value) entity.discard(entity.session.value.id)
       if (leaveRouteSession && route.session.value) route.discard(route.session.value.id)
@@ -78,12 +83,13 @@ export function useEditorTransitions(options: {
         chartSessionId: chart.session.value?.id ?? null,
         entitySessionId: entity.session.value?.id ?? null,
         routeSessionId: route.session.value?.id ?? null,
+        annotationDraft,
         resolve,
         choiceInFlight: false,
         isCurrent,
         onDraftApplied: transition.onDraftApplied,
       }
-      transitionGuard.value = chartNeedsResolution ? 'chart' : 'inspector'
+      transitionGuard.value = chartNeedsResolution ? 'chart' : entityNeedsResolution || routeNeedsResolution ? 'inspector' : 'annotation'
     })
   }
 
@@ -137,6 +143,14 @@ export function useEditorTransitions(options: {
       transitionGuard.value = 'inspector'
       return
     }
+    if (pending.annotationDraft) {
+      if (annotation?.draft.value !== pending.annotationDraft) {
+        finishPendingTransition(false)
+        return
+      }
+      transitionGuard.value = 'annotation'
+      return
+    }
     if (chartDraft && pending.leaveChart) chart.discard(chartDraft.id)
     if (entityDraft && pending.leaveEntitySession) entity.discard(entityDraft.id)
     if (routeDraft && pending.leaveRouteSession) route.discard(routeDraft.id)
@@ -159,6 +173,28 @@ export function useEditorTransitions(options: {
       if (decision === 'stay') {
         if (guard === 'chart' && chart.session.value?.id === pending.chartSessionId) chart.editing.value = true
         finishPendingTransition(false)
+        return
+      }
+      if (guard === 'annotation') {
+        if (!annotation || annotation.draft.value !== pending.annotationDraft || annotation.busy.value) {
+          finishPendingTransition(false)
+          return
+        }
+        if (decision === 'apply') {
+          if (!await annotation.save(onApplied)) {
+            if (pendingTransition === pending) finishPendingTransition(false)
+            return
+          }
+        } else {
+          annotation.cancel()
+        }
+        if (pendingTransition !== pending) return
+        if (annotation.draft.value) {
+          finishPendingTransition(false)
+          return
+        }
+        pending.annotationDraft = null
+        advancePendingTransition()
         return
       }
       if (guard === 'chart') {

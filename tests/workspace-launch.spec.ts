@@ -1,5 +1,5 @@
 import { expect, test } from './fixtures'
-import { waitForWorkspaceSaved, waitForWorkspaceStartup, wardenMap } from './helpers'
+import { waitForWorkspaceSaved, waitForWorkspaceStartup, wardenMap, workspaceNavigation } from './helpers'
 
 async function expectOpenedWorkspace(
   page: import('@playwright/test').Page,
@@ -28,9 +28,24 @@ test('the product root creates and resumes a saved local workspace @preview-smok
   await expectOpenedWorkspace(page, 'Halcyon Spur', 'Lark')
   await waitForWorkspaceSaved(page)
 
-  await page.reload()
+  const dock = workspaceNavigation(page)
+  const map = wardenMap(page)
+  await dock.getByRole('button', { name: 'Annotate map' }).click()
+  await dock.getByRole('button', { name: 'Add annotation', exact: true }).click()
+  await page.getByRole('group', { name: 'Add annotation' }).getByRole('button', { name: 'Draw rectangle', exact: true }).click()
+  const bounds = await map.boundingBox()
+  if (!bounds) throw new Error('The Warden map has no visible bounds.')
+  await map.click({ position: { x: bounds.width * 0.35, y: bounds.height * 0.3 } })
+  await map.click({ position: { x: bounds.width * 0.65, y: bounds.height * 0.6 } })
+  const inspector = page.getByRole('region', { name: 'Annotation details' })
+  await inspector.getByRole('textbox', { name: 'Annotation label' }).fill('Quarantine <Sector 4>')
+  await inspector.getByRole('button', { name: 'Save annotation' }).click()
+  const label = map.getByText('Quarantine <Sector 4>', { exact: true })
+  await expect(label).toBeVisible()
+  await waitForWorkspaceSaved(page)
 
+  await page.reload()
   await waitForWorkspaceStartup(page)
   await expectOpenedWorkspace(page, 'Halcyon Spur', 'Lark')
-  await waitForWorkspaceSaved(page)
+  await expect(label).toBeVisible()
 })

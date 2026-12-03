@@ -19,6 +19,7 @@ import type {
   SystemObjectTransferPlacement,
 } from '../../domain/workspace'
 import type { MapImageExporter } from '../../utils/map-image-export'
+import type { MapImageContextSnapshot } from '../../utils/map-image-scope'
 import type { MapViewport, SvgViewportRect } from '../../utils/map-zoom'
 import type { SearchTarget } from '../../utils/workspace-search'
 import type { InspectedMapTarget } from '../../stores/editor-ui'
@@ -32,7 +33,7 @@ export type MapHistoryTarget =
   | { kind: 'route'; id: string }
   | { kind: 'object'; id: string; systemId: string }
   | { kind: 'orbit'; id: string; systemId: string }
-export type TransitionGuard = 'chart' | 'inspector' | null
+export type TransitionGuard = 'chart' | 'inspector' | 'annotation' | null
 export type TransitionDecision = 'apply' | 'discard' | 'stay'
 export interface TransitionOptions {
   /** Rejects a transition that needs a draft choice when its confirmation has already been reviewed. */
@@ -322,6 +323,7 @@ export interface CommittedOrbitCenterPosition {
 
 /** Shared SVG-coordinate view controls exposed by both map wrappers. */
 export interface MapNavigationHandle extends MapImageExporter {
+  getMapImageContextSnapshot?(): MapImageContextSnapshot | undefined
   /** Focuses the current SVG so a map-based placement can use keyboard targeting. */
   focusMap?(): void
   getViewport(): MapViewport
@@ -342,6 +344,8 @@ export interface MapNavigationHandle extends MapImageExporter {
   revealHistoryTarget?(target: MapHistoryTarget, usableRect?: SvgViewportRect): boolean
   /** Fits the surviving Cluster after a history target was removed. */
   revealHistoryCluster?(): boolean
+  /** Reveals an annotation or its owner at the current detail level. */
+  revealHistoryAnnotation?(id: string, ownerSystemId?: string): boolean
   /** Resolves after this canvas has restored its initial visit and is ready for navigation. */
   whenReady?(): Promise<boolean>
   /** Camera input generation used to abandon a pending Search frame after manual movement. */
@@ -400,7 +404,11 @@ export interface MapNavigationHandle extends MapImageExporter {
 }
 
 /** Session-only selection saved for one map visit. */
-export type MapInteractionMode = 'navigate' | 'select' | 'move'
+export type MapInteractionMode = 'navigate' | 'select' | 'move' | 'annotate' | 'move-annotation'
+
+export function isAnnotationMode(mode: MapInteractionMode): boolean {
+  return mode === 'annotate' || mode === 'move-annotation'
+}
 /** Ownership of the pointer gesture that admitted an object drop in Select mode. */
 export interface SelectMapObjectDragContext {
   readonly selectedObjectIds: readonly string[]

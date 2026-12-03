@@ -252,7 +252,8 @@ test('continuous toggles keep an explicitly empty selection separate from Inspec
 })
 
 test('continuous map removes Navigate from map tool shortcuts @pure', () => {
-  expect(mapModeForShortcut('n')).toBeNull()
+  expect(mapModeForShortcut('n')).toBe('annotations')
+  expect(mapModeForShortcut('o')).toBe('objects')
   expect(mapModeForShortcut('s')).toBe('select')
   expect(mapModeForShortcut('m')).toBe('move')
 })

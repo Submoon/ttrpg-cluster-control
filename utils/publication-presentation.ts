@@ -43,6 +43,24 @@ export function publicationPresentation(mode: PublicationMode): PublicationPrese
   return presentations[mode]
 }
 
+export function annotationPublicationStatus(playerShared: boolean, zonePublication?: PublicationMode): {
+  mode: 'hidden' | 'revealed'
+  parentBlocked: boolean
+  description: string
+} {
+  if (!playerShared) {
+    return { mode: 'hidden', parentBlocked: false, description: 'Private. Players cannot see this annotation.' }
+  }
+  const parentBlocked = zonePublication !== undefined && zonePublication !== 'revealed'
+  return {
+    mode: 'revealed',
+    parentBlocked,
+    description: parentBlocked
+      ? 'Shared. Players cannot see this annotation until its Zone is Revealed.'
+      : 'Shared. Players can see this annotation.',
+  }
+}
+
 export function publicationStatus(
   mode: PublicationMode,
   parentPublication?: PublicationMode,

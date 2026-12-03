@@ -1,6 +1,7 @@
 @import "tailwindcss";
 @import "@nuxt/ui";
 @import "./map-route-presentation.css";
+@import "./entity-inspector-layout.css";
 
 @source not "../../docs/";
 @source not "../../.scratch/";

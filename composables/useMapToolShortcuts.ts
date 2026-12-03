@@ -1,7 +1,9 @@
 import { onBeforeUnmount, onMounted } from 'vue'
 import type { MapInteractionMode } from './editor-workflows/types'
+import { isAnnotationMode } from './editor-workflows/types'
 
-type MapToolMode = Extract<MapInteractionMode, 'select' | 'move'>
+type MapToolMode = Exclude<MapInteractionMode, 'navigate'>
+type MapCategory = 'objects' | 'annotations'
 
 interface MapToolShortcutOptions {
   workspaceEnabled(): boolean
@@ -16,12 +18,14 @@ interface MapToolShortcutOptions {
 }
 
 const mapRootSelector = 'svg.continuous-warden-map-svg'
-const mapMarkSelector = '.cluster-system-node, .cluster-route, .continuous-warden-object, .continuous-warden-orbit-target'
+const mapMarkSelector = '.cluster-system-node, .cluster-route, .continuous-warden-object, .continuous-warden-orbit-target, .annotation-interactive-mark, .annotation-edit-handle'
 
-export function mapModeForShortcut(key: string): MapToolMode | null {
+export function mapModeForShortcut(key: string): 'select' | 'move' | MapCategory | null {
   switch (key) {
     case 's': return 'select'
     case 'm': return 'move'
+    case 'o': return 'objects'
+    case 'n': return 'annotations'
     default: return null
   }
 }
@@ -52,15 +56,20 @@ export function useMapToolShortcuts(options: MapToolShortcutOptions): { isMapInp
     if (mode) void changeModeAndPreserveMapFocus(mode)
   }
 
-  async function changeModeAndPreserveMapFocus(mode: MapToolMode): Promise<void> {
+  async function changeModeAndPreserveMapFocus(mode: NonNullable<ReturnType<typeof mapModeForShortcut>>): Promise<void> {
     const contextKey = options.activeMapKey()
     const modeBefore = options.mapMode()
     const addWasActive = options.addIntentActive()
-    await options.changeMapMode(mode)
+    const targetMode = mode === 'objects' ? 'select'
+      : mode === 'annotations' ? 'annotate'
+      : isAnnotationMode(modeBefore) ? (mode === 'select' ? 'annotate' : 'move-annotation') : mode
+    await options.changeMapMode(targetMode)
 
-    const modeWasAccepted = options.mapMode() === mode && !options.addIntentActive()
-    if (!modeWasAccepted || (modeBefore === mode && !addWasActive)
-      || document.activeElement !== document.body || !document.hasFocus()
+    const modeWasAccepted = options.mapMode() === targetMode && !options.addIntentActive()
+    const focused = document.activeElement
+    if (!modeWasAccepted || (modeBefore === targetMode && !addWasActive)
+      || (focused !== document.body && !focused?.closest('[inert], .continuous-warden-entity-layers[aria-hidden="true"]'))
+      || !document.hasFocus()
       || options.activeMapKey() !== contextKey) return
     options.focusActiveMap()
   }

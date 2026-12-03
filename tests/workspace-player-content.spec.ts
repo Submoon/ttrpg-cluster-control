@@ -13,6 +13,7 @@ import {
   setHeaderMapActionsOpen,
   waitForWorkspaceSaved,
   wardenMap,
+  workspaceNavigation,
 } from './helpers'
 import campaignBaselineFixture from './fixtures/workspace-data-campaign-baseline.json' with { type: 'json' }
 import { workspaceWithRouteObjects } from './support/route-objects-fixture'
@@ -126,15 +127,37 @@ test('a mixed discovery changes newly generated player links while original link
   const publicText = 'A sheltered landing basin.'
   const privateNotes = 'GM ONLY: smuggler entrance'
   const publicTitle = 'Survey chart'
+  const regionalLabel = 'Survey corridor'
+  const localLabel = 'Landing zone boundary'
   const falseLead = 'Survey cache'
   const { root } = workspaceWithRouteObjects()
   const campaign = restoreJumpClusterBackup(campaignBaselineFixture)
+  const [vesper, harrow] = campaign.cluster.systems
+  campaign.cluster.annotations = [{
+    id: 'private-source-corridor',
+    geometry: { kind: 'line', endpoints: [{ x: 350, y: 270 }, { x: 510, y: 280 }] },
+    label: regionalLabel,
+    color: '#157c9e',
+    playerShared: false,
+  }, {
+    id: 'private-source-canary',
+    geometry: { kind: 'text', anchor: { x: 520000, y: 300 } },
+    label: 'GM route annotation',
+    color: '#8b54bf',
+    playerShared: false,
+  }]
+  vesper!.annotations = [{
+    id: 'private-source-boundary',
+    geometry: { kind: 'rectangle', corners: [{ x: 200, y: 180 }, { x: 360, y: 320 }] },
+    label: localLabel,
+    color: '#287c56',
+    playerShared: true,
+  }]
   campaign.cluster.preparedDiscoveries = Array.from({ length: 30 }, (_, index) => ({
     id: `expedition-${index + 1}`,
     name: `Expedition ${index + 1} discovery`,
     changes: [],
   }))
-  const [vesper, harrow] = campaign.cluster.systems
   vesper!.publication = 'known-type'
   vesper!.objects[0]!.publication = 'hidden'
   const iria = vesper!.objects[1]!
@@ -151,6 +174,13 @@ test('a mixed discovery changes newly generated player links while original link
   await importCampaignWorkspace(page, exportJumpCluster(campaign), { width: 1440, height: 900 })
   const hierarchy = await openWorkspaceHierarchy(page)
   await hierarchy.getByRole('treeitem', { name: 'Vesper Prime', exact: true }).click()
+
+  const dock = workspaceNavigation(page)
+  await dock.getByRole('button', { name: 'Annotate map', exact: true }).click()
+  const annotationHierarchy = await openWorkspaceHierarchy(page, 'Annotation hierarchy')
+  const localAnnotationRow = annotationHierarchy.getByRole('button', { name: localLabel, exact: true })
+  await expect(localAnnotationRow).toHaveAccessibleDescription('Shared. Players cannot see this annotation until its Zone is Revealed.')
+  await dock.getByRole('button', { name: 'Objects', exact: true }).click()
 
   const chart = await openChartDetailsEditor(page)
   await chart.getByLabel('Player-facing title', { exact: true }).fill(publicTitle)
@@ -315,16 +345,42 @@ test('a mixed discovery changes newly generated player links while original link
   await expect(page.getByRole('button', { name: 'Map files', exact: true })).toBeFocused()
   await waitForWorkspaceSaved(page)
 
+  await dock.getByRole('button', { name: 'Annotate map', exact: true }).click()
+  await expect(localAnnotationRow).toHaveAccessibleDescription('Shared. Players can see this annotation.')
+  await annotationHierarchy.getByRole('button', { name: regionalLabel, exact: true }).click()
+  const annotationControls = page.getByRole('region', { name: 'Annotation details' })
+  const publish = annotationControls.getByRole('button', { name: 'Set annotation visibility to Shared', exact: true })
+  const unpublish = annotationControls.getByRole('button', { name: 'Set annotation visibility to Private', exact: true })
+  await publish.click()
+  await waitForWorkspaceSaved(page)
+  await expect(publish).toHaveAttribute('aria-pressed', 'true')
+  await unpublish.click()
+  await waitForWorkspaceSaved(page)
+  await expect(unpublish).toHaveAttribute('aria-pressed', 'true')
+  await page.getByRole('button', { name: /^Undo: Unpublish annotation/ }).click()
+  await waitForWorkspaceSaved(page)
+  await expect(publish).toHaveAttribute('aria-pressed', 'true')
+  await page.getByRole('button', { name: /^Redo: Unpublish annotation/ }).click()
+  await waitForWorkspaceSaved(page)
+  await expect(unpublish).toHaveAttribute('aria-pressed', 'true')
+  await page.getByRole('button', { name: /^Undo: Unpublish annotation/ }).click()
+  await waitForWorkspaceSaved(page)
+
   const preview = await openPlayerPreview(page)
   const closePreview = preview.getByRole('button', { name: 'Close player preview', exact: true })
   await expect(closePreview).toBeFocused()
   const previewMap = preview.getByRole('region', { name: 'Player-visible continuous map', exact: true })
   await expect(previewMap.locator('[data-gm-publication-admin]')).toHaveCount(0)
+  await expect(previewMap.getByText(regionalLabel, { exact: true })).toBeVisible()
+  await expect(previewMap.getByText(localLabel, { exact: true })).toHaveCount(0)
+  await expect(previewMap.getByText('GM route annotation', { exact: true })).toHaveCount(0)
   await expect(previewMap.locator('.player-discovery-addition')).toHaveCount(0)
   await expect(previewMap.getByRole('button', { name: /Jump Level 1 from/ })).toBeVisible()
   await previewMap.locator('.player-continuous-name-target')
     .and(previewMap.getByRole('button', { name: 'Inspect Vesper Prime', exact: true })).press('Enter')
   await previewMap.getByRole('button', { name: 'Center selection', exact: true }).click()
+  await expect(previewMap.getByText(localLabel, { exact: true })).toBeVisible()
+  await expect(previewMap.getByText(regionalLabel, { exact: true })).toHaveCSS('pointer-events', 'none')
   await previewMap.getByRole('button', { name: 'Inspect Iria', exact: true }).press('Enter')
   const publicInspector = preview.getByRole('region', { name: 'Player object details', exact: true })
   await expect(publicInspector).toContainText(publicText)
@@ -347,6 +403,8 @@ test('a mixed discovery changes newly generated player links while original link
   expect(json).not.toContain(falseLead)
   expect(json).toContain(publicText)
   expect(json).not.toContain(privateNotes)
+  expect(json).not.toMatch(/private-source|GM route annotation|520000/)
+  expect(document.annotations.map(annotation => annotation.label)).toEqual([regionalLabel])
 
   const url = await generateLink()
   expect(await decodePlayerShareFragment(new URL(url).hash)).toEqual(document)
@@ -371,9 +429,12 @@ test('a mixed discovery changes newly generated player links while original link
       .and(map.getByRole('button', { name: 'Inspect Vesper Prime', exact: true }))).toBeVisible()
     await expect(map.getByRole('button', { name: /Jump Level 1 from/ })).toBeVisible()
     await expect(map.getByRole('button', { name: `Inspect ${root.name}`, exact: true })).toBeVisible()
+    await expect(map.getByText(regionalLabel, { exact: true })).toBeVisible()
+    await expect(map.getByText(localLabel, { exact: true })).toHaveCount(0)
     await map.locator('.player-continuous-name-target')
       .and(map.getByRole('button', { name: 'Inspect Vesper Prime', exact: true })).press('Enter')
     await map.getByRole('button', { name: 'Center selection', exact: true }).click()
+    await expect(map.getByText(localLabel, { exact: true })).toBeVisible()
     await map.getByRole('button', { name: 'Inspect Iria', exact: true }).press('Enter')
     const sharedDetails = player.getByRole('region', { name: 'Player object details', exact: true })
     await expect(sharedDetails).toContainText(publicText)

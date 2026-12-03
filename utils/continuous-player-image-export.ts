@@ -34,6 +34,13 @@ import { playerObjectPresentation } from './player-object-presentation'
 import type { PlayerInspectionTarget } from './player-inspection'
 import { projectPlayerRouteBranch } from './player-route-branch-geometry'
 import { routeBranchShowsDetail } from './route-object-geometry'
+import {
+  annotationPaintBounds,
+  projectMapImageAnnotations,
+  type MapImageAnnotation,
+} from './map-image-annotations'
+import { annotationFillOpacity, annotationLabelBaselinePixels, annotationLabelFill, annotationLabelFontFamily, annotationLabelFontWeight, annotationOutlinePixels, annotationStrokePixels } from './map-annotation-paint'
+import { xmlSafeText } from './xml-text'
 
 const exportPadding = 24
 const routeStubLength = 60
@@ -85,16 +92,31 @@ export function serializeContinuousPlayerMapImage(
   const svgPixelScale = snapshot?.svgPixelScale ?? 1
   const scenePixelScale = camera.k * svgPixelScale
   const displayedSystems = selected ? [selected] : systems
+  const detailIds = new Set(snapshot?.detailSystemIds ?? (selected ? [selected.id] : []))
+  const clusterAnnotations = selected ? [] : projectMapImageAnnotations(document.annotations, annotationTextWidth, Infinity)
+  const zoneAnnotations = new Map(displayedSystems.flatMap(({ id, geometry, annotations }) => (
+    geometry && annotations?.length && detailIds.has(id)
+      ? [[id, projectMapImageAnnotations(annotations, annotationTextWidth, Infinity, geometry.projectLocalPoint)] as const]
+      : []
+  )))
+  const showAnnotations = (annotations: readonly MapImageAnnotation[]) => annotationsSvg(
+    snapshot ? annotationsInViewport(annotations, snapshot, scenePixelScale) : annotations,
+    scenePixelScale,
+    paint,
+  )
+  const annotationBounds = snapshot ? [] : annotationPaintBounds(
+    selected ? zoneAnnotations.get(selected.id) ?? [] : clusterAnnotations,
+    scenePixelScale,
+  )
   const publicMarkers = new Map(document.systems.map(marker => [marker.id, marker]))
   const selectedContentBounds = selected
-    ? systemInteriorBounds(selected, publicMarkers.get(selected.id))
+    ? systemInteriorBounds(selected, publicMarkers.get(selected.id)) ?? mapImageBounds(annotationBounds)
     : null
   const displayFrames = continuousSystemFrames(systems.flatMap(system => system.geometry ? [{
     id: system.id,
     anchor: system.anchor,
     envelope: system.geometry.envelope,
   }] : []))
-  const detailIds = new Set(snapshot?.detailSystemIds ?? (selected?.geometry ? [selected.id] : []))
   const descriptors = projectPlayerContinuousRouteEndpoints(document, systems, detailIds, scenePixelScale)
   const geometries = buildContinuousMapRouteGeometries(descriptors, snapshot ? {
     pixelsPerSceneUnit: scenePixelScale,
@@ -114,6 +136,7 @@ export function serializeContinuousPlayerMapImage(
     return geometry ? [{ branchId: branch.id, geometry }] : []
   })
   const baseGeometryCandidates = [
+    ...annotationBounds,
     ...(selected
       ? [selectedContentBounds, ...routes.map(route => routeStubBounds(route.stub!))]
       : displayedSystems.map(systemImageBounds)),
@@ -225,6 +248,7 @@ export function serializeContinuousPlayerMapImage(
     ...routes.map(route => selected
       ? routeStubSvg(route, routeCaptionsById.get(route.id), paint)
       : routeSvg(route, routeLabels?.get(route.id), scenePixelScale, paint)),
+    showAnnotations(clusterAnnotations),
     ...displayedSystems.map(system => systemSvg(
       system,
       selected ? undefined : displayFrames.get(system.id),
@@ -232,6 +256,7 @@ export function serializeContinuousPlayerMapImage(
       publicMarkers.get(system.id),
       scenePixelScale,
       paint,
+      showAnnotations(zoneAnnotations.get(system.id) ?? []),
       snapshot?.dimmedObjects?.systemId === system.id ? dimmed : undefined,
       !selected,
     )),
@@ -265,6 +290,54 @@ function worldLayer(content: string, camera: MapViewport | undefined): string {
   return content && camera
     ? svgElement('g', { transform: `translate(${camera.x} ${camera.y}) scale(${camera.k})` }, content)
     : content
+}
+
+function annotationTextWidth(label: string, fontSize: number): number {
+  // A full em per code point leaves room for wide fallback glyphs without requiring a browser.
+  return Array.from(label).length * fontSize
+}
+
+function annotationsInViewport(
+  annotations: readonly MapImageAnnotation[],
+  { camera, drawable }: PlayerImageViewportSnapshot,
+  scale: number,
+): MapImageAnnotation[] {
+  const left = (drawable.x - camera.x) / camera.k
+  const right = left + drawable.width / camera.k
+  const top = (drawable.y - camera.y) / camera.k
+  const bottom = top + drawable.height / camera.k
+  return annotations.filter(annotation => annotationPaintBounds([annotation], scale).some(bounds =>
+    bounds.x <= right && bounds.x + bounds.width >= left
+    && bounds.y <= bottom && bounds.y + bounds.height >= top))
+}
+
+function annotationsSvg(annotations: readonly MapImageAnnotation[], scale: number, paint: PlayerMapPaint): string {
+  if (!annotations.length) return ''
+  const marks = annotations.map(({ shape, label, color, labelMetrics }) => {
+    const geometry = shape.tag === null ? '' : [
+      svgElement(shape.tag, {
+        ...shape.attributes, fill: 'none', stroke: paint.mapBackground, 'stroke-width': annotationOutlinePixels / scale,
+      }),
+      svgElement(shape.tag, {
+        ...shape.attributes, class: shape.paintClass, fill: shape.closed ? color : 'none',
+        'fill-opacity': annotationFillOpacity, stroke: color, 'stroke-width': annotationStrokePixels / scale,
+      }),
+    ].join('')
+    const text = labelMetrics ? svgElement('text', {
+      transform: `translate(${shape.label.x} ${shape.label.y}) scale(${1 / scale})`,
+      y: annotationLabelBaselinePixels,
+      'text-anchor': shape.tag === null ? 'start' : 'middle',
+      fill: annotationLabelFill(color, paint.mapText, shape.tag === null),
+      stroke: paint.mapBackground,
+      'stroke-width': annotationOutlinePixels,
+      'paint-order': 'stroke fill',
+      'font-size': labelMetrics.fontSize,
+      'font-family': annotationLabelFontFamily,
+      'font-weight': annotationLabelFontWeight,
+    }, xml(label)) : ''
+    return svgElement('g', { class: 'map-annotation' }, geometry + text)
+  })
+  return svgElement('g', { class: 'map-annotations' }, marks.join(''))
 }
 
 function automaticNameViewport(systems: readonly PlayerContinuousSystemProjection[], bounds: MapImageBounds): MapImageBounds {
@@ -336,6 +409,7 @@ function systemSvg(
   marker: PlayerSystemMarker | undefined,
   pixelScale: number,
   paint: PlayerMapPaint,
+  annotations: string,
   dimmedObjectIds?: ReadonlySet<string>,
   showSystemAnchor = true,
 ): string {
@@ -363,7 +437,7 @@ function systemSvg(
         r: markerRadius(system), fill, stroke, 'stroke-width': unknown ? 3 : 2, ...fixedStroke,
       }) + core)
     : ''
-  const detail = detailed ? systemDetailSvg(system, marker, paint, dimmedObjectIds) : ''
+  const detail = detailed ? systemDetailSvg(system, marker, paint, annotations, dimmedObjectIds) : ''
   return svgElement('g', { class: 'player-continuous-system' }, frame + detail + anchor)
 }
 
@@ -376,6 +450,7 @@ function systemDetailSvg(
   system: PlayerContinuousSystemProjection,
   marker: PlayerSystemMarker | undefined,
   paint: PlayerMapPaint,
+  annotations: string,
   dimmedObjectIds: ReadonlySet<string> | undefined,
 ): string {
   if (!system.geometry || marker?.disclosure !== 'revealed') return ''
@@ -399,7 +474,7 @@ function systemDetailSvg(
   })
   const centers = system.geometry.orbits.filter(orbit => unoccupiedIds.has(orbit.id)).map(orbit =>
     svgElement('circle', { cx: orbit.sceneCenter.x, cy: orbit.sceneCenter.y, r: 2, fill: paint.textMuted }))
-  return svgElement('g', { class: 'player-continuous-system-detail' }, [...orbits, ...objectMarks, ...centers].join(''))
+  return svgElement('g', { class: 'player-continuous-system-detail' }, [annotations, ...orbits, ...objectMarks, ...centers].join(''))
 }
 
 function objectSvg(
@@ -629,7 +704,6 @@ function svgElement(tag: string, attributes: Record<string, string | number | un
 }
 
 function xml(value: string): string {
-  // eslint-disable-next-line no-control-regex -- XML 1.0 cannot include these characters, even as character references.
-  return value.replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\uD800-\uDFFF\uFFFE\uFFFF]/gu, '\uFFFD')
+  return xmlSafeText(value)
     .replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;')
 }

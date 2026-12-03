@@ -55,6 +55,11 @@
       :selected-route-id="props.selectedRouteId"
       :route-object-editing-id="props.routeObjectEditingId"
       :mode="props.mode"
+      :annotation-draft="props.annotationDraft"
+      :annotation-busy="props.annotationBusy"
+      :annotation-translations="annotationPreview?.kind === 'annotations' ? annotationPreview.offsets : undefined"
+      :annotation-vertex-preview="annotationPreview?.kind === 'vertex' ? annotationPreview.move : undefined"
+      :selected-annotation-ids="props.selectedAnnotationIds"
       :creation-type="props.creationType ?? null"
       :orbit-creation-preview="props.orbitCreationPreview"
       :creation-other-type="props.creationOtherType ?? null"
@@ -72,6 +77,13 @@
       :get-usable-client-rect="measureUnobstructedClientRect"
       :initial-viewport="props.initialViewport"
       touch-navigation
+      @annotation-point="(point, zoneAtPointId, ownerLocalPoint) => emit('annotation-point', point, zoneAtPointId, ownerLocalPoint)"
+      @annotation-hit="(id, toggle) => emit('annotation-hit', id, toggle)"
+      @annotation-handle="emit('annotation-handle', $event)"
+      @annotation-vertex-move="emit('annotation-vertex-move', $event)"
+      @annotation-edge="(index, near) => emit('annotation-edge', index, near)"
+      @annotation-remove-vertex="emit('annotation-remove-vertex')"
+      @finish-annotation="emit('finish-annotation')"
       @activate-system="handleSystemActivation"
       @select-object="(systemId, objectId) => emit('select-continuous-object', systemId, objectId, props.mode !== 'move')"
       @select-route-object="(routeId, objectId) => emit('select-route-object', routeId, objectId)"
@@ -194,6 +206,7 @@
 <script setup lang="ts">
 import { routeObjectTargetAt } from './maps/route-object-target'
 import type { RouteObjectPlacementRequest } from '../composables/editor-workflows/useRouteObjectPlacement'
+import type { AnnotationDraft, AnnotationVertexMove } from '../composables/editor-workflows/useMapAnnotations'
 /** Owns pointer arbitration around one stable map surface and forwards validated renderer commands. */
 import { computed, onBeforeUnmount, onMounted, nextTick, shallowRef, watch } from 'vue'
 import type {
@@ -220,6 +233,7 @@ import type {
 } from '../composables/editor-workflows/types'
 import type { WardenClusterMapPresentation, WardenSystemMapPresentation } from './maps/warden-map-presentation'
 import type { EntityCommand } from '../composables/editor-workflows/types'
+import { isAnnotationMode } from '../composables/editor-workflows/types'
 import type {
   OrbitAdjustmentInput,
   OrbitAdjustmentIntent,
@@ -273,6 +287,9 @@ const props = defineProps<{
   selectedRouteId: string | null
   routeObjectEditingId?: string
   mode: MapInteractionMode
+  annotationDraft?: AnnotationDraft | null
+  annotationBusy?: boolean
+  selectedAnnotationIds?: readonly string[]
   isObjectMoveBlocked?: (objectId: string) => boolean
   isEntityCommandBlocked?: (command: EntityCommand) => boolean
   feedbackElement?: HTMLElement | null
@@ -344,6 +361,16 @@ const emit = defineEmits<{
   'move-system': [id: string, position: Point]
   'move-unresolved-exit': [id: string, position: Point]
   'move-target': [point: Point]
+  'annotation-point': [point: Point, zoneAtPointId?: string, ownerLocalPoint?: Point]
+  'annotation-hit': [id?: string, toggle?: boolean]
+  'annotation-selection': [ids: readonly string[]]
+  'annotation-move': [offsets: ReadonlyMap<string, Point>]
+  'annotation-handle': [index: number]
+  'annotation-vertex-move': [move: AnnotationVertexMove]
+  'annotation-edge': [index: number, near?: Point]
+  'annotation-remove-vertex': []
+  'finish-annotation': []
+  'annotation-context': [id: string, point: Point]
   'move-nudge': [delta: Point]
   'cancel-map-move': []
   'cluster-target': [point: Point, systemIds: string[]]
@@ -465,7 +492,7 @@ let touchReleaseGuard: ReturnType<typeof createOwnedTouchReleaseGuard> | null = 
 let selectionRectangleGesture: {
   pointerId: number
   svg: SVGSVGElement
-  view: 'system' | 'continuous'
+  view: 'system' | 'continuous' | 'annotations'
   mapKey: string
   systemId: string | undefined
   start: Point
@@ -474,11 +501,108 @@ let selectionRectangleGesture: {
 } | null = null
 const selectionRectangle = shallowRef<{ left: number; top: number; width: number; height: number } | null>(null)
 
+type AnnotationContact = { clientX: number; clientY: number }
+type AnnotationDragTarget =
+  | { kind: 'annotations'; scales: Map<string, number> }
+  | { kind: 'vertex'; index: number; original: Point; scale: number }
+let annotationDrag: {
+  target: AnnotationDragTarget
+  contact: { kind: 'pointer' | 'touch'; id: number }
+  start: AnnotationContact
+  from: Point
+} | null = null
+const annotationPreview = shallowRef<
+  { kind: 'annotations'; offsets: ReadonlyMap<string, Point> } | { kind: 'vertex'; move: AnnotationVertexMove } | null
+>(null)
+
 function syncEditingGestureActive(): void {
-  const active = !mapDisposed && (orbitOrChildGestureActive || selectionRectangleGesture !== null)
+  const active = !mapDisposed && (orbitOrChildGestureActive || selectionRectangleGesture !== null || annotationPreview.value !== null)
   if (editingGestureActive === active) return
   editingGestureActive = active
   emit('editing-gesture-change', active)
+}
+
+function startAnnotationDrag(
+  contact: NonNullable<typeof annotationDrag>['contact'],
+  client: AnnotationContact,
+  target: EventTarget | null,
+): boolean {
+  if (annotationDrag || !isAnnotationMode(props.mode)
+    || props.annotationBusy || props.keyboardOwnedOverlayOpen || !(target instanceof Element)) return false
+  const map = continuousWardenMapRef.value
+  const from = map?.annotationScenePointFromClient(client)
+  if (!from) return false
+  let dragTarget: AnnotationDragTarget
+  const drawing = props.annotationDraft
+  if (drawing) {
+    const handle = target.closest('[data-annotation-point-index]')?.getAttribute('data-annotation-point-index')
+    if (!drawing.editingId || handle == null || drawing.selectedVertex !== Number(handle)) return false
+    const index = drawing.selectedVertex
+    const original = drawing.points[index]
+    const scale = map?.getAnnotationScales([drawing.editingId]).get(drawing.editingId)
+    if (!original || !scale) return false
+    dragTarget = { kind: 'vertex', index, original, scale }
+  } else {
+    const id = annotationIdAt(target)
+    if (!id) return false
+    const selected = props.selectedAnnotationIds ?? []
+    const ids = selected.includes(id) ? selected : props.mode === 'move-annotation' ? [id] : []
+    const scales = map?.getAnnotationScales(ids)
+    if (!scales?.size || scales.size !== ids.length) return false
+    dragTarget = { kind: 'annotations', scales }
+  }
+  annotationDrag = { target: dragTarget, contact, start: { clientX: client.clientX, clientY: client.clientY }, from }
+  return true
+}
+
+function updateAnnotationDrag(client: AnnotationContact): void {
+  const drag = annotationDrag
+  if (!drag) return
+  const threshold = drag.contact.kind === 'touch' ? MAP_TOUCH_PAN_THRESHOLD_PX : 4
+  if (!annotationPreview.value
+    && Math.hypot(client.clientX - drag.start.clientX, client.clientY - drag.start.clientY) <= threshold) return
+  const to = continuousWardenMapRef.value?.annotationScenePointFromClient(client)
+  if (!to) return
+  const dx = to.x - drag.from.x
+  const dy = to.y - drag.from.y
+  const target = drag.target
+  annotationPreview.value = target.kind === 'vertex'
+    ? {
+      kind: 'vertex',
+      move: { index: target.index, point: { x: target.original.x + dx / target.scale, y: target.original.y + dy / target.scale } },
+    }
+    : { kind: 'annotations', offsets: new Map([...target.scales].map(([id, scale]) => [id, { x: dx / scale, y: dy / scale }])) }
+  syncEditingGestureActive()
+}
+
+function cancelAnnotationDrag(): void {
+  if (!annotationDrag) return
+  if (annotationDrag.contact.kind === 'pointer') {
+    const sequence = livePointerSequences.get(annotationDrag.contact.id)
+    if (sequence) sequence.cancelledRelease = true
+  }
+  if (annotationPreview.value) holdClickSuppression()
+  annotationDrag = null
+  annotationPreview.value = null
+  syncEditingGestureActive()
+}
+
+function finishAnnotationDrag(client: AnnotationContact, event: Event, cancelled: boolean): void {
+  if (!cancelled) updateAnnotationDrag(client)
+  const preview = annotationPreview.value
+  const canDrop = !cancelled && !props.keyboardOwnedOverlayOpen
+    && continuousWardenMapRef.value?.isClientPointOnMap(client.clientX, client.clientY)
+  cancelAnnotationDrag()
+  if (!preview) return
+  if (event.cancelable) event.preventDefault()
+  event.stopImmediatePropagation()
+  if (!canDrop) return
+  if (preview.kind === 'vertex') emit('annotation-vertex-move', preview.move)
+  else emit('annotation-move', preview.offsets)
+}
+
+function annotationIdAt(target: EventTarget | null): string | undefined {
+  return target instanceof Element ? target.closest<SVGGElement>('.annotation-interactive-mark')?.dataset.annotationId : undefined
 }
 
 function setOrbitOrChildGestureActive(active: boolean): void {
@@ -492,7 +616,7 @@ function canContinueSelectionRectangle(gesture: NonNullable<typeof selectionRect
     : props.activeView === 'cluster' && props.continuousMap === true
   return gesture.svg.isConnected
     && expectedMap
-    && props.mode === 'select'
+    && (gesture.view === 'annotations' ? props.mode === 'annotate' && !props.annotationDraft && !props.annotationBusy : props.mode === 'select')
     && !props.moveTargeting
     && !props.creationType
     && !props.creationChooserOpen
@@ -501,19 +625,21 @@ function canContinueSelectionRectangle(gesture: NonNullable<typeof selectionRect
     && !props.clusterMoveTargeting
     && !props.standaloneImportPlacementEnabled
     && props.mapKey === gesture.mapKey
-    && (gesture.view === 'continuous' || props.system?.id === gesture.systemId)
+    && (gesture.view !== 'system' || props.system?.id === gesture.systemId)
 }
 
-function isSelectableMapEmptySpace(target: EventTarget | null): { svg: SVGSVGElement; canvas: HTMLElement; view: 'system' | 'continuous' } | null {
+function isSelectableMapEmptySpace(target: EventTarget | null): { svg: SVGSVGElement; view: 'system' | 'continuous' | 'annotations' } | null {
   const systemView = props.activeView === 'system'
   const continuousView = props.activeView === 'cluster' && props.continuousMap === true
-  if ((!systemView && !continuousView) || props.mode !== 'select' || props.moveTargeting
+  const annotationSelection = continuousView && props.mode === 'annotate' && !props.annotationDraft && !props.annotationBusy
+  if ((!systemView && !continuousView) || (props.mode !== 'select' && !annotationSelection) || props.moveTargeting
     || props.creationType || props.creationChooserOpen || props.clusterAddType
     || props.clusterChooserOpen || props.clusterMoveTargeting || props.standaloneImportPlacementEnabled) return null
-  if (!(target instanceof Element) || !canvasRoot.value || isMapEntityTarget(target)) return null
+  if (!(target instanceof Element) || !canvasRoot.value
+    || (annotationSelection ? annotationIdAt(target) : isMapEntityTarget(target))) return null
   const svg = target.closest<SVGSVGElement>(systemView ? 'svg.system-map-svg' : 'svg.continuous-warden-map-svg')
   return svg && canvasRoot.value.contains(svg)
-    ? { svg, canvas: canvasRoot.value, view: systemView ? 'system' : 'continuous' }
+    ? { svg, view: annotationSelection ? 'annotations' : systemView ? 'system' : 'continuous' }
     : null
 }
 
@@ -521,7 +647,7 @@ function beginSelectionRectangle(event: PointerEvent): boolean {
   if (event.pointerType === 'touch' || event.button !== 0 || !event.isPrimary
     || event.shiftKey || event.ctrlKey || event.metaKey || event.altKey) return false
   const target = isSelectableMapEmptySpace(event.target)
-  if (!target) return false
+  if (!target || (target.view === 'annotations' && props.keyboardOwnedOverlayOpen)) return false
   if (selectionRectangleGesture) finishSelectionRectangle(true)
   selectionRectangleGesture = {
     pointerId: event.pointerId,
@@ -577,7 +703,8 @@ function finishSelectionRectangle(cancelled: boolean): void {
   if (cancelled) return
   gesture.svg.focus({ preventScroll: true })
   if (!gesture.moved) {
-    void commands.navigation.replaceObjectSelection([])
+    if (gesture.view === 'annotations') emit('annotation-selection', [])
+    else void commands.navigation.replaceObjectSelection([])
     return
   }
   const rect = {
@@ -585,6 +712,10 @@ function finishSelectionRectangle(cancelled: boolean): void {
     top: Math.min(gesture.start.y, gesture.current.y),
     right: Math.max(gesture.start.x, gesture.current.x),
     bottom: Math.max(gesture.start.y, gesture.current.y),
+  }
+  if (gesture.view === 'annotations') {
+    emit('annotation-selection', continuousWardenMapRef.value?.getAnnotationIdsWithinClientRect(rect) ?? [])
+    return
   }
   const objectIds = gesture.view === 'continuous'
     ? continuousWardenMapRef.value?.getObjectIdsWithinClientRect(rect)
@@ -693,6 +824,7 @@ function onLostPointerCapture(event: PointerEvent): void {
 }
 
 function onWheelCapture(event: WheelEvent): void {
+  cancelAnnotationDrag()
   noteManualCameraInteraction()
   pendingRightClickContextMenu = null
   dismissSearchLocator()
@@ -702,6 +834,7 @@ function onWheelCapture(event: WheelEvent): void {
 function cancelMapGesture(): void { currentMap()?.cancelActiveGesture() }
 
 function cancelCanvasGesture(suppressRelease = false, cancelClusterPreview = true): void {
+  cancelAnnotationDrag()
   if (activeSystemTransferPointer) cancelSystemTransferPlacement(activeSystemTransferPointer.lease)
   else if (props.systemObjectTransferMapLease) cancelSystemTransferPlacement(props.systemObjectTransferMapLease)
   const orbitPointerId = orbitInput.pointerId()
@@ -918,6 +1051,11 @@ function onPointerDownCapture(event: PointerEvent): void {
   if (event.pointerType === 'mouse') activeMousePointerId = event.pointerId
   if (event.pointerType === 'touch') {
     orbitInput.onPointerDown(event)
+    return
+  }
+  if (event.button === 0 && !event.shiftKey && !event.ctrlKey && !event.metaKey && !event.altKey
+    && startAnnotationDrag({ kind: 'pointer', id: event.pointerId }, event, event.target)) {
+    event.stopImmediatePropagation()
     return
   }
   if (orbitInput.onPointerDown(event)) return
@@ -1190,6 +1328,10 @@ function onMouseDownCapture(event: MouseEvent): void {
   }
   publicationMenuLease?.close()
   publicationMenuLease = null
+  if (event.button === 0 && annotationDrag?.contact.kind === 'pointer') {
+    event.stopImmediatePropagation()
+    return
+  }
   if (event.button === 0 && orbitInput.hasActivePointer()) {
     event.stopImmediatePropagation()
     return
@@ -1341,6 +1483,7 @@ function isStandaloneImportMapKeyEvent(event: KeyboardEvent): boolean {
 function onWindowKeyDownCapture(event: KeyboardEvent): void {
   if (moveKeyboardTransferPreview(event)) return
   const ownsGesture = selectionRectangleGesture !== null
+    || annotationDrag !== null
     || editingGestureActive
     || activePointerPan !== null
     || touchPanStarted
@@ -1365,6 +1508,11 @@ function forwardMoveTarget(point: Point): void {
 }
 
 function onWindowPointerMove(event: PointerEvent): void {
+  if (annotationDrag?.contact.kind === 'pointer' && annotationDrag.contact.id === event.pointerId) {
+    updateAnnotationDrag(event)
+    event.stopImmediatePropagation()
+    return
+  }
   const transferPointer = activeSystemTransferPointer
   if (transferPointer?.pointerId === event.pointerId) {
     event.preventDefault()
@@ -1415,6 +1563,13 @@ function onWindowPointerMove(event: PointerEvent): void {
 }
 
 function onWindowPointerUp(event: PointerEvent): void {
+  if (annotationDrag?.contact.kind === 'pointer' && annotationDrag.contact.id === event.pointerId) {
+    if (event.type !== 'pointercancel' && event.buttons !== 0) return
+    finishAnnotationDrag(event, event, event.type === 'pointercancel')
+    livePointerSequences.delete(event.pointerId)
+    if (activeMousePointerId === event.pointerId) activeMousePointerId = null
+    return
+  }
   const transferPointer = activeSystemTransferPointer
   if (transferPointer?.pointerId === event.pointerId) {
     event.preventDefault()
@@ -1547,7 +1702,7 @@ function onContextMenuCapture(event: MouseEvent): void {
 }
 
 function publicationTargetAt(target: EventTarget | null): { target: EntityContextTarget; mark: SVGElement } | null {
-  if (props.moveTargeting || props.clusterChooserOpen
+  if (isAnnotationMode(props.mode) || props.moveTargeting || props.clusterChooserOpen
     || props.clusterMoveTargeting
     || (props.activeView === 'cluster' && props.clusterAddType != null)
     || (props.activeView === 'cluster' && props.continuousMap && props.creationType != null)
@@ -1641,6 +1796,13 @@ function showPublicationMenu(
 }
 
 function openPublicationMenu(target: EventTarget | null, point: { x: number; y: number }): boolean {
+  if (isAnnotationMode(props.mode) && !props.annotationDraft && !props.keyboardOwnedOverlayOpen && target instanceof Element) {
+    const id = target.closest('[data-annotation-id]')?.getAttribute('data-annotation-id')
+    if (id) {
+      emit('annotation-context', id, point)
+      return true
+    }
+  }
   const candidate = publicationTargetAt(target)
   if (!candidate) return false
   const lease = commands.publication.openMenu({
@@ -1676,7 +1838,7 @@ function onClickCapture(event: MouseEvent): void {
     return
   }
   // Pointer capture can retarget an owned click to the SVG rather than the original object.
-  if (event.detail > 0 && !continuousWardenMapRef.value?.ownsPointerClick() && isSelectableMapEmptySpace(event.target)) {
+  if (event.detail > 0 && props.mode === 'select' && !continuousWardenMapRef.value?.ownsPointerClick() && isSelectableMapEmptySpace(event.target)) {
     void commands.navigation.replaceObjectSelection([])
   }
 }
@@ -1711,6 +1873,8 @@ function onTouchStartCapture(event: TouchEvent): void {
   touchStart = { id: touch.identifier, x: touch.clientX, y: touch.clientY, target: event.target }
   touchPanStarted = false
   clearLongPress()
+  const draggingAnnotation = startAnnotationDrag({ kind: 'touch', id: touch.identifier }, touch, event.target)
+  if (draggingAnnotation) event.stopImmediatePropagation()
   if (hasMapAddIntent()) {
     if (!isMapEntityTarget(event.target)) return
     const touchId = touch.identifier
@@ -1725,21 +1889,26 @@ function onTouchStartCapture(event: TouchEvent): void {
   const selectionToggleObjectId = props.mode === 'select'
     ? continuousObjectSelectionTarget(event.target)
     : null
-  if (selectionToggleObjectId) {
+  const selectionToggleAnnotationId = props.mode === 'annotate' && !props.annotationDraft
+    && !props.annotationBusy && !props.keyboardOwnedOverlayOpen ? annotationIdAt(event.target) : undefined
+  if (selectionToggleObjectId || selectionToggleAnnotationId) {
     const touchId = touch.identifier
     longPressTimer = setTimeout(() => {
       const contact = touchStart
       if (!contact || contact.id !== touchId) return
       longPressTimer = undefined
       const touchPointerId = touchReleaseGuard?.pointerIdForTouch(touchId) ?? null
+      cancelAnnotationDrag()
       cancelMapGesture()
       touchReleaseGuard?.arm({ touchId, pointerId: touchPointerId, x: contact.x, y: contact.y })
       holdClickSuppression()
-      void commands.navigation.toggleObjectSelection(selectionToggleObjectId)
+      if (selectionToggleAnnotationId) emit('annotation-hit', selectionToggleAnnotationId, true)
+      else if (selectionToggleObjectId) void commands.navigation.toggleObjectSelection(selectionToggleObjectId)
       touchStart = null
     }, 560)
     return
   }
+  if (draggingAnnotation) return
   if (props.mode !== 'navigate' && props.mode !== 'move') return
   const touchId = touch.identifier
   longPressTimer = setTimeout(() => {
@@ -1768,6 +1937,15 @@ function onTouchStartCapture(event: TouchEvent): void {
 }
 
 function onTouchMoveCapture(event: TouchEvent): void {
+  if (annotationDrag?.contact.kind === 'touch' && event.touches[0]?.identifier === annotationDrag.contact.id) {
+    updateAnnotationDrag(event.touches[0])
+    if (annotationPreview.value) {
+      clearLongPress()
+      if (event.cancelable) event.preventDefault()
+    }
+    event.stopImmediatePropagation()
+    return
+  }
   if (orbitInput.onTouchMoveCapture(event)) return
   if (event.touches.length > 1) {
     clearLongPress()
@@ -1792,6 +1970,15 @@ function onTouchMoveCapture(event: TouchEvent): void {
 }
 
 function onTouchEndCapture(event: TouchEvent): void {
+  if (annotationDrag?.contact.kind === 'touch') {
+    const touch = Array.from(event.changedTouches).find(candidate => candidate.identifier === annotationDrag?.contact.id)
+    if (touch) {
+      clearLongPress()
+      touchStart = null
+      finishAnnotationDrag(touch, event, event.type === 'touchcancel')
+      return
+    }
+  }
   if (transferTouchContact
     && Array.from(event.changedTouches).some(touch => touch.identifier === transferTouchContact?.touchId)) {
     transferTouchContact = null
@@ -2015,6 +2202,12 @@ function revealHistoryCluster(): boolean {
   return continuousWardenMapRef.value?.revealHistoryCluster(usableRect) ?? false
 }
 
+function revealHistoryAnnotation(id: string, ownerSystemId?: string): boolean {
+  const map = continuousWardenMapRef.value
+  const usableRect = measureUnobstructedViewport()
+  return map && usableRect ? map.revealHistoryAnnotation(id, ownerSystemId, usableRect) : false
+}
+
 function whenReady(): Promise<boolean> {
   return mapReadinessResult === undefined ? mapReadiness : Promise.resolve(mapReadinessResult)
 }
@@ -2130,6 +2323,11 @@ watch(() => props.mode, () => {
   publicationMenuLease = null
   cancelCanvasGesture(true)
 }, { flush: 'sync' })
+watch(
+  [() => props.workspace, () => props.mapKey, () => props.activeView, () => props.annotationDraft, () => props.selectedAnnotationIds, () => props.keyboardOwnedOverlayOpen],
+  cancelAnnotationDrag,
+  { flush: 'sync' },
+)
 watch(() => props.standaloneImportPlacementEnabled, (enabled, wasEnabled) => {
   if (!wasEnabled || enabled) return
   clearLongPress()
@@ -2201,6 +2399,7 @@ defineExpose({
     return currentMap()?.exportImage(format, palette)
       ?? Promise.reject(new Error('The map is not ready to export.'))
   },
+  getMapImageContextSnapshot: () => continuousWardenMapRef.value?.getMapImageContextSnapshot(),
   getImageContextKey: (scope?: MapImageScope | null) => continuousWardenMapRef.value?.getImageContextKey(scope ?? null) ?? '',
   getViewport: () => currentMap()?.getViewport() ?? { x: 0, y: 0, k: 1 },
   getMinimumZoomScale: () => props.activeView === 'cluster'
@@ -2219,6 +2418,7 @@ defineExpose({
     return currentMap()?.revealHistoryTarget?.(target, usableRect) ?? false
   },
   revealHistoryCluster,
+  revealHistoryAnnotation,
   whenReady,
   frameSearchTarget,
   isSystemTransferDestination,

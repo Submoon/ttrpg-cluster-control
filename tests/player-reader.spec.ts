@@ -108,6 +108,12 @@ test('the default player reader opens shared links and files with one camera and
   }
   Object.assign(harborWorld, { markerColor: '#A13B7C' })
   Object.assign(publicStation, { markerColor: '#35A7C2' })
+  publicSystem.annotations.push({
+    id: 'annotation-1',
+    geometry: { kind: 'line', endpoints: [{ x: 30, y: 440 }, { x: 410, y: 440 }] },
+    label: 'Survey boundary <east>',
+    color: '#D122EF',
+  })
   document.systems.push({
     id: 'system-2',
     position: { x: 620, y: 360 },
@@ -118,6 +124,7 @@ test('the default player reader opens shared links and files with one camera and
   document.systems.push({
     id: 'system-3',
     position: { x: 780, y: 470 },
+    annotations: [],
     disclosure: 'revealed',
     type: 'star-system',
     label: 'Remote System',
@@ -364,6 +371,7 @@ test('the default player reader opens shared links and files with one camera and
     expect(exportedSvg).toContain(publicName)
   }
   expect(exportedSvg).toContain('fill="#A13B7C"')
+  expect(exportedSvg).toContain('Survey boundary &lt;east&gt;')
   expect(exportedSvg).not.toContain('map-search-locator')
   const jumpCaptions = await page.evaluate(source => {
     const svg = new DOMParser().parseFromString(source, 'image/svg+xml')
@@ -371,6 +379,27 @@ test('the default player reader opens shared links and files with one camera and
       .map(caption => [...caption.querySelectorAll('text')].map(line => line.textContent))
   }, exportedSvg)
   expect(jumpCaptions).toContainEqual(['Jump-3', 'Remote System'])
+  const pendingDownload = page.waitForEvent('download')
+  await imageFiles.getByRole('button', { name: 'Export Selected Zone PNG', exact: true }).click()
+  const download = await pendingDownload
+  expect(download.suggestedFilename()).toMatch(/\.png$/i)
+  const png = await readFile(await download.path())
+  expect(png.subarray(0, 8)).toEqual(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]))
+  const hasAnnotationStroke = await page.evaluate(async (bytes) => {
+    const bitmap = await createImageBitmap(new Blob([new Uint8Array(bytes)], { type: 'image/png' }))
+    try {
+      const canvas = new OffscreenCanvas(bitmap.width, bitmap.height)
+      const context = canvas.getContext('2d')
+      if (!context) throw new Error('Cannot inspect the downloaded PNG.')
+      context.drawImage(bitmap, 0, 0)
+      const pixels = context.getImageData(0, 0, bitmap.width, bitmap.height).data
+      return pixels.some((channel, index) => index % 4 === 0
+        && channel === 209 && pixels[index + 1] === 34 && pixels[index + 2] === 239 && pixels[index + 3] === 255)
+    } finally {
+      bitmap.close()
+    }
+  }, [...png])
+  expect(hasAnnotationStroke).toBe(true)
   await expect(searchLocator).toBeVisible()
   await page.getByRole('button', { name: 'Map files', exact: true }).click()
 
@@ -427,13 +456,7 @@ test('the default player reader opens shared links and files with one camera and
   expect(overviewSvg).toContain('Remote System')
   expect(overviewSvg).toContain('class="cluster-route-line"')
   expect(overviewSvg).not.toContain('Harbor World')
-  await imageFiles.getByRole('radio', { name: /^selected Zone$/i }).click()
-  const pendingDownload = page.waitForEvent('download')
-  await imageFiles.getByRole('button', { name: 'Export Selected Zone PNG', exact: true }).click()
-  const download = await pendingDownload
-  expect(download.suggestedFilename()).toMatch(/\.png$/i)
-  expect((await readFile(await download.path())).subarray(0, 8))
-    .toEqual(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]))
+  expect(overviewSvg).not.toContain('Survey boundary')
 
   await page.getByRole('button', { name: 'Filters', exact: true }).click()
   const remoteFilters = page.getByRole('dialog', { name: /^Filters(?: \(1 active criterion\))?$/ })
@@ -445,11 +468,23 @@ test('the default player reader opens shared links and files with one camera and
   await deferredSearch.getByRole('combobox').fill('Remote Echo')
   await deferredSearch.getByRole('option', { name: /Remote Echo/ }).click()
   await expect(page.getByRole('dialog', { name: 'Player details', exact: true })).toBeVisible()
-  const replacementDocument = { ...document, title: 'Replacement Reach' }
+  const replacementDocument = {
+    ...document,
+    title: 'Replacement Reach',
+    systems: [],
+    routes: [],
+    annotations: [{
+      id: 'annotation-1',
+      geometry: { kind: 'text' as const, anchor: { x: -98_000, y: 123_000 } },
+      label: 'Remote survey anchor',
+      color: '#157c9e',
+    }],
+  }
   await uploadPlayerJson(input, 'replacement-player.json', serializePlayerJson(replacementDocument))
   await expect(page.getByRole('heading', { name: 'Replacement Reach', exact: true })).toBeVisible()
   await expect(page.locator('[data-map-search-locator]')).toHaveCount(0)
   await expect(scene).toHaveCount(1)
+  await expect(system.getByText('Remote survey anchor', { exact: true })).toBeInViewport()
   await expect(system.locator('[aria-pressed="true"]')).toHaveCount(0)
   await expect(page.getByRole('dialog', { name: 'Player details', exact: true })).toBeHidden()
   await expect(system.getByRole('button', { name: 'Center selection', exact: true })).toBeDisabled()

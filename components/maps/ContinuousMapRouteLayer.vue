@@ -10,7 +10,7 @@
       :aria-description="mark.newlyVisible ? 'Newly visible or revealed in this comparison.' : undefined"
       :aria-pressed="mark.id === selectedRouteId"
       role="button"
-      tabindex="0"
+      :tabindex="interactionDisabled ? -1 : 0"
     >
       <g :transform="routeTransform">
         <path class="cluster-route-line" :d="mark.path" aria-hidden="true" />
@@ -96,6 +96,7 @@ const props = defineProps<{
   labelClearance?: ContinuousMapLabelClearance
   captionOffsets?: ReadonlyMap<string, Point>
   moveEnabled?: boolean
+  interactionDisabled?: boolean
   moveSelectedExit?: boolean
   destinationsInForeground?: boolean
   projectPaths?: boolean

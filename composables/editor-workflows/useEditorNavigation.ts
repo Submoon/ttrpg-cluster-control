@@ -8,6 +8,7 @@ import { routeContentsFor,
 } from '../../domain/workspace'
 import type { EditorUiSelection, InspectedMapTarget, useEditorUiStore } from '../../stores/editor-ui'
 import type { EntityCommand, MapHistoryTarget, MapInteractionMode, SearchPresentationSettlement, TransitionOptions } from './types'
+import { isAnnotationMode } from './types'
 import type { WorkspaceHistoryTraversalContext, WorkspaceMutationTarget } from './workspace-mutations'
 import type { useEditorMapControls } from './useEditorMapControls'
 import type { useChartNamesSession } from './useChartNamesSession'
@@ -163,6 +164,14 @@ export function useEditorNavigation(options: {
     invalidatePendingSearchReveal()
     if (options.beforeWorkspaceOperation && !await options.beforeWorkspaceOperation()) return false
     if (!isCurrent()) return false
+    const startingMode = store.mapMode
+    if (isAnnotationMode(startingMode) && mode !== startingMode) {
+      const startingStamp = navigationContextStamp()
+      const stillOwnsMode = () => isCurrent() && navigationContextStamp() === startingStamp && store.mapMode === startingMode
+      if (!await transitions.resolveTransition({
+        leaveChart: false, leaveEntitySession: false, leaveRouteSession: false,
+      }, stillOwnsMode) || !stillOwnsMode()) return false
+    }
     if (store.activeView === 'system') mapControls.systemMapRef.value?.dismissSearchLocator?.()
     store.setMode(mode)
     return true
@@ -839,10 +848,15 @@ export function useEditorNavigation(options: {
       && (action.target.kind === 'object' || action.target.kind === 'route-object') && workspaceAtSelection
       ? resolveCatalogueObjectHistoryTarget(workspaceAtSelection, action.target.id) ?? action.target
       : action.target
-    if (action.target.kind === 'field') {
+    if (action.target.kind === 'field' || action.target.kind === 'annotation') {
       const acceptedContextStamp = navigationContextStamp()
       await nextTick()
       if (workspace.value !== workspaceAtSelection || navigationContextStamp() !== acceptedContextStamp) return
+      if (action.target.kind === 'annotation' && continuousMap.value) {
+        mapControls.clusterMapRef.value?.revealHistoryAnnotation?.(
+          action.target.id, action.parent?.kind === 'system' ? action.parent.id : undefined,
+        )
+      }
       if (typeof HTMLElement !== 'undefined'
         && initiatingFocus instanceof HTMLElement
         && initiatingFocus.isConnected

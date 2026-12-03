@@ -43,6 +43,7 @@ interface WorkspaceFileActionsOptions {
   getFieldDefinitionImportConflict: (candidate: LocalWorkspace) => { message: string } | null
   resolveImportDefinitionChanges: (existingFieldIds: string[]) => Promise<boolean>
   beforeWorkspaceOperation?: () => Promise<boolean>
+  beforeStandalonePlacement?: (isCurrent: () => boolean) => Promise<boolean>
 }
 
 interface ImportReviewState {
@@ -120,6 +121,7 @@ export function useWorkspaceFiles({
   getFieldDefinitionImportConflict,
   resolveImportDefinitionChanges,
   beforeWorkspaceOperation = async () => true,
+  beforeStandalonePlacement,
 }: WorkspaceFileActionsOptions) {
   const exportError = ref('')
   const importError = ref('')
@@ -404,16 +406,22 @@ export function useWorkspaceFiles({
         abandonStaleImport(epoch)
         return
       }
+      const preparingWorkspace = workspace.value
+      if (!preparingWorkspace) {
+        abandonStaleImport(epoch)
+        return
+      }
+      let prepared = prepareJsonImport(preparingWorkspace, content)
+      if (beforeStandalonePlacement && !await beforeStandalonePlacement(() => epochIsCurrent(epoch))) {
+        if (epochIsCurrent(epoch)) clearImportReview()
+        return
+      }
       const currentWorkspace = workspace.value
-      if (!currentWorkspace) {
+      if (!epochIsCurrent(epoch) || !currentWorkspace) {
         abandonStaleImport(epoch)
         return
       }
-      const prepared = prepareJsonImport(currentWorkspace, content)
-      if (!epochIsCurrent(epoch)) {
-        abandonStaleImport(epoch)
-        return
-      }
+      if (currentWorkspace !== preparingWorkspace) prepared = prepareJsonImport(currentWorkspace, content)
       const importedSystemId = prepared.addedSystemIds[0]
       const system = prepared.workspace.cluster.systems.find(candidate => candidate.id === importedSystemId)
       const anchor = importedSystemId

@@ -4,6 +4,7 @@ import {
   centerWorkspaceSelection,
   createSingleSystemWorkspaceWithPrimaryStar,
   editMapObject,
+  exposedContinuousObjectHitPoint,
   fitWorkspaceMap,
   openWorkspaceHierarchy,
   setWorkspaceMapMode,
@@ -40,6 +41,50 @@ test('one Warden camera retains selection and focus through semantic zoom, Fit, 
   const star = wardenObjectMark(page, systemId, primaryObjectId)
   await expect(star).toBeVisible()
   await expect(scene).not.toHaveAttribute('transform', initialCamera)
+
+  const dock = workspaceNavigation(page)
+  const frame = map.locator(`.continuous-warden-system[data-system-id="${systemId}"] .continuous-warden-system-envelope`)
+  await expect(frame).toHaveClass(/is-detailed/)
+  // Measure the click against the settled detail frame after the Center animation.
+  await expect.poll(() => frame.evaluate(async (element) => {
+    if (!(element instanceof SVGRectElement)) return false
+    const before = element.getScreenCTM()?.toString()
+    await new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve())))
+    return before !== undefined && before === element.getScreenCTM()?.toString()
+  })).toBe(true)
+  await expect.poll(() => exposedContinuousObjectHitPoint(star)).not.toBeNull()
+  const coveredPoint = await exposedContinuousObjectHitPoint(star)
+  if (!coveredPoint) throw new Error('The primary Star must expose a pointer target before it is covered.')
+  await dock.getByRole('button', { name: 'Annotate map' }).click()
+  await dock.getByRole('button', { name: 'Add annotation', exact: true }).click()
+  await page.getByRole('group', { name: 'Add annotation' }).getByRole('button', { name: 'Draw rectangle', exact: true }).click()
+  const frameBefore = await frame.boundingBox()
+  if (!frameBefore) throw new Error('The Zone frame must be visible for cross-frame drawing.')
+  const firstPoint = { x: coveredPoint.x - 30, y: coveredPoint.y - 24 }
+  expect(await frame.evaluate((element, point) => {
+    if (!(element instanceof SVGRectElement)) return false
+    const matrix = element.getScreenCTM()
+    return !!matrix && element.isPointInFill(new DOMPoint(point.x, point.y).matrixTransform(matrix.inverse()))
+  }, firstPoint)).toBe(true)
+  await page.mouse.click(firstPoint.x, firstPoint.y)
+  const annotationPlacement = page.getByRole('group', { name: 'Annotation placement' })
+  await expect(annotationPlacement.getByRole('status')).toHaveText(new RegExp(`Zone.*${systemName}.*Place the opposite corner`))
+  const outsideX = frameBefore.x + frameBefore.width + 24
+  await page.mouse.click(outsideX, coveredPoint.y + 24)
+  const annotationInspector = page.getByRole('region', { name: 'Annotation details' })
+  await expect(annotationInspector).toContainText(new RegExp(`Zone.*${systemName}`))
+  await annotationInspector.getByRole('textbox', { name: 'Annotation label' }).fill('Relay belt')
+  await annotationInspector.getByRole('button', { name: 'Save annotation' }).click()
+  const annotation = map.locator('.annotation-rectangle')
+  await expect(annotation).toBeVisible()
+  const markBounds = await annotation.boundingBox()
+  expect(markBounds && markBounds.x + markBounds.width).toBeGreaterThan(frameBefore.x + frameBefore.width)
+  expect(await frame.boundingBox()).toEqual(frameBefore)
+  await dock.getByRole('button', { name: 'Objects', exact: true }).click()
+  await expect(star).toHaveAttribute('aria-pressed', 'false')
+  await page.mouse.click(coveredPoint.x, coveredPoint.y)
+  await expect(star).toHaveAttribute('aria-pressed', 'true')
+  await systemNameMark.click()
 
   await moveMode.click()
   const system = wardenSystemAnchor(page, systemId)
@@ -117,11 +162,13 @@ test('one Warden camera retains selection and focus through semantic zoom, Fit, 
   await page.mouse.move(bounds.x + bounds.width / 2, bounds.y + bounds.height / 2)
   await page.mouse.wheel(0, 1800)
   await expect(star).toHaveCount(0)
+  await expect(annotation).toHaveCount(0)
   await expect(systemNameMark.or(map).and(page.locator(':focus'))).toHaveCount(1)
   await expect(draftName).toHaveValue('Unapplied Primary')
   await expect(starRow).toHaveAttribute('aria-selected', 'true')
 
   await centerWorkspaceSelection(page)
+  await expect(annotation).toBeVisible()
   await expect(star).toHaveAttribute('aria-pressed', 'true')
   await expect(star).toHaveAccessibleName(/Unapplied Primary/)
   await expect(draftName).toHaveValue('Unapplied Primary')

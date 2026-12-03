@@ -35,6 +35,7 @@ function sourceClusterExport(options: {
   const primaryStarId = options.primaryStarId ?? 'source-primary-star'
   const fieldValue = sourceFieldValue(field)
   const alpha: StarSystem = {
+    annotations: [],
     id: 'source-alpha',
     name: 'Imported Alpha',
     publication: 'known-type',
@@ -108,6 +109,7 @@ function sourceClusterExport(options: {
     ],
   }
   const beta: StarSystem = {
+    annotations: [],
     id: 'source-beta',
     name: 'Imported Beta',
     publication: 'known-type',
@@ -128,7 +130,7 @@ function sourceClusterExport(options: {
 
   return {
     format: 'ttrpg-cluster-control-map',
-    version: 8,
+    version: 10,
     type: 'cluster',
     cluster: {
       id: 'source-cluster',
@@ -136,6 +138,7 @@ function sourceClusterExport(options: {
       playerTitle: 'Public Reach',
       preparedDiscoveries: [],
       systems: [alpha, beta],
+      annotations: [],
       routeContents: {},
       routes: [
         {
@@ -638,7 +641,7 @@ test('invalid version and foreign layout reject without changing the destination
   const destination = createLocalWorkspace('Local Reach', 'Home System')
   const before = structuredClone(destination)
   const validExport = sourceClusterExport()
-  const invalidVersion: unknown = { ...validExport, version: 999 }
+  const invalidVersion: unknown = { ...validExport, version: 1099 }
   const foreignSystemLayout: unknown = {
     ...validExport,
     layout: {
@@ -651,10 +654,10 @@ test('invalid version and foreign layout reject without changing the destination
   }
 
   expect(() => prepareJsonImport(destination, invalidVersion))
-    .toThrow('Choose a valid version 1 through 8 Jump Cluster or version 1 through 5 Zone JSON export.')
+    .toThrow('Choose a valid version 1 through 10 Jump Cluster or version 1 through 6 Zone JSON export.')
   expect(destination).toEqual(before)
   expect(() => prepareJsonImport(destination, foreignSystemLayout))
-    .toThrow('Choose a valid version 1 through 8 Jump Cluster or version 1 through 5 Zone JSON export.')
+    .toThrow('Choose a valid version 1 through 10 Jump Cluster or version 1 through 6 Zone JSON export.')
   expect(destination).toEqual(before)
 })
 

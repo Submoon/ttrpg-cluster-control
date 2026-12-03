@@ -6,7 +6,7 @@ import { rasterizeMapSvg, type MapImageFormat, type MapImagePalette } from './ma
 import { playerObjectPresentation } from './player-object-presentation'
 import { playerSystemGeometry } from './player-system-geometry'
 import type { PlayerRouteGeometry } from './player-cluster-geometry'
-import { serializeContinuousPlayerMapImage } from './continuous-player-image-export'
+import { serializeContinuousPlayerMapImage, type ContinuousPlayerImageScope } from './continuous-player-image-export'
 import { playerMapPaint, type PlayerMapPaint } from './player-map-image-paint'
 import {
   PLAYER_CLUSTER_SYSTEM_CARD_NAME_POSITION,
@@ -44,9 +44,7 @@ export async function exportPlayerMapImage(request: PlayerMapImageRequest): Prom
   }
 
   try {
-    const { svg, width, height } = request.scene.kind === 'jump-cluster'
-      ? createPublicClusterImage(request.scene.document, request.palette)
-      : createSystemImage(request.scene.document, request.scene.label, playerMapPaint(request.palette))
+    const { svg, width, height } = createPublicImage(request.scene, request.palette)
     if (!request.isCurrent()) return null
 
     const image = request.format === 'svg'
@@ -62,16 +60,25 @@ export async function exportPlayerMapImage(request: PlayerMapImageRequest): Prom
 function isFeatureless(scene: CurrentPlayerMapScene): boolean {
   return scene.kind === 'jump-cluster'
     ? !playerClusterHasPublicFeatures(scene.document)
-    : scene.document.objects.length === 0 && scene.document.orbits.length === 0
+    : scene.zone.map.objects.length === 0 && scene.zone.map.orbits.length === 0 && scene.zone.annotations.length === 0
 }
 
-function createPublicClusterImage(
-  document: PlayerClusterDocument,
+function createPublicImage(
+  scene: CurrentPlayerMapScene,
   palette: MapImagePalette,
 ): { svg: Blob; width: number; height: number } {
-  if (document.routeBranches.length === 0) return createClusterImage(document, playerMapPaint(palette))
+  const { document } = scene
+  if (scene.kind === 'star-system' && scene.zone.annotations.length === 0) {
+    return createSystemImage(scene.zone.map, scene.zone.label, playerMapPaint(palette))
+  }
+  if (scene.kind === 'jump-cluster' && document.routeBranches.length === 0 && document.annotations.length === 0) {
+    return createClusterImage(document, playerMapPaint(palette))
+  }
 
-  const { svg, width, height } = serializeContinuousPlayerMapImage(document, { scope: 'cluster' }, palette)
+  const scope: ContinuousPlayerImageScope = scene.kind === 'star-system'
+    ? { scope: 'system', systemId: scene.zone.id }
+    : { scope: 'cluster' }
+  const { svg, width, height } = serializeContinuousPlayerMapImage(document, scope, palette)
   return { svg: new Blob([svg], { type: 'image/svg+xml;charset=utf-8' }), width, height }
 }
 

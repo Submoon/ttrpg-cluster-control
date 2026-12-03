@@ -7,6 +7,7 @@ import {
   waitForWorkspaceSaved,
   wardenMap,
   wardenObjectMark,
+  workspaceZoomOutput,
 } from './helpers'
 
 test('zoom keeps the visibility badge close and Add accepts clear space beside an object @preview-smoke', async ({ page }) => {
@@ -34,7 +35,7 @@ test('zoom keeps the visibility badge close and Add accepts clear space beside a
   if (!initialHit) throw new Error('The Primary Star must be painted before zooming.')
   await page.mouse.move(initialHit.x + initialHit.width / 2, initialHit.y + initialHit.height / 2)
   await page.mouse.wheel(0, -1800)
-  await expect.poll(async () => (await hitArea.boundingBox())?.width ?? 0).toBeGreaterThan(Math.max(55, initialHit.width + 10))
+  await expect(workspaceZoomOutput(page)).toHaveText('320%')
   await expect(badge).toBeInViewport()
   const zoomedOffset = await badgeOffset()
   expect(Math.abs(zoomedOffset.x - initialOffset.x)).toBeLessThan(1)
@@ -81,7 +82,7 @@ test('the Warden selection rings stay proportional to the star glyph at high zoo
   if (!initialHit) throw new Error('The star must be painted before zooming.')
   await page.mouse.move(initialHit.x + initialHit.width / 2, initialHit.y + initialHit.height / 2)
   await page.mouse.wheel(0, -1800)
-  await expect.poll(async () => (await hitArea.boundingBox())?.width ?? 0).toBeGreaterThan(Math.max(55, initialHit.width + 10))
+  await expect(workspaceZoomOutput(page)).toHaveText('320%')
   await expect(star.locator('.continuous-warden-object-glyph')).toBeInViewport()
   const zoomedRatios = await measureRatios()
   for (const [index, initial] of initialRatios.entries()) {
