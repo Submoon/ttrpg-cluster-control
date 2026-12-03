@@ -4,7 +4,7 @@ import { fromNormalizedMapPoint } from '../domain/workspace-map-coordinates'
 import { importCampaignWorkspace } from './scenarios/campaign-workspace'
 import { workspaceWithRouteObjects } from './support/route-objects-fixture'
 import {
-  centerWorkspaceSelection, clickWardenSystemPoint, createSingleSystemWorkspaceWithPrimaryStar, deletionReviewDialog,
+  centerWorkspaceSelection, clickWardenSystemPoint, createSingleSystemWorkspaceWithPrimaryStar,
   openWorkspaceHierarchy, waitForWorkspaceSaved, waitForWorkspaceStartup, wardenMap, wardenObjectLocalPosition, wardenObjectMark,
 } from './helpers'
 
@@ -94,8 +94,6 @@ test('a clipboard selection can span a Zone and a Jump Route', async ({ context,
   await expect(routeObject).toHaveAttribute('aria-pressed', 'true')
 
   await map.focus()
-  await page.keyboard.press('Delete')
-  await expect(deletionReviewDialog(page)).toHaveCount(0)
   await page.keyboard.press('ControlOrMeta+c')
   await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toContain(station.name)
   await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toContain(root.name)

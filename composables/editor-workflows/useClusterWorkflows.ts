@@ -14,6 +14,7 @@ import type {
   TransitionOptions,
   WorkspaceDeletionReview,
 } from './types'
+import { isAnnotationMode } from './types'
 import type { RouteInspectorSession } from './useRouteInspectorSession'
 import type { WorkspaceMutationExecutor, WorkspaceMutationResult, WorkspaceMutationTarget } from './workspace-mutations'
 import { useEditorUiStore } from '../../stores/editor-ui'
@@ -80,6 +81,8 @@ export function useClusterWorkflows({
 
   function mutationTarget(target: MapDeletionTarget, clusterId: string): { target: WorkspaceMutationTarget; parent: WorkspaceMutationTarget } {
     switch (target.kind) {
+      case 'objects':
+        return { target: { kind: 'cluster', id: clusterId }, parent: { kind: 'cluster', id: clusterId } }
       case 'system':
         return {
           target: { kind: 'system', id: target.systemId },
@@ -363,6 +366,8 @@ export function useClusterWorkflows({
   }
 
   function deletionShortcutTarget(): MapDeletionTarget | null {
+    if (isAnnotationMode(store.mapMode)) return null
+    if (store.selectedObjectIds.length > 1) return { kind: 'objects', objectIds: [...store.selectedObjectIds] }
     if (continuousMap?.value) {
       const target = store.inspectedTarget
       if (target?.kind === 'route' || target?.kind === 'orbit') return target

@@ -44,3 +44,17 @@ export function updateAnnotationsById(
     },
   }
 }
+
+export function removeAnnotationsById(workspace: LocalWorkspace, ids: ReadonlySet<string>): LocalWorkspace {
+  const { cluster } = workspace
+  const keep = (marks: MapAnnotation[]) => marks.filter(mark => !ids.has(mark.id))
+  return {
+    ...workspace,
+    cluster: {
+      ...cluster,
+      annotations: keep(cluster.annotations),
+      systems: cluster.systems.map(zone => zone.annotations.some(mark => ids.has(mark.id))
+        ? { ...zone, annotations: keep(zone.annotations) } : zone),
+    },
+  }
+}
