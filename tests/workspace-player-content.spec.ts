@@ -55,11 +55,10 @@ test('reviewing a discovery lets the Warden click a new object beside an existin
     .toHaveAccessibleDescription('Newly visible or revealed in this comparison.')
   const scene = review.getByRole('group', { name: /continuous player map/ })
   const redraws = await scene.evaluate(async (svg) => {
-    const camera = svg.querySelector(':scope > g[transform]')!
     const rect = svg.getBoundingClientRect()
     let redraws = 0
     const observer = new MutationObserver(records => { redraws += records.length })
-    observer.observe(camera, { attributeFilter: ['transform'] })
+    observer.observe(svg, { attributeFilter: ['data-camera-transform'] })
     // Deliver several wheel events before the next paint, with a Vue flush between each event.
     for (let step = 0; step < 12; step += 1) {
       svg.dispatchEvent(new WheelEvent('wheel', {
@@ -98,6 +97,23 @@ test('reviewing a discovery lets the Warden click a new object beside an existin
   if (!badgeBounds) throw new Error('Iria has no rendered discovery badge.')
   await page.mouse.click(badgeBounds.x + badgeBounds.width / 2, badgeBounds.y + badgeBounds.height / 2)
   await expect(iriaMark).toHaveAttribute('aria-pressed', 'true')
+  await page.setViewportSize({ width: 2400, height: 1280 })
+  const orbit = scene.locator('.player-continuous-system-orbits ellipse').first()
+  await expect(orbit).toBeVisible()
+  const measureOrbit = () => orbit.evaluate((element) => {
+    const ellipse = element as SVGEllipseElement
+    const viewport = ellipse.ownerSVGElement!.getScreenCTM()!
+    const matrix = ellipse.getScreenCTM()!
+    return {
+      radius: ellipse.rx.baseVal.value,
+      relativeScale: Math.hypot(matrix.a, matrix.b) / Math.hypot(viewport.a, viewport.b),
+    }
+  })
+  const initialOrbit = await measureOrbit()
+  await scene.hover()
+  await page.mouse.wheel(0, -1800)
+  await expect.poll(async () => (await measureOrbit()).radius).toBeGreaterThan(initialOrbit.radius)
+  expect((await measureOrbit()).relativeScale).toBeCloseTo(1, 5)
   await review.getByRole('button', { name: 'Visible now', exact: true }).click()
   await expect(iriaMark).toHaveCount(0)
   await expect(review.locator('.player-discovery-addition')).toHaveCount(0)
