@@ -5,13 +5,13 @@ export function useOrbitalPlayback(
   readContext: () => unknown,
   active: () => boolean,
   hasMotion: () => boolean,
-  mapReducesMotion: () => boolean = () => false,
+  options: { mapReducesMotion?: () => boolean; pauseWhenHidden?: boolean } = {},
 ) {
   const elapsedMs = ref(0)
   const playing = ref(false)
   const prefersReducedMotion = ref(false)
   const ready = ref(false)
-  const reducedMotion = computed(() => prefersReducedMotion.value || mapReducesMotion())
+  const reducedMotion = computed(() => prefersReducedMotion.value || (options.mapReducesMotion?.() ?? false))
   const canPlay = computed(() => ready.value && active() && hasMotion() && !reducedMotion.value)
   const canReset = computed(() => playing.value || elapsedMs.value > 0)
   let frame: number | undefined
@@ -53,12 +53,12 @@ export function useOrbitalPlayback(
     motionPreference = window.matchMedia('(prefers-reduced-motion: reduce)')
     syncMotionPreference()
     motionPreference.addEventListener('change', syncMotionPreference)
-    window.document.addEventListener('visibilitychange', pauseWhenHidden)
+    if (options.pauseWhenHidden !== false) window.document.addEventListener('visibilitychange', pauseWhenHidden)
     ready.value = true
   })
   onBeforeUnmount(() => {
     motionPreference?.removeEventListener('change', syncMotionPreference)
-    window.document.removeEventListener('visibilitychange', pauseWhenHidden)
+    if (options.pauseWhenHidden !== false) window.document.removeEventListener('visibilitychange', pauseWhenHidden)
     pause()
   })
 

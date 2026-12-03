@@ -48,7 +48,7 @@
         :label-clearance="objectCaptionLayout.clearance"
         :caption-offsets="objectCaptionLayout.offsets"
         :move-enabled="mode === 'move' && !moveTargeting && !clusterMoveTargeting && !creationType && clusterAddType === null"
-        :move-selected-exit="props.orbitalPlaybackMs === undefined && mode === 'select' && !moveTargeting && !clusterMoveTargeting && !creationType && clusterAddType === null"
+        :move-selected-exit="mode === 'select' && !moveTargeting && !clusterMoveTargeting && !creationType && clusterAddType === null"
       />
       <!-- Keep the system-detail layer free of a camera-scale ancestor so live wheel zoom repaints its geometry at the final viewport scale. -->
       <g
@@ -811,6 +811,7 @@ const emit = defineEmits<{
   'finish-annotation': []
   'standalone-import-placement-anchor': [anchor: Point]
   'editing-gesture-change': [active: boolean]
+  'orbital-edit-start': []
   'viewport-change': [viewport: MapViewport]
 }>()
 
@@ -1024,6 +1025,7 @@ type OrbitGestureBase = {
   startClient: Point
   camera: MapViewport
   anchorDelta: Point
+  playbackOffset: Point
   projection: ContinuousWardenSystemProjection
   legacyAnchor: Point
   workspaceSnapshot: LocalWorkspace
@@ -1727,6 +1729,7 @@ function resizeFrameWithKeyboard(
   )
   event.preventDefault()
   event.stopPropagation()
+  emit('orbital-edit-start')
   if (sameFrame(frame, resized)) return true
   try {
     emit('resize-system-frame', target.systemId, systemFrameInsetsFromRect(anchorFor(projection), resized), props.workspace)
@@ -2071,11 +2074,11 @@ function isSelectedSystem(systemId: string): boolean {
 }
 
 function canResizeSystemFrame(systemId: string): boolean {
-  return props.orbitalPlaybackMs === undefined && (props.mode === 'move' || (props.mode === 'select' && isSelectedSystem(systemId)))
+  return props.mode === 'move' || (props.mode === 'select' && isSelectedSystem(systemId))
 }
 
 function canEditOrbit(systemId: string, orbitId: string): boolean {
-  return props.orbitalPlaybackMs === undefined && (props.mode === 'move' || (props.mode === 'select' && isSelectedOrbit(systemId, orbitId)))
+  return props.mode === 'move' || (props.mode === 'select' && isSelectedOrbit(systemId, orbitId))
 }
 
 function selectedOrbitIdForSystem(systemId: string): string | null {
@@ -3093,6 +3096,7 @@ function emitOrbitAdjustment(event: KeyboardEvent | WheelEvent, input: OrbitAdju
     emit('entity-command-blocked', command)
     return true
   }
+  emit('orbital-edit-start')
   emit('orbit-adjustment', input)
   return true
 }
@@ -3344,10 +3348,11 @@ function updateObjectMovePreview(drag: ActiveObjectDrag, scenePoint: Point, even
 function orbitGestureLocalPoint(gesture: OrbitGestureBase, event: PointerEvent): Point | null {
   const scenePoint = cameraPointAt(event, gesture.camera)
   if (!scenePoint) return null
-  return gesture.projection.unprojectLocalPoint({
+  const point = gesture.projection.unprojectLocalPoint({
     x: scenePoint.x - gesture.anchorDelta.x,
     y: scenePoint.y - gesture.anchorDelta.y,
   })
+  return { x: point.x - gesture.playbackOffset.x, y: point.y - gesture.playbackOffset.y }
 }
 
 function orbitGestureSourceIsCurrent(gesture: OrbitGestureBase): boolean {
@@ -3538,6 +3543,12 @@ function startOrbitGesture(
   if (!systemSnapshot || !orbitSnapshot || !scenePoint) return false
   const positions = objectPositions(systemSnapshot, systemMapGeometry(workspaceSnapshot))
   const center = orbitCenter(orbitSnapshot, positions)
+  // Orbit handles may be drawn around a moving host. Apply the pointer delta to the saved orbit.
+  const displayedProjection = orbitalPlaybackActive.value
+    ? renderedProjections.value.find(candidate => candidate.id === target.systemId)
+    : undefined
+  const displayedCenter = displayedProjection?.orbits.find(candidate => candidate.id === target.orbitId)?.center ?? center
+  const playbackOffset = { x: displayedCenter.x - center.x, y: displayedCenter.y - center.y }
   const startRadii = readOrbitRadii(systemSnapshot, orbitSnapshot, systemMapGeometry(workspaceSnapshot))
   const startRotation = orbitRotation(orbitSnapshot, systemMapGeometry(workspaceSnapshot))
   const localPointer = projection.unprojectLocalPoint({
@@ -3551,6 +3562,7 @@ function startOrbitGesture(
     startClient: { x: event.clientX, y: event.clientY },
     camera: { ...viewport.value },
     anchorDelta: { ...anchorDelta(projection) },
+    playbackOffset,
     projection,
     legacyAnchor,
     workspaceSnapshot,
@@ -3567,14 +3579,14 @@ function startOrbitGesture(
       ...common,
       kind: 'resize',
       axis: target.axis,
-      startDistance: Math.hypot(localPointer.x - center.x, localPointer.y - center.y),
+      startDistance: Math.hypot(localPointer.x - displayedCenter.x, localPointer.y - displayedCenter.y),
       previewRadii: startRadii,
     }
   } else if (target.kind === 'rotation') {
     activeOrbitGesture = {
       ...common,
       kind: 'rotation',
-      lastPointerAngle: Math.atan2(localPointer.y - center.y, localPointer.x - center.x),
+      lastPointerAngle: Math.atan2(localPointer.y - displayedCenter.y, localPointer.x - displayedCenter.x),
       previewRotation: startRotation,
     }
   } else {
@@ -3953,14 +3965,20 @@ function finishExitDrag(cancelled: boolean): void {
   if (!cancelled && drag.position !== null) emit('move-unresolved-exit', drag.routeId, drag.position)
 }
 
+function editingPointer() {
+  return activeOrbitGesture ?? activeSystemFrameResize ?? activeRouteObjectDrag ?? activeSelectedObjectDrag
+    ?? activeObjectDrag ?? activeAnchorDrag ?? activeExitDrag
+}
+
 function editingPointerId(): number | undefined {
-  return activeOrbitGesture?.pointerId
-    ?? activeSystemFrameResize?.pointerId
-    ?? activeRouteObjectDrag?.pointerId
-    ?? activeSelectedObjectDrag?.pointerId
-    ?? activeObjectDrag?.pointerId
-    ?? activeAnchorDrag?.pointerId
-    ?? activeExitDrag?.pointerId
+  return editingPointer()?.pointerId
+}
+
+function stopOrbitalPlaybackForDrag(event: PointerEvent): void {
+  if (props.orbitalPlaybackMs === undefined) return
+  const gesture = editingPointer()
+  if (gesture?.pointerId === event.pointerId
+    && hasMapDragThreshold(gesture.startClient, { x: event.clientX, y: event.clientY })) emit('orbital-edit-start')
 }
 
 function createSelectObjectDragContext(): SelectMapObjectDragContext {
@@ -4283,7 +4301,7 @@ function onPointerDownCapture(event: PointerEvent): void {
   clearOwnedGestureClickSuppression()
   takePendingMapClickTarget()
   routeDragGeneration += 1
-  if (annotationMode.value || props.orbitalPlaybackMs !== undefined) return
+  if (annotationMode.value) return
   const routeObject = routeObjectTargetAt(event.target)
   const element = svgElement.value
   if (routeObject) {
@@ -4386,6 +4404,7 @@ function onPointerMoveCapture(event: PointerEvent): void {
     annotationCursor.value = previewPoint && event.pointerType !== 'touch' && !event.buttons ? cameraPoint(event) : null
     return
   }
+  stopOrbitalPlaybackForDrag(event)
   if (activeRouteObjectDrag?.pointerId === event.pointerId) {
     updateRouteObjectDrag(activeRouteObjectDrag, event)
     return
@@ -4461,6 +4480,7 @@ function onPointerEndCapture(event: PointerEvent): void {
   if (editingPointerId() !== event.pointerId) return
   // Pointer capture retargets the event to the SVG even when chrome covers the actual release.
   const cancelled = event.type === 'pointercancel' || !isClientPointOnMap(event.clientX, event.clientY)
+  if (!cancelled) stopOrbitalPlaybackForDrag(event)
   if (activeRouteObjectDrag?.pointerId === event.pointerId) {
     const drag = activeRouteObjectDrag
     if (!cancelled) {

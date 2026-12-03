@@ -108,6 +108,7 @@
       @move-system="forwardMoveSystem"
       @move-unresolved-exit="(id, point) => emit('move-unresolved-exit', id, point)"
       @editing-gesture-change="orbitInput.setChildGestureActive"
+      @orbital-edit-start="emit('orbital-edit-start')"
       @viewport-change="emitViewport"
     />
     <ClusterMap
@@ -397,6 +398,7 @@ const emit = defineEmits<{
   'creation-drop-target': [type: SystemCreationType, candidates: SystemCreationCandidate[]]
   'cancel-creation-preview': []
   'editing-gesture-change': [active: boolean]
+  'orbital-edit-start': []
   'viewport-change': [change: { key: string; viewport: MapViewport }]
   'system-transfer-placement-preview': [preview: SystemObjectTransferMapPointerPreview]
   'system-transfer-placement-complete': [anchor: SystemObjectTransferMapAnchor]
@@ -565,6 +567,7 @@ function updateAnnotationDrag(client: AnnotationContact): void {
     && Math.hypot(client.clientX - drag.start.clientX, client.clientY - drag.start.clientY) <= threshold) return
   const to = continuousWardenMapRef.value?.annotationScenePointFromClient(client)
   if (!to) return
+  if (!annotationPreview.value && props.orbitalPlaybackMs !== undefined) emit('orbital-edit-start')
   const dx = to.x - drag.from.x
   const dy = to.y - drag.from.y
   const target = drag.target
@@ -984,7 +987,6 @@ function continuousObjectSelectionTarget(target: EventTarget | null): string | n
 }
 
 function isSelectedContinuousObjectDrag(event: PointerEvent): boolean {
-  if (props.orbitalPlaybackMs !== undefined) return false
   return canStartSelectedObjectDrag(
     event,
     continuousObjectSelectionTarget(event.target),
@@ -999,14 +1001,14 @@ function isInspectedSystem(systemId: string): boolean {
 }
 
 function canEditMapOrbit(systemId: string | undefined, orbitId: string): boolean {
-  return props.orbitalPlaybackMs === undefined && (props.mode === 'move'
+  return props.mode === 'move'
     || (props.mode === 'select' && props.continuousMap === true && props.activeView === 'cluster'
       && props.inspectedTarget?.kind === 'orbit' && props.inspectedTarget.systemId === systemId
-      && props.inspectedTarget.orbitId === orbitId))
+      && props.inspectedTarget.orbitId === orbitId)
 }
 
 function isSelectedContinuousEditPress(event: PointerEvent): boolean {
-  if (props.orbitalPlaybackMs !== undefined || props.mode !== 'select' || !props.continuousMap || props.activeView !== 'cluster'
+  if (props.mode !== 'select' || !props.continuousMap || props.activeView !== 'cluster'
     || event.button !== 0 || !event.isPrimary || event.shiftKey || event.ctrlKey || event.metaKey || event.altKey
     || hasMapAddIntent() || props.moveTargeting || props.clusterMoveTargeting || props.clusterChooserOpen
     || props.keyboardOwnedOverlayOpen || !(event.target instanceof Element)) return false
