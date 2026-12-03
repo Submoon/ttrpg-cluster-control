@@ -523,6 +523,7 @@
                     @annotation-remove-vertex="annotations.removeVertex"
                     @finish-annotation="annotations.finish"
                     @annotation-context="openAnnotationMenu"
+                    @delete-annotations="annotations.removeSelected"
                     @map-clipboard="handleMapClipboard"
                     @select-cluster-system="selectClusterSystem"
                     @move-select-cluster-system="selectClusterSystem($event, false)"
@@ -761,6 +762,7 @@
           :clipboard-request="clipboardMenuRequest"
           :copy-available="clipboardMenuSelection !== null"
           :paste-available="clipboardMenuRequest !== null || publicationMenuRequest?.source === 'map'"
+          :delete-label="mapMenuDeletionTarget?.kind === 'objects' ? 'Delete selection' : mapMenuDeletionTarget ? 'Delete' : undefined"
           :current-mode="publicationMenuMode"
           :route-shared="publicationMenuRouteShared"
           :empty-orbit="publicationMenuOrbitObjects?.length === 0"
@@ -899,11 +901,11 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, toRaw,
 import { useWardenDisplayPreferences } from '../composables/useWardenDisplayPreferences'
 import type { MapViewport } from '../utils/map-zoom'
 import type { DropdownMenuItem } from '@nuxt/ui'
-import { catalogueTypes, projectPlayerCluster, routeContentsFor, type CatalogueObjectTransferReview, type CatalogueTransferSource, type CatalogueSubtype, type JumpRoute, type LocalWorkspace, type ObjectFamily, type Point, type SystemFrameInsets } from '../domain/workspace'
+import { catalogueTypes, projectPlayerCluster, resolveCatalogueObjectHistoryTarget, routeContentsFor, type CatalogueObjectTransferReview, type CatalogueTransferSource, type CatalogueSubtype, type JumpRoute, type LocalWorkspace, type ObjectFamily, type Point, type SystemFrameInsets } from '../domain/workspace'
 import { projectComparablePlayerCluster, type PlayerClusterDocument } from '../domain/player-projection'
 import { validName } from '../domain/workspace-validation'
 import { currentDiscoveryChange } from '../domain/workspace-discoveries'
-import type { PreparedDiscoveryTarget } from '../domain/workspace-model'
+import type { MapDeletionTarget, PreparedDiscoveryTarget } from '../domain/workspace-model'
 import type { CurrentPlayerMapScene } from '../domain/player-scene'
 import type { EntityCommand, MapInteractionMode, SearchPresentationSettlement, SelectMapObjectDragContext, SystemCreationCandidate, SystemCreationType } from '../composables/editor-workflows/types'
 import { isAnnotationMode } from '../composables/editor-workflows/types'
@@ -1375,7 +1377,7 @@ const publicationMenuRequest = publicationControls.menuRequest
 const clipboardMenuRequest = publicationControls.clipboardMenuRequest
 const publicationContextMenu = ref<{ whenClosingFocusSettled: () => Promise<void> } | null>(null)
 let publicationMenuRevision = 0
-watch(publicationMenuRequest, () => { publicationMenuRevision += 1 }, { flush: 'sync' })
+watch([publicationMenuRequest, clipboardMenuRequest], () => { publicationMenuRevision += 1 }, { flush: 'sync' })
 const publicationBusy = publicationControls.busy
 const setRouteSharing = publicationControls.setRouteSharing
 const publicationMenuRouteShared = computed(() => {
@@ -1493,8 +1495,7 @@ async function editEntityFromMenu(): Promise<void> {
   }
 }
 
-async function closePublicationMenuForDialog() {
-  const request = publicationMenuRequest.value
+async function closeMapMenuForDialog<T>(request: T | null): Promise<T | null> {
   const current = workspace.value
   const menuRevision = publicationMenuRevision
   publicationControls.closeMenu()
@@ -1506,33 +1507,15 @@ async function closePublicationMenuForDialog() {
   await publicationContextMenu.value?.whenClosingFocusSettled()
   await nextTick()
 
-  if (publicationMenuRevision !== menuRevision + 1 || publicationMenuRequest.value !== null
+  if (publicationMenuRevision !== menuRevision + 1 || publicationMenuRequest.value !== null || clipboardMenuRequest.value !== null
     || workspace.value !== current || workspace.value.id !== workspaceId || workspace.value.cluster.id !== clusterId) return null
   return request
 }
 
 async function deleteEntityFromMenu(): Promise<void> {
-  if (deletionReview.value) {
-    publicationControls.closeMenu()
-    return
-  }
-  const request = await closePublicationMenuForDialog()
-  if (!request || deletionReview.value) return
-  const { target } = request
-  switch (target.kind) {
-    case 'system':
-      await openDeletionReview({ kind: 'system', systemId: target.id })
-      break
-    case 'object':
-      await openDeletionReview({ kind: 'object', systemId: target.systemId, objectId: target.id })
-      break
-    case 'orbit':
-      await openDeletionReview({ kind: 'orbit', systemId: target.systemId, orbitId: target.id })
-      break
-    case 'route':
-      await openDeletionReview({ kind: 'route', routeId: target.id })
-      break
-  }
+  const target = mapMenuDeletionTarget.value
+  const request = await closeMapMenuForDialog(publicationMenuRequest.value ?? clipboardMenuRequest.value)
+  if (request && target && !deletionReview.value) await openDeletionReview(target)
 }
 
 function selectPublicationMenuMode(mode: import('../domain/workspace').PublicationMode): void {
@@ -1543,7 +1526,7 @@ function selectPublicationMenuMode(mode: import('../domain/workspace').Publicati
 }
 
 async function stageDiscoveryFromMenu(destination: DiscoveryMenuDestination): Promise<void> {
-  const request = await closePublicationMenuForDialog()
+  const request = await closeMapMenuForDialog(publicationMenuRequest.value)
   if (!request || request.target.kind === 'orbit' || deletionReview.value) return
   const { kind, id } = request.target
   openDiscoveryStaging({ kind: kind === 'system' ? 'zone' : kind, id }, request.opener, destination)
@@ -3209,6 +3192,22 @@ function clipboardSelectionForObject(id: string): MapCopySelection {
   const ids = currentSelectedObjectIds()
   return { kind: 'objects', ids: ids.includes(id) ? ids : [id] }
 }
+
+const mapMenuDeletionTarget = computed<MapDeletionTarget | null>(() => {
+  const target = publicationMenuRequest.value?.target
+  if (target?.kind === 'system') return { kind: 'system', systemId: target.id }
+  if (target?.kind === 'orbit') return { kind: 'orbit', systemId: target.systemId, orbitId: target.id }
+  if (target?.kind === 'route') return { kind: 'route', routeId: target.id }
+  const selected = clipboardMenuRequest.value?.clipboard.selection
+  const objectId = target?.kind === 'object' ? target.id : selected?.kind === 'objects' ? selected.ids[0] : undefined
+  const current = workspace.value
+  if (!objectId || !current) return null
+  const ids = currentSelectedObjectIds()
+  if (ids.length > 1 && ids.includes(objectId)) return { kind: 'objects', objectIds: ids }
+  const owner = resolveCatalogueObjectHistoryTarget(current, objectId)
+  if (owner?.kind === 'route-object') return { kind: 'route-object', routeId: owner.routeId, objectId }
+  return owner ? { kind: 'object', systemId: owner.systemId, objectId } : null
+})
 
 function copyFromMapMenu(): void {
   const selection = clipboardMenuSelection.value

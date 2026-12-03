@@ -375,6 +375,7 @@ const emit = defineEmits<{
   'annotation-remove-vertex': []
   'finish-annotation': []
   'annotation-context': [id: string, point: Point]
+  'delete-annotations': []
   'map-clipboard': [event: ClipboardEvent, selection: MapCopySelection | null]
   'move-nudge': [delta: Point]
   'cancel-map-move': []
@@ -1413,6 +1414,15 @@ function onMouseUpCapture(event: MouseEvent): void {
 }
 
 function onKeyDownCapture(event: KeyboardEvent): void {
+  if (event.key === 'Delete' && !event.defaultPrevented && !event.repeat && !event.isComposing
+    && !event.ctrlKey && !event.metaKey && !event.altKey && isAnnotationMode(props.mode)
+    && !props.annotationDraft && !props.annotationBusy && !props.keyboardOwnedOverlayOpen
+    && props.selectedAnnotationIds?.length && event.target instanceof SVGElement) {
+    event.preventDefault()
+    event.stopPropagation()
+    emit('delete-annotations')
+    return
+  }
   if (!event.defaultPrevented && isStandaloneImportMapKeyEvent(event)) {
     if (event.key === 'Escape') {
       dismissSearchLocator()
