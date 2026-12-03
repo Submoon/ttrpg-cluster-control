@@ -4,6 +4,9 @@ import type { ContinuousMapRouteGeometry } from './continuous-map-route-geometry
 import { rotatedEllipseBounds } from './continuous-map-history-reveal'
 import { mapImageBounds } from './map-image-scope'
 import { pointOnRoute } from './route-object-geometry'
+import type { PlayerInspectionTarget } from './player-inspection'
+
+const MARKER_MARGIN = 22
 
 export function playerRouteBranchRoot(branch: PlayerRouteBranch) {
   return branch.map.objects.find(object => object.placement.kind === 'branch-root')!
@@ -30,14 +33,29 @@ export function projectPlayerRouteBranch(
 
 /** Includes only retained public geometry; padding leaves room for screen-fixed object marks. */
 export function playerRouteBranchBounds(projected: NonNullable<ReturnType<typeof projectPlayerRouteBranch>>) {
-  const markerMargin = 22
   return mapImageBounds([
-    ...projected.objects.map(({ point }) => ({
-      x: point.x - markerMargin,
-      y: point.y - markerMargin,
-      width: markerMargin * 2,
-      height: markerMargin * 2,
-    })),
+    ...projected.objects.map(({ point }) => markerBounds(point)),
     ...projected.orbits.map(orbit => rotatedEllipseBounds(orbit.center, orbit.radii, orbit.rotation)),
   ])!
+}
+
+export function playerRouteBranchTargetBounds(
+  projected: NonNullable<ReturnType<typeof projectPlayerRouteBranch>>,
+  target: PlayerInspectionTarget,
+) {
+  if (target.kind === 'object') {
+    const marker = projected.objects.find(({ object }) => object.id === target.id)
+    return marker && markerBounds(marker.point)
+  }
+  const orbit = projected.orbits.find(orbit => orbit.id === target.id)
+  return orbit && rotatedEllipseBounds(orbit.center, orbit.radii, orbit.rotation)
+}
+
+function markerBounds(point: Point) {
+  return {
+    x: point.x - MARKER_MARGIN,
+    y: point.y - MARKER_MARGIN,
+    width: MARKER_MARGIN * 2,
+    height: MARKER_MARGIN * 2,
+  }
 }

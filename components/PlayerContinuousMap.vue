@@ -27,13 +27,14 @@
     <svg
       ref="mapElement"
       class="player-continuous-map-scene"
+      :data-camera-transform="sceneTransform"
       role="group"
       :aria-label="`${props.document.title} continuous player map`"
       aria-keyshortcuts="ArrowUp ArrowDown ArrowLeft ArrowRight + - 0"
       viewBox="0 0 960 560"
       preserveAspectRatio="xMidYMid meet"
       tabindex="0"
-      @click.capture="inspectRouteFromClick"
+      @click.capture="inspectMapFromClick"
       @keydown.capture="inspectRouteFromKeyboard"
       @keydown="handleMapKeydown"
       @contextmenu.prevent.stop
@@ -51,19 +52,17 @@
         :viewport-rect="nameViewport"
         :svg-pixel-scale="svgPixelScale"
         :label-clearance="objectCaptionLayout.clearance"
+        project-paths
         destinations-in-foreground
       />
-      <g :transform="sceneTransform">
+      <g>
         <g v-for="system in projection.systems" :key="system.id" class="player-continuous-system" :data-player-system-id="system.id">
           <rect
-            v-if="system.geometry && hasPositiveFrame(displayFrameFor(system.id))"
+            v-if="system.geometry && viewportFrames.has(system.id)"
             class="player-continuous-system-envelope"
             :class="{ 'is-detailed': detailSystemIds.has(system.id) }"
-            :x="displayFrameFor(system.id).x"
-            :y="displayFrameFor(system.id).y"
-            :width="displayFrameFor(system.id).width"
-            :height="displayFrameFor(system.id).height"
-            rx="18"
+            v-bind="viewportFrames.get(system.id)"
+            :rx="18 * camera.k"
             aria-hidden="true"
           />
 
@@ -81,11 +80,7 @@
                 v-for="orbit in system.geometry.orbits"
                 :key="orbit.id"
                 :class="{ 'player-continuous-orbit--selected': isOrbitSelected(system.id, orbit.id) }"
-                :cx="orbit.sceneCenter.x"
-                :cy="orbit.sceneCenter.y"
-                :rx="orbit.sceneRadii.horizontal"
-                :ry="orbit.sceneRadii.vertical"
-                :transform="`rotate(${orbit.rotation} ${orbit.sceneCenter.x} ${orbit.sceneCenter.y})`"
+                v-bind="viewportOrbit(orbit)"
               />
             </g>
             <g class="player-continuous-orbit-interactions">
@@ -93,11 +88,7 @@
                 v-for="orbit in system.geometry.orbits"
                 :key="`hit-${orbit.id}`"
                 class="player-continuous-orbit-hit-target"
-                :cx="orbit.sceneCenter.x"
-                :cy="orbit.sceneCenter.y"
-                :rx="orbit.sceneRadii.horizontal"
-                :ry="orbit.sceneRadii.vertical"
-                :transform="`rotate(${orbit.rotation} ${orbit.sceneCenter.x} ${orbit.sceneCenter.y})`"
+                v-bind="viewportOrbit(orbit)"
                 :aria-label="`Inspect ${orbitLabel(system, orbit.id)}`"
                 :aria-pressed="isOrbitSelected(system.id, orbit.id)"
                 :data-player-system-id="system.id"
@@ -118,8 +109,9 @@
                   { 'player-continuous-object--selected': isObjectSelected(system.id, object.id) },
                   { 'player-continuous-object--dimmed': isDimmed(system.id, object.id) },
                 ]"
-                :transform="`translate(${object.scenePosition.x} ${object.scenePosition.y})`"
+                :transform="viewportTranslation(object.scenePosition)"
                 :aria-label="`Inspect ${objectPresentation(system, object.id).label}`"
+                :aria-description="isReviewAddition(system.id, object.id) ? 'Newly visible or revealed in this comparison.' : undefined"
                 :aria-pressed="isObjectSelected(system.id, object.id)"
                 :data-player-system-id="system.id"
                 :data-player-object-id="object.id"
@@ -130,17 +122,17 @@
               >
                 <circle
                   class="player-continuous-object-hit-target"
-                  r="8"
+                  :r="objectHitRadius"
                   fill="transparent"
                   stroke="none"
                   pointer-events="all"
                   aria-hidden="true"
                 />
-                <circle v-if="objectIsUnknown(system, object.id)" class="player-continuous-object-unknown" r="4" aria-hidden="true" />
+                <circle v-if="objectIsUnknown(system, object.id)" class="player-continuous-object-unknown" :r="4 * objectTextScale" aria-hidden="true" />
                 <circle
                   v-if="objectMarkerColor(system, object.id)"
                   class="player-continuous-object-marker-outline"
-                  r="7"
+                  :r="7 * objectTextScale"
                   aria-hidden="true"
                 />
                 <g class="player-continuous-object-text" :style="{ '--map-object-text-scale': objectTextScale }">
@@ -155,43 +147,48 @@
                   <text
                     v-if="objectCaptionLayout.offsets.has(continuousMapObjectCaptionId(system.id, object.id))"
                     class="player-continuous-object-label"
-                    :x="objectCaptionLayout.offsets.get(continuousMapObjectCaptionId(system.id, object.id))!.x / camera.k"
-                    :y="objectCaptionLayout.offsets.get(continuousMapObjectCaptionId(system.id, object.id))!.y / camera.k"
+                    :x="objectCaptionLayout.offsets.get(continuousMapObjectCaptionId(system.id, object.id))!.x"
+                    :y="objectCaptionLayout.offsets.get(continuousMapObjectCaptionId(system.id, object.id))!.y"
                     text-anchor="middle"
                     aria-hidden="true"
                   >
                     {{ objectPresentation(system, object.id).label }}
                   </text>
                 </g>
+                <PlayerDiscoveryAdditionBadge
+                  v-if="isReviewAddition(system.id, object.id)"
+                  :transform="`scale(${1 / svgPixelScale}) translate(21 0)`"
+                />
               </g>
             </g>
             <circle
               v-if="props.searchLocatorObjectId && isObjectSelected(system.id, props.searchLocatorObjectId)"
               class="map-search-locator player-continuous-search-locator"
               data-map-search-locator
-              :cx="system.geometry.objects.find(object => object.id === props.searchLocatorObjectId)?.scenePosition.x"
-              :cy="system.geometry.objects.find(object => object.id === props.searchLocatorObjectId)?.scenePosition.y"
-              r="10"
+              v-bind="searchLocatorCenter(system.geometry.objects)"
+              :r="10 * camera.k"
               aria-hidden="true"
             />
             <circle
               v-for="orbit in unoccupiedOrbits(system)"
               :key="`center-${orbit.id}`"
               class="player-continuous-unoccupied-center"
-              :cx="orbit.sceneCenter.x"
-              :cy="orbit.sceneCenter.y"
-              r="2"
+              :cx="camera.x + orbit.sceneCenter.x * camera.k"
+              :cy="camera.y + orbit.sceneCenter.y * camera.k"
+              :r="2 * camera.k"
               aria-hidden="true"
             />
             </g>
 
           <g
+            v-if="!props.hideRevealedZoneMarkers || system.disclosure !== 'revealed'"
             class="player-continuous-system-anchor"
             :class="[`player-continuous-system-anchor--${system.disclosure}`, { 'is-selected': props.selectedSystemId === system.id }]"
             :transform="screenMarkTransform(system.anchor)"
             :data-player-system-id="system.id"
             :data-player-disclosure="system.disclosure"
             :aria-label="`Inspect ${system.label}`"
+            :aria-description="system.disclosure === 'unknown' && props.reviewHighlights?.zones.has(system.id) ? 'Newly visible or revealed in this comparison.' : undefined"
             :aria-pressed="props.selectedSystemId === system.id"
             role="button"
             tabindex="0"
@@ -207,10 +204,14 @@
               <circle class="player-continuous-system-revealed" r="9" aria-hidden="true" />
               <circle class="player-continuous-system-core" r="3" aria-hidden="true" />
             </template>
+            <PlayerDiscoveryAdditionBadge
+              v-if="system.disclosure === 'unknown' && props.reviewHighlights?.zones.has(system.id)"
+              transform="translate(21 0)"
+            />
           </g>
         </g>
 
-      <g class="player-continuous-name-layer" :transform="screenLayerTransform">
+      <g class="player-continuous-name-layer">
         <g
           v-for="label in systemNameLabels"
           :key="label.systemId"
@@ -219,6 +220,7 @@
           :transform="`translate(${label.x} ${label.y})`"
           :data-player-system-id="label.systemId"
           :aria-label="`Inspect ${label.name}`"
+          :aria-description="reviewZoneDescription(label.systemId)"
           :aria-pressed="props.selectedSystemId === label.systemId"
           role="button"
           tabindex="0"
@@ -245,6 +247,10 @@
             text-anchor="middle"
             aria-hidden="true"
           >{{ label.displayName }}</text>
+          <PlayerDiscoveryAdditionBadge
+            v-if="reviewZoneDescription(label.systemId)"
+            :transform="`translate(${label.width / 2} 0) scale(${1 / svgPixelScale})`"
+          />
         </g>
       </g>
       <g class="player-continuous-route-destinations" aria-hidden="true">
@@ -271,12 +277,12 @@
         v-if="props.document.routeBranches.length"
         :layers="routeBranchLayers"
         :caption-offsets="objectCaptionLayout.offsets"
-        :scene-transform="sceneTransform"
-        :camera-scale="camera.k"
+        :camera="camera"
         :svg-pixel-scale="svgPixelScale"
         :selected-branch-id="props.selectedBranchId"
         :selection="branchSelection"
         :dimmed-objects="props.dimmedBranchObjects"
+        :review-added-objects="props.reviewHighlights?.objects"
         @inspect="(branchId, target) => emit('inspect-branch', branchId, target)"
       />
     </svg>
@@ -292,7 +298,7 @@ import type { PlayerClusterDocument, PlayerObjectMarker, PlayerOrbit, PlayerSyst
 import type { PlayerUsableRectReader, PlayerInspectionTarget } from '../utils/player-inspection'
 import type { Point } from '../domain/workspace'
 import { continuousMapDestinationCaptionId, continuousMapObjectCaptionId, layoutContinuousMapObjectCaptions, type ContinuousMapObjectCaption } from '../utils/continuous-map-caption-layout'
-import { getSvgViewportRect, type SvgViewportRect } from '../utils/map-zoom'
+import { getSvgViewportRect, projectMapEllipse, projectMapPoint, type SvgViewportRect } from '../utils/map-zoom'
 import type { PlayerImageViewportSnapshot } from '../utils/continuous-player-image-export'
 import type { ContinuousMapRouteGeometry } from '../utils/continuous-map-route-geometry'
 import type { PlayerContinuousSystemProjection } from '../utils/player-continuous-map-projection'
@@ -316,7 +322,9 @@ import { centerContinuousMapRouteViewport } from '../utils/continuous-map-route-
 import { projectPlayerContinuousRouteEndpoints } from '../utils/player-continuous-route-projection'
 import ContinuousMapRouteLayer from './maps/ContinuousMapRouteLayer.vue'
 import PlayerRouteBranchLayer from './maps/PlayerRouteBranchLayer.vue'
-import { playerRouteBranchBounds, projectPlayerRouteBranch } from '../utils/player-route-branch-geometry'
+import PlayerDiscoveryAdditionBadge from './maps/PlayerDiscoveryAdditionBadge.vue'
+import type { PlayerReviewHighlights } from '../utils/player-review-highlights'
+import { playerRouteBranchBounds, playerRouteBranchTargetBounds, projectPlayerRouteBranch } from '../utils/player-route-branch-geometry'
 import { routeBranchShowsDetail } from '../utils/route-object-geometry'
 
 const props = withDefaults(defineProps<{
@@ -332,6 +340,9 @@ const props = withDefaults(defineProps<{
   dimmedObjectIds: ReadonlySet<string>
   getUsableClientRect?: PlayerUsableRectReader
   workspacePresentation?: boolean
+  preserveViewportOnDocumentChange?: boolean
+  hideRevealedZoneMarkers?: boolean
+  reviewHighlights?: PlayerReviewHighlights
 }>(), { active: true, selectedObjectId: null, selectedOrbitId: null, searchLocatorObjectId: null, workspacePresentation: false })
 
 const emit = defineEmits<{
@@ -380,7 +391,6 @@ const {
   handleMapKeydown,
   panBy,
   sceneTransform,
-  screenLayerTransform,
   setViewport,
   getUsableViewportRect,
   measureSvg,
@@ -391,7 +401,12 @@ const detailSystemIds = shallowRef<ReadonlySet<string>>(new Set())
 const detailMotion = useContinuousMapDetailMotion(detailSystemIds)
 const nameViewport = shallowRef<SvgViewportRect>(VIEWPORT)
 const scenePixelScale = computed(() => camera.value.k * svgPixelScale.value)
-const objectTextScale = computed(() => continuousMapTextScale(scenePixelScale.value, 16, 28))
+// Drawing in viewport coordinates keeps the visible SVG out of the camera's scaled layer.
+const objectTextScale = computed(() => camera.value.k * continuousMapTextScale(scenePixelScale.value, 16, 28))
+const objectHitRadius = computed(() => Math.max(12 / svgPixelScale.value, 8 * objectTextScale.value))
+const viewportFrames = computed(() => new Map([...displayFrames.value].flatMap(([id, frame]) => hasPositiveFrame(frame)
+  ? [[id, { ...projectMapPoint(frame, camera.value), width: frame.width * camera.value.k, height: frame.height * camera.value.k }] as const]
+  : [])))
 const routeDescriptors = computed(() => projectPlayerContinuousRouteEndpoints(
   props.document,
   projection.value.systems,
@@ -403,6 +418,7 @@ const routeMarks = computed(() => routeDescriptors.value.map(route => ({
   id: route.id,
   jumpLevel: route.jumpLevel,
   accessibleLabel: route.accessibleLabel,
+  newlyVisible: props.reviewHighlights?.routes.has(route.id),
   unresolved: route.unresolved,
   ...(route.destinationCaption ? { destinationCaption: route.destinationCaption } : {}),
 })))
@@ -456,16 +472,16 @@ const objectCaptionLayout = computed(() => {
     x: label.x - label.width / 2, y: label.y, width: label.width, height: label.height,
   }))
   const objects: ContinuousMapObjectCaption[] = []
-  const { x, y, k } = camera.value
-  const toViewport = (point: Point) => ({ x: x + point.x * k, y: y + point.y * k })
-  const systemUnit = objectTextScale.value * k
+  const { k } = camera.value
+  const toViewport = (point: Point) => projectMapPoint(point, camera.value)
+  const systemUnit = objectTextScale.value
   const routeUnit = 1 / svgPixelScale.value
   for (const system of projection.value.systems) {
     if (!system.geometry || !detailSystemIds.value.has(system.id)) continue
     for (const object of system.geometry.objects) {
       objects.push({
         id: continuousMapObjectCaptionId(system.id, object.id),
-        point: toViewport(object.scenePosition), radius: Math.max(8 * k, 8 * systemUnit),
+        point: toViewport(object.scenePosition), radius: isReviewAddition(system.id, object.id) ? 32 * routeUnit : objectHitRadius.value,
         unit: systemUnit, name: objectPresentation(system, object.id).label,
         selected: isObjectSelected(system.id, object.id), preferRight: true,
       })
@@ -477,7 +493,8 @@ const objectCaptionLayout = computed(() => {
       const selected = props.selectedBranchId === branchId && props.selectedObjectId === object.id
       if (object.placement.kind !== 'branch-root' && !showBranchDetail && !selected) continue
       objects.push({
-        id: continuousMapObjectCaptionId(branchId, object.id), point: toViewport(point), radius: 13 * routeUnit, unit: routeUnit,
+        id: continuousMapObjectCaptionId(branchId, object.id), point: toViewport(point),
+        radius: (isReviewAddition(branchId, object.id) ? 32 : 13) * routeUnit, unit: routeUnit,
         name: showBranchDetail ? object.label : undefined, selected,
       })
     }
@@ -504,7 +521,8 @@ watch(() => props.document, () => {
   suppressDetailFocusHandoff = true
   pendingDetailFocusHandoff = null
   detailSystemIds.value = new Set()
-  fitPlayerMap()
+  if (props.preserveViewportOnDocumentChange) updateDetailReveal(camera.value)
+  else fitPlayerMap()
   void nextTick().then(() => { suppressDetailFocusHandoff = false })
 }, { flush: 'post' })
 
@@ -551,10 +569,6 @@ onMounted(() => {
 })
 onBeforeUnmount(() => resizeObserver?.disconnect())
 
-function displayFrameFor(systemId: string): SvgViewportRect {
-  return displayFrames.value.get(systemId) ?? { x: 0, y: 0, width: 0, height: 0 }
-}
-
 function detailIsInteractive(systemId: string): boolean {
   return detailSystemIds.value.has(systemId) && detailMotion.progressFor(systemId) === 1
 }
@@ -576,6 +590,17 @@ function updateDetailReveal(nextCamera: { x: number; y: number; k: number }): vo
 
 function isObjectSelected(systemId: string, objectId: string): boolean {
   return props.selectedSystemId === systemId && props.selectedObjectId === objectId
+}
+
+function isReviewAddition(ownerId: string, objectId: string): boolean {
+  return props.reviewHighlights?.objects.get(ownerId)?.has(objectId) ?? false
+}
+
+function reviewZoneDescription(systemId: string): string | undefined {
+  if (props.reviewHighlights?.zones.has(systemId)) return 'Newly visible or revealed in this comparison.'
+  if (!detailSystemIds.value.has(systemId) && props.reviewHighlights?.objects.has(systemId)) {
+    return 'Contains newly visible or revealed objects in this comparison.'
+  }
 }
 
 function isOrbitSelected(systemId: string, orbitId: string): boolean {
@@ -659,8 +684,9 @@ function inspectOrbitFromKeyboard(event: KeyboardEvent, systemId: string, orbitI
   inspectOrbit(systemId, orbitId)
 }
 
-function inspectRouteFromClick(event: MouseEvent): void {
+function inspectMapFromClick(event: MouseEvent): void {
   if (!props.active) return
+  if (event.detail > 0 && resolveOverlappingObjectHit(event)) return
   const destinationId = event.target instanceof Element
     ? event.target.closest('[data-player-destination-route-id]')?.getAttribute('data-player-destination-route-id')
     : null
@@ -668,6 +694,41 @@ function inspectRouteFromClick(event: MouseEvent): void {
   if (!routeId || !routeDescriptors.value.some(route => route.id === routeId)) return
   if (destinationId) routeLayer.value?.focusRoute(routeId)
   emit('inspect-route', routeId)
+}
+
+/** A transparent tolerance circle must not win over a neighbouring symbol or caption. */
+function resolveOverlappingObjectHit(event: MouseEvent): boolean {
+  const map = mapElement.value
+  const target = event.target
+  if (!map || !(target instanceof Element) || !target.closest('.player-continuous-object')
+    || target.closest('.player-continuous-object-label, .player-discovery-addition')) return false
+  let winner: SVGGElement | undefined
+  let winnerIsSymbol = false
+  let distance = Infinity
+  for (const hit of map.ownerDocument.elementsFromPoint(event.clientX, event.clientY)) {
+    if (!map.contains(hit)) continue
+    const mark = hit.closest<SVGGElement>('.player-continuous-object')
+    if (!mark) continue
+    if (hit.matches('.player-continuous-object-label') || hit.closest('.player-discovery-addition')) {
+      winner = mark
+      break
+    }
+    const isSymbol = hit.matches('.player-continuous-object-glyph, .player-continuous-object-unknown')
+    if (!isSymbol && (winnerIsSymbol || !hit.matches('.player-continuous-object-hit-target'))) continue
+    const bounds = hit.getBoundingClientRect()
+    const candidateDistance = Math.hypot(bounds.x + bounds.width / 2 - event.clientX, bounds.y + bounds.height / 2 - event.clientY)
+    if ((isSymbol && !winnerIsSymbol) || candidateDistance < distance) {
+      winner = mark
+      winnerIsSymbol = isSymbol
+      distance = candidateDistance
+    }
+  }
+  const { playerSystemId, playerObjectId } = winner?.dataset ?? {}
+  if (!winner || winner.contains(target) || !playerSystemId || !playerObjectId) return false
+  event.stopPropagation()
+  winner.focus({ preventScroll: true })
+  inspectObject(playerSystemId, playerObjectId)
+  return true
 }
 
 function inspectRouteFromKeyboard(event: KeyboardEvent): void {
@@ -695,9 +756,24 @@ function inspectOrbit(systemId: string, orbitId: string): void {
   emit('inspect-orbit', systemId, orbitId)
 }
 
-function screenMarkTransform(anchor: { x: number; y: number }): string {
-  const inverseScale = 1 / Math.max(scenePixelScale.value, Number.MIN_VALUE)
-  return `translate(${anchor.x} ${anchor.y}) scale(${inverseScale})`
+function viewportTranslation(point: Point): string {
+  const { x, y } = projectMapPoint(point, camera.value)
+  return `translate(${x} ${y})`
+}
+
+function viewportOrbit(orbit: { sceneCenter: Point; sceneRadii: { horizontal: number; vertical: number }; rotation: number }) {
+  return projectMapEllipse(orbit.sceneCenter, orbit.sceneRadii, orbit.rotation, camera.value)
+}
+
+function searchLocatorCenter(objects: readonly { id: string; scenePosition: Point }[]) {
+  const object = objects.find(candidate => candidate.id === props.searchLocatorObjectId)
+  if (!object) return
+  const { x, y } = projectMapPoint(object.scenePosition, camera.value)
+  return { cx: x, cy: y }
+}
+
+function screenMarkTransform(anchor: Point): string {
+  return `${viewportTranslation(anchor)} scale(${1 / svgPixelScale.value})`
 }
 
 function centerSystem(systemId: string): boolean {
@@ -710,6 +786,7 @@ function centerSystem(systemId: string): boolean {
     width: markerMargin * 2,
     height: markerMargin * 2,
   }
+  measureSvg()
   const minimumScale = playerContinuousTargetMinimumScale(
     system,
     svgPixelScale.value,
@@ -720,7 +797,7 @@ function centerSystem(systemId: string): boolean {
 
 function centerSelection(): boolean {
   if (props.selectedRouteId) return centerRoute(props.selectedRouteId)
-  if (props.selectedBranchId) return centerBranch(props.selectedBranchId, props.document)
+  if (props.selectedBranchId) return centerBranch(props.selectedBranchId, props.document, branchSelection.value ?? undefined)
   const systemId = props.selectedSystemId
   if (!systemId) return false
   if (props.selectedObjectId) return centerTarget({ kind: 'object', id: props.selectedObjectId }, systemId)
@@ -728,12 +805,14 @@ function centerSelection(): boolean {
   return centerSystem(systemId)
 }
 
-function centerBranch(branchId: string, expectedDocument: PlayerClusterDocument): boolean {
+function centerBranch(branchId: string, expectedDocument: PlayerClusterDocument, target?: PlayerInspectionTarget): boolean {
   if (!props.active || props.document !== expectedDocument) return false
   const branch = props.document.routeBranches.find(branch => branch.id === branchId)
   if (!branch) return false
   const geometry = projectPlayerRouteBranch(branch, displayedRouteCurves.value)
-  return geometry ? frameBounds(playerRouteBranchBounds(geometry), camera.value.k) : false
+  if (!geometry) return false
+  const bounds = target ? playerRouteBranchTargetBounds(geometry, target) : playerRouteBranchBounds(geometry)
+  return bounds ? frameBounds(bounds, camera.value.k) : false
 }
 
 function routeGeometryAt(routeId: string, scale: number): ContinuousMapRouteGeometry | undefined {
@@ -771,6 +850,8 @@ function centerTarget(target: PlayerInspectionTarget, systemId: string): boolean
   if (!system?.geometry) return false
   const bounds = playerContinuousTargetBounds(system.geometry, target)
   if (!bounds) return false
+  // A review can reveal the map and frame the target before the resize observer runs.
+  measureSvg()
   const minimumScale = playerContinuousTargetMinimumScale(
     system,
     svgPixelScale.value,
@@ -881,9 +962,8 @@ defineExpose({ captureImageViewport, centerBranch, centerRoute: centerRouteForDo
   border: 1px solid var(--line-soft);
   border-radius: .35rem;
   padding: .3rem;
-  background: color-mix(in srgb, var(--panel-bg) 96%, transparent);
+  background: var(--panel-bg);
   box-shadow: 0 .35rem 1.2rem color-mix(in srgb, var(--map-bg) 45%, transparent);
-  backdrop-filter: blur(12px);
 }
 
 .player-continuous-map-scene {
@@ -967,16 +1047,17 @@ defineExpose({ captureImageViewport, centerBranch, centerRoute: centerRouteForDo
   stroke: var(--text-muted);
   stroke-width: 2;
   vector-effect: non-scaling-stroke;
+  pointer-events: all;
 }
 .player-continuous-object-glyph {
   fill: var(--text-secondary);
   font: calc(16px * var(--map-object-text-scale, 1)) Consolas, monospace;
-  pointer-events: none;
+  pointer-events: all;
 }
 .player-continuous-object-label {
   fill: var(--text-primary);
   font: calc(12px * var(--map-object-text-scale, 1)) Georgia, serif;
-  pointer-events: none;
+  pointer-events: all;
 }
 .player-continuous-object-text { pointer-events: none; }
 .player-continuous-object--dimmed .player-continuous-object-glyph,

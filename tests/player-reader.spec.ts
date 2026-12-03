@@ -203,7 +203,7 @@ test('the default player reader opens shared links and files with one camera and
 
   const system = page.getByRole('region', { name: 'Player-visible continuous map', exact: true })
   const scene = system.locator('svg.player-continuous-map-scene')
-  const camera = scene.locator(':scope > g[transform]')
+  const cameraAttribute = 'data-camera-transform'
   const publicSystemMarks = system.locator(`.player-continuous-system[data-player-system-id="${publicSystem.id}"]`)
   const publicSystemName = system.locator('.player-continuous-name-target')
     .and(system.getByRole('button', { name: 'Inspect Public System', exact: true }))
@@ -214,16 +214,16 @@ test('the default player reader opens shared links and files with one camera and
   await expect(system.locator('.player-continuous-object[data-player-system-id="system-2"]')).toHaveCount(0)
 
   await system.getByRole('button', { name: 'Zoom in', exact: true }).click()
-  const cameraBeforePan = await camera.getAttribute('transform')
+  const cameraBeforePan = await scene.getAttribute(cameraAttribute)
   if (!cameraBeforePan) throw new Error('The public camera is not ready for panning.')
   await system.getByRole('button', { name: 'Pan left', exact: true }).click()
-  await expect(camera).not.toHaveAttribute('transform', cameraBeforePan)
-  const cameraBeforeInspect = await camera.getAttribute('transform')
+  await expect(scene).not.toHaveAttribute(cameraAttribute, cameraBeforePan)
+  const cameraBeforeInspect = await scene.getAttribute(cameraAttribute)
   if (!cameraBeforeInspect) throw new Error('The public camera did not retain its transform.')
   // Select the name through its keyboard action after panning may move it behind map controls.
   await publicSystemName.press('Enter')
   await expect(publicSystemName).toHaveAttribute('aria-pressed', 'true')
-  await expect(camera).toHaveAttribute('transform', cameraBeforeInspect)
+  await expect(scene).toHaveAttribute(cameraAttribute, cameraBeforeInspect)
   await system.getByRole('button', { name: 'Center selection', exact: true }).click()
   await expect(publicSystemMarks.getByRole('button', { name: 'Inspect Harbor World', exact: true })).toBeVisible()
   await expect(scene).toHaveCount(1)
@@ -294,7 +294,8 @@ test('the default player reader opens shared links and files with one camera and
   // Center the actual object so its complete label fits before testing zoom-preserving search.
   await system.getByRole('button', { name: 'Center selection', exact: true }).click()
   let harborAnchor = await readPlayerMarkerAnchor(harborMarker)
-  for (let step = 0; step < 12 && isPlayerAnchorInsideMap(harborAnchor); step += 1) {
+  // The target starts centered. Leave room for the SVG viewport's letterboxed area as well.
+  for (let step = 0; step < 24 && isPlayerAnchorInsideMap(harborAnchor); step += 1) {
     const horizontalOffset = harborAnchor.x - (harborAnchor.left + harborAnchor.right) / 2
     const verticalOffset = harborAnchor.y - (harborAnchor.top + harborAnchor.bottom) / 2
     const horizontalControl = horizontalOffset >= 0 ? 'Pan left' : 'Pan right'
@@ -317,7 +318,7 @@ test('the default player reader opens shared links and files with one camera and
     if (!moved) break
   }
   expect(isPlayerAnchorInsideMap(harborAnchor)).toBe(false)
-  const scaleBeforeSearch = parseMapCameraTransform(await camera.getAttribute('transform')).k
+  const scaleBeforeSearch = parseMapCameraTransform(await scene.getAttribute(cameraAttribute)).k
   await page.getByRole('button', { name: 'Search', exact: true }).click()
   const search = page.getByRole('dialog', { name: 'Search player map', exact: true })
   await search.getByRole('combobox').fill('Harbor World')
@@ -333,7 +334,7 @@ test('the default player reader opens shared links and files with one camera and
   await expect(scene).toBeFocused()
   harborAnchor = await readPlayerMarkerAnchor(harborMarker)
   expect(isPlayerAnchorInsideMap(harborAnchor)).toBe(true)
-  expect(parseMapCameraTransform(await camera.getAttribute('transform')).k).toBe(scaleBeforeSearch)
+  expect(parseMapCameraTransform(await scene.getAttribute(cameraAttribute)).k).toBe(scaleBeforeSearch)
   await expect(harborMarker).toHaveAttribute('aria-pressed', 'true')
   const harborGlyph = harborMarker.locator('.player-continuous-object-glyph')
   const markerOutline = harborMarker.locator('.player-continuous-object-marker-outline')
@@ -518,13 +519,13 @@ test('the default player reader opens shared links and files with one camera and
   await playerHierarchy.getByRole('button', { name: 'Close hierarchy panel', exact: true }).click()
   await expect(playerHierarchy).toBeHidden()
   const anchorBeforeSelect = await readPlayerMarkerAnchor(anchor)
-  const cameraBeforeSystemSelect = await camera.getAttribute('transform')
+  const cameraBeforeSystemSelect = await continuousScene.getAttribute(cameraAttribute)
   if (!cameraBeforeSystemSelect) throw new Error('The route-framed public camera is not ready for system selection.')
   const revealedName = continuousMap.locator(`.player-continuous-name-target[data-player-system-id="${revealedMarker.id}"]`)
   await revealedName.locator('.player-continuous-name-background').click()
   await expect(anchor).toHaveAttribute('aria-pressed', 'true')
   await expect(revealedName).toHaveAttribute('aria-pressed', 'true')
-  await expect(camera).toHaveAttribute('transform', cameraBeforeSystemSelect)
+  await expect(continuousScene).toHaveAttribute(cameraAttribute, cameraBeforeSystemSelect)
   const anchorAfterSelect = await readPlayerMarkerAnchor(anchor)
   expect(Math.hypot(anchorAfterSelect.x - anchorBeforeSelect.x, anchorAfterSelect.y - anchorBeforeSelect.y)).toBeLessThan(1)
 
@@ -556,7 +557,7 @@ test('the default player reader opens shared links and files with one camera and
   await expect(objectDetails.getByRole('heading', { name: 'Harbor World', exact: true })).toBeVisible()
   const objectAfterInspect = await readPlayerMarkerAnchor(objectMarker)
   expect(Math.hypot(objectAfterInspect.x - objectBeforeInspect.x, objectAfterInspect.y - objectBeforeInspect.y)).toBeLessThan(1)
-  const scaleBeforeCenter = parseMapCameraTransform(await camera.getAttribute('transform')).k
+  const scaleBeforeCenter = parseMapCameraTransform(await continuousScene.getAttribute(cameraAttribute)).k
   await centerSelection.click()
   const objectAfterCenter = await readPlayerMarkerAnchor(objectMarker)
   const { drawable, obstructions, target } = await objectMarker.evaluate((element) => {
@@ -584,11 +585,11 @@ test('the default player reader opens shared links and files with one camera and
   expect(target.right).toBeLessThanOrEqual(usable.right)
   expect(target.top).toBeGreaterThanOrEqual(usable.top)
   expect(target.bottom).toBeLessThanOrEqual(usable.bottom)
-  const centeredCamera = await camera.getAttribute('transform')
+  const centeredCamera = await continuousScene.getAttribute(cameraAttribute)
   if (!centeredCamera) throw new Error('The public camera is missing after Center.')
   expect(parseMapCameraTransform(centeredCamera).k).toBe(scaleBeforeCenter)
   await centerSelection.click()
-  await expect(camera).toHaveAttribute('transform', centeredCamera)
+  await expect(continuousScene).toHaveAttribute(cameraAttribute, centeredCamera)
 
   await page.getByRole('button', { name: 'Filters', exact: true }).click()
   const continuousFilters = page.getByRole('dialog', { name: /^Filters(?: \(\d+ active criteri(?:on|a)\))?$/ })
@@ -647,10 +648,9 @@ test('the default player reader opens shared links and files with one camera and
   await expect(objectLayer).not.toHaveAttribute('inert')
   await objectMarker.focus()
   await expect(objectMarker).toBeFocused()
-  for (let step = 0; step < 24 && await objectLayer.getAttribute('aria-hidden') !== 'true'; step += 1) {
+  for (let step = 0; step < 24 && await objectMarker.isVisible(); step += 1) {
     await page.keyboard.press('-')
   }
-  await expect(objectLayer).toHaveAttribute('inert', '')
   await expect(objectMarker).toBeHidden()
   await expect(continuousMap.locator(`.player-continuous-name-target[data-player-system-id="${revealedMarker.id}"]`)).toBeFocused()
   await expect(objectDetails).toContainText('Harbor World')

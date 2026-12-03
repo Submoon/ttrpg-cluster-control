@@ -3,6 +3,8 @@
 /**
  * Domain contracts separate stable entity identity and placement from durable schematic layout.
  */
+import type { ComparablePlayerProjection } from './player-correspondence'
+
 export interface Point {
   x: number
   y: number
@@ -197,12 +199,28 @@ export interface RouteContents {
   orbits: Array<Extract<Orbit, { hostId: string }>>
 }
 
+export type PreparedDiscoveryChange = { id: string; targetLabel?: string } & (
+  | { kind: 'zone' | 'object'; publication: PublicationMode }
+  | { kind: 'route'; playerShared: boolean }
+)
+
+export type PreparedDiscoveryTarget = Pick<PreparedDiscoveryChange, 'kind' | 'id'>
+
+export interface PreparedDiscovery {
+  id: string
+  name: string
+  changes: PreparedDiscoveryChange[]
+}
+
 export interface JumpCluster {
   id: string
   name: string
   /** Player-facing title, independent from the private Jump Cluster name. */
   playerTitle: string
   systems: StarSystem[]
+  preparedDiscoveries: PreparedDiscovery[]
+  /** Private comparison reference advanced by successful link generation, independently of edit history. */
+  lastGeneratedPlayer?: ComparablePlayerProjection
   routes: JumpRoute[]
   /** Sparse contents indexed by Jump Route ID. */
   routeContents: Record<string, RouteContents>
@@ -217,7 +235,7 @@ export interface JumpPointReference {
  * Durable local campaign map; temporary view/zoom state is intentionally kept outside this shape.
  */
 export interface LocalWorkspace {
-  version: 7
+  version: 8
   id: string
   cluster: JumpCluster
   layout: {
@@ -252,7 +270,7 @@ export interface ExportedLayout {
 
 export type JumpClusterExport = {
   format: 'ttrpg-cluster-control-map'
-  version: 7
+  version: 8
   type: 'cluster'
   cluster: JumpCluster
   objectFieldSettings: ObjectFieldSettings
