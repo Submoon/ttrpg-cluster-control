@@ -48,7 +48,7 @@ test('a Warden downloads the Cluster overview and the named Zone interior', asyn
   const tools = workspaceNavigation(page)
   await tools.getByRole('button', { name: 'Annotate map' }).click()
   const annotations = await openWorkspaceHierarchy(page, 'Annotation hierarchy')
-  await annotations.getByRole('button', { name: /Private <trade> boundary/ }).press('Shift+F10')
+  await annotations.getByRole('button', { name: /^Private <trade> boundary/ }).press('Shift+F10')
   await page.getByRole('menuitem', { name: 'Edit', exact: true }).click()
   const inspector = page.getByRole('region', { name: 'Annotation details' })
   await inspector.getByRole('textbox', { name: 'Annotation label' }).fill('Unapplied trade draft')

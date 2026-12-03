@@ -27,7 +27,7 @@ Framing uses fetched `origin/main` at `ef176ef570b436c07d518077fb90a212a884694d`
 ### Map ownership and visibility
 
 - The first release supports annotations on both the Jump Cluster map and local Zone maps.
-- The first point fixes the owner for the whole drawing and displays the chosen scope. A point inside a Zone shown in detail selects that Zone. A point elsewhere selects the Jump Cluster. Later points can cross a Zone envelope without changing ownership. [ADR 0005](../../docs/adr/0005-anchor-map-annotations-to-their-owner.md) records the durable ownership rule.
+- The first point fixes the owner for the whole drawing and displays the chosen scope. A point inside a Zone shown in detail selects that Zone. A point elsewhere selects the Jump Cluster. Later points can cross a Zone envelope without changing ownership. [ADR 0006](../../docs/adr/0006-anchor-map-annotations-to-their-owner.md) records the durable ownership rule.
 - Zone annotations use Zone-local positions, follow their Zone when it moves, and appear at its detail level on Warden and player maps. They retain their full extent across the Zone boundary. Zone envelope sizing is independent of annotation geometry.
 - Jump Cluster annotations remain visible at their map positions at every zoom level, including Zone detail.
 

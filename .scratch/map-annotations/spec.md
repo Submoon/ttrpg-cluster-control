@@ -103,7 +103,7 @@ Saved annotations travel with the private data that owns them. Explicitly publis
 
 ## Further Notes
 
-The [approved framing](framing.md) records the product decisions. [ADR 0005](../../docs/adr/0005-anchor-map-annotations-to-their-owner.md) records the coordinate and ownership rule. The existing [player publication boundary](../../docs/adr/0002-player-publication-boundary.md) and [complete Jump Cluster backup decision](../../docs/adr/0003-restore-complete-jump-cluster-backups.md) also apply.
+The [approved framing](framing.md) records the product decisions. [ADR 0006](../../docs/adr/0006-anchor-map-annotations-to-their-owner.md) records the coordinate and ownership rule. The existing [player publication boundary](../../docs/adr/0002-player-publication-boundary.md) and [complete Jump Cluster backup decision](../../docs/adr/0003-restore-complete-jump-cluster-backups.md) also apply.
 
 ## Source issue
 
@@ -111,7 +111,7 @@ The [approved framing](framing.md) records the product decisions. [ADR 0005](../
 
 ## Baseline
 
-The specification uses fetched origin/main at ef176ef570b436c07d518077fb90a212a884694d. Local main and the detached worktree match that commit. The approved glossary, framing, and ADR 0005 are local planning inputs on this base.
+The specification uses fetched origin/main at ef176ef570b436c07d518077fb90a212a884694d. Local main and the detached worktree matched that commit during planning. The approved glossary, framing, and annotation ADR were local planning inputs on this base. The delivery branch integrates origin/main at 16d1d0fd, which introduced prepared discoveries.
 
 ## Resolution
 
