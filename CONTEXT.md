@@ -46,6 +46,9 @@ _Avoid_: Sequential route number, Jump-01
 An elliptical schematic path around a catalogue-object host or an unoccupied center; a hosted Orbit can be detached by replacing its object host with an unoccupied center. Equal horizontal and vertical radii form a circle, and an Orbit can contain zero or more map objects, each of which may host nested Orbits.
 _Avoid_: Centerless Orbit (the center still exists)
 
+**Static object**:
+A catalogue object that keeps its published placement during player map playback. On an Orbit, its position stays fixed relative to the Orbit as the center follows its host.
+
 **Location key**:
 A short marker linking a map object to its Warden-facing keyed description. Newly assigned keys are unique throughout the Jump Cluster; existing duplicate keys in older maps may be retained.
 
