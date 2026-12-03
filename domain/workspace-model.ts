@@ -328,6 +328,7 @@ export interface SystemObjectChanges {
 export type MapDeletionTarget =
   | { kind: 'system'; systemId: string }
   | { kind: 'object'; systemId: string; objectId: string }
+  | { kind: 'objects'; objectIds: readonly string[] }
   | { kind: 'orbit'; systemId: string; orbitId: string }
   | { kind: 'route-object'; routeId: string; objectId: string }
   | { kind: 'route'; routeId: string }

@@ -48,7 +48,10 @@ const items = computed(() => [
       onSelect: () => emit('visibility', shared),
     })),
   },
-  ...(props.selectionCount === 1 ? [{ label: 'Delete', icon: 'i-lucide-trash-2', color: 'error' as const, onSelect: () => emit('remove') }] : []),
+  ...(props.selectionCount ? [{
+    label: props.selectionCount > 1 ? 'Delete selection' : 'Delete',
+    icon: 'i-lucide-trash-2', color: 'error' as const, onSelect: () => emit('remove'),
+  }] : []),
 ])
 
 function onCloseAutoFocus(event: Event): void {
