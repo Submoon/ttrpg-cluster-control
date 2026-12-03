@@ -31,7 +31,7 @@ Retain each public object's required placement/host chain, promoting only otherw
 
 ### Orbital playback permission
 
-Project a playback permission for a retained Orbit occupant when the Warden turns off its Static setting. Apply the same rule to every retained occupant, including an otherwise Hidden host shown as an Unknown presence because another published object requires it. This lets a generic marker participate in the public orbital scene while keeping its classification and private Fields under their existing disclosure rules.
+Project a playback permission for every retained Orbit occupant unless the Warden enables Static. Apply the same rule to every retained occupant, including an otherwise Hidden host shown as an Unknown presence because another published object requires it. This lets a generic marker participate in the public orbital scene while keeping its classification and private Fields under their existing disclosure rules.
 
 The player reader derives live motion from the permission and the published geometry. The published layout remains the basis for saved locations, shared snapshots, and static images. Earlier player documents default to fixed orbital placement.
 

@@ -154,9 +154,9 @@ test('a visible route descendant publishes as an independent branch with only it
   const campaign = addCustomFieldDefinition(withSharedField, 'Origin', 'text', [], true)
   const [shared, masked] = campaign.objectFieldSettings.customFields
   campaign.cluster.routeContents[route.id]!.objects = [
-    { ...root, publication: 'hidden', isStatic: false },
+    { ...root, publication: 'hidden' },
     {
-      ...occupant, publication: 'revealed', isStatic: false, playerText: 'An echo aboard', playerFieldMasks: [masked!.id],
+      ...occupant, publication: 'revealed', playerText: 'An echo aboard', playerFieldMasks: [masked!.id],
       customFieldValues: { [shared!.id]: 'Low', [masked!.id]: 'Secret origin' },
     },
   ]
@@ -229,8 +229,8 @@ test('a Hidden required host publishes orbital motion with generic disclosure @p
   const nestedOrbitId = 'nested-orbit'
   branch.objects = [
     { ...root, publication: 'hidden' },
-    { ...occupant, publication: 'hidden', isStatic: false },
-    { ...occupant, id: 'public-descendant', locationKey: 'ECHO-2', name: 'Public Echo', publication: 'revealed',
+    { ...occupant, publication: 'hidden' },
+    { ...occupant, id: 'public-descendant', locationKey: 'ECHO-2', name: 'Public Echo', publication: 'revealed', isStatic: true,
       placement: { kind: 'orbit', orbitId: nestedOrbitId } },
   ]
   branch.orbits.push({ id: nestedOrbitId, hostId: occupant.id, order: 1 })

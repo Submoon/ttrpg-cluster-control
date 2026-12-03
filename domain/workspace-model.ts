@@ -96,7 +96,7 @@ export type ObjectPlacement =
 export interface SystemObject<P extends CataloguePlacement = ObjectPlacement> {
   id: string
   publication: PublicationMode
-  /** Omission preserves fixed orbital placement during player playback. */
+  /** Only true keeps the object's orbital placement fixed during player playback. */
   isStatic?: boolean
   /** Optional per-object glyph fill; absence retains the map's current theme and type styling. */
   markerColor?: string

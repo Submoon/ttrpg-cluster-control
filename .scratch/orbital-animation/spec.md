@@ -15,7 +15,7 @@ The product scope was approved and implemented on 2026-12-03.
 
 ## Agreed decisions
 
-- The Warden's object inspector provides a native Static setting for every catalogue object, enabled by default. A Static object retains its published position relative to its Orbit and follows any displacement of that Orbit's center.
+- The Warden's object inspector provides a native Static setting for every catalogue object, off by default. A Static object retains its published position relative to its Orbit and follows any displacement of that Orbit's center.
 - An object on an Orbit can advance along that Orbit when Static is off. This applies to every retained marker, including an otherwise Hidden required host shown as an Unknown presence. The player document supplies the published geometry and playback permission. An Unknown presence keeps its generic disclosure.
 - Disabling Static on an object outside an Orbit leaves its own position fixed. Jump Routes use their published anchors during orbital playback, so an object placed directly on a Jump Route remains at the position set by the Warden.
 - Playback uses one elapsed time for the map. A Zone that appears while zooming shows the orbital positions at that elapsed time.
@@ -25,7 +25,7 @@ The product scope was approved and implemented on 2026-12-03.
 
 ## Compatibility and acceptance
 
-- Save and restore Static alongside existing object data in the workspace and map backups. Existing objects and older player documents with no playback permission start static. New player documents carry permission for eligible markers at publication time, and existing player links keep their original snapshot.
+- Save and restore Static alongside existing object data in the workspace and map backups. Existing workspace objects with no saved setting use the mobile default. Newly generated player documents carry permission for eligible markers, and existing player links keep the playback permissions in their original snapshot.
 - In the reader and preview, render moving markers, their labels, selection indicators, and hit targets from the same displayed position. Move hosted Orbits with their host, including across nested host chains. Check movement when zooming in from the Jump Cluster and verify click or tap on the visible target.
 - Check a moving host with a Static occupant and a mobile occupant, an Unknown required host, and a route root with an orbital descendant. Verify that publication and serialization preserve disclosure, and that static image exports use published positions even during playback.
 - The initial release uses the existing Orbit strokes. A desktop comparison with 14 markers and nested Orbits found that trial trails added strokes near neighboring markers with little improvement in direction cues. Evaluate the 2.5D view separately.
