@@ -13,8 +13,8 @@
       tabindex="0"
     >
       <g :transform="routeTransform">
-        <path class="cluster-route-line" :d="mark.geometry.path" aria-hidden="true" />
-        <path class="cluster-route-hit-target" :d="mark.geometry.path" aria-hidden="true" />
+        <path class="cluster-route-line" :d="mark.path" aria-hidden="true" />
+        <path class="cluster-route-hit-target" :d="mark.path" aria-hidden="true" />
       </g>
       <g
         v-if="mark.label"
@@ -72,7 +72,7 @@ import { CONTINUOUS_ROUTE_LABEL_HEIGHT_PIXELS, placeContinuousMapRouteLabels } f
 import { continuousMapDestinationCaptionId, type ContinuousMapLabelClearance } from '../../utils/continuous-map-caption-layout'
 import { nearestContinuousMapRouteHit } from '../../utils/continuous-map-route-hit'
 import { CONTINUOUS_MAP_DETAIL_MOTION_MS, continuousMapDetailMotionEase } from '../../utils/continuous-map-projection'
-import type { MapViewport, SvgViewportRect } from '../../utils/map-zoom'
+import { projectMapPoint, type MapViewport, type SvgViewportRect } from '../../utils/map-zoom'
 import PlayerDiscoveryAdditionBadge from './PlayerDiscoveryAdditionBadge.vue'
 
 interface RouteMark {
@@ -98,6 +98,7 @@ const props = defineProps<{
   moveEnabled?: boolean
   moveSelectedExit?: boolean
   destinationsInForeground?: boolean
+  projectPaths?: boolean
 }>()
 
 const layerElement = useTemplateRef<SVGGElement>('layerElement')
@@ -121,6 +122,7 @@ const paintedMarks = computed(() => {
     const label = labels.get(mark.id)
     return {
       ...mark,
+      path: props.projectPaths ? projectGeometry(mark.geometry).path : mark.geometry.path,
       end: toViewport(mark.geometry.end),
       label: label ? { ...label, point: toViewport(label.position) } : undefined,
     }
@@ -128,6 +130,7 @@ const paintedMarks = computed(() => {
 })
 const svgPixelScale = computed(() => props.svgPixelScale > 0 ? props.svgPixelScale : 1)
 const routeTransform = computed(() => {
+  if (props.projectPaths) return
   const { x, y, k } = props.viewport
   return `translate(${x} ${y}) scale(${k})`
 })
@@ -137,10 +140,7 @@ function destinationOffset(routeId: string): Point | undefined {
 }
 
 function toViewport(point: Point): Point {
-  return {
-    x: props.viewport.x + point.x * props.viewport.k,
-    y: props.viewport.y + point.y * props.viewport.k,
-  }
+  return projectMapPoint(point, props.viewport)
 }
 
 function projectGeometry(geometry: ContinuousMapRouteGeometry): ContinuousMapRouteGeometry {

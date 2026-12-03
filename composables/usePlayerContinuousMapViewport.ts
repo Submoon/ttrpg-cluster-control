@@ -47,9 +47,6 @@ export function usePlayerContinuousMapViewport(options: PlayerContinuousMapViewp
   const canZoomIn = computed(() => options.active.value && camera.value.k < MAP_ZOOM_MAX_SCALE - 0.001)
   const canZoomOut = computed(() => options.active.value && camera.value.k > minimumScale.value + 0.001)
   const sceneTransform = computed(() => `translate(${camera.value.x} ${camera.value.y}) scale(${camera.value.k})`)
-  const screenLayerTransform = computed(() =>
-    `translate(${-camera.value.x / camera.value.k} ${-camera.value.y / camera.value.k}) scale(${1 / camera.value.k})`,
-  )
   let zoomBehavior: ZoomBehavior<SVGSVGElement, unknown> | undefined
   let resizeObserver: ResizeObserver | undefined
   let disposed = false
@@ -402,7 +399,6 @@ export function usePlayerContinuousMapViewport(options: PlayerContinuousMapViewp
     minimumScale,
     panBy,
     sceneTransform,
-    screenLayerTransform,
     setViewport,
     svgPixelScale,
     zoomBy,
