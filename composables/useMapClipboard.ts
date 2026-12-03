@@ -97,9 +97,20 @@ export function useMapClipboard(options: MapClipboardOptions) {
   async function apply(request: NonNullable<typeof pending>): Promise<void> {
     if (!request.current()) return
     checkPasteContext()
-    const { workspace, target } = request.proposal
+    const { workspace } = request.proposal
+    const result = await options.mutations.execute({ action: pasteAction(request.proposal), prepare: () => workspace, isCurrent: request.current })
+    if (result.status === 'applied') void result.durable.catch(() => undefined)
+    else if (result.status === 'rejected' && request.current()) report(result.message)
+  }
+
+  function pasteAction({ target, workspace }: MapPasteProposal): WorkspaceMutationAction {
+    if (target.kind === 'annotations') return {
+      kind: 'paste', label: target.annotationIds.length === 1 ? 'Paste annotation' : `Paste ${target.annotationIds.length} annotations`,
+      target: { kind: 'annotation', id: target.annotationIds[0]! },
+      parent: target.systemId === null ? { kind: 'cluster', id: workspace.cluster.id } : { kind: 'system', id: target.systemId },
+    }
     const first = target.objectIds[0]!
-    const action: WorkspaceMutationAction = target.kind === 'zone'
+    return target.kind === 'zone'
       ? { kind: 'paste', label: `Paste Zone ${target.name}`, target: { kind: 'system', id: target.id } }
       : {
           kind: 'paste', label: target.objectIds.length === 1 ? `Paste ${target.name}` : `Paste ${target.objectIds.length} objects`,
@@ -107,9 +118,6 @@ export function useMapClipboard(options: MapClipboardOptions) {
             : { kind: 'object', id: first, systemId: target.id },
           parent: { kind: target.kind === 'route' ? 'route' : 'system', id: target.id },
         }
-    const result = await options.mutations.execute({ action, prepare: () => workspace, isCurrent: request.current })
-    if (result.status === 'applied') void result.durable.catch(() => undefined)
-    else if (result.status === 'rejected' && request.current()) report(result.message)
   }
 
   async function confirm(): Promise<void> {

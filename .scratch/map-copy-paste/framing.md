@@ -25,7 +25,7 @@ This framing uses fetched `origin/main` at `9dbedc1dc9555c0b65a0baa624a92eee0975
 - Use the system clipboard so a Warden can paste in another tab or after a reload while the clipboard still contains the copy. A Warden copy can include private GM notes. Preserve native copying and pasting in editable controls.
 - Remove references from the copy when they point outside the copied content. Show the removals before applying the paste, including when a link to the original Station would still be valid in the source Zone.
 - For a context-menu paste, use the map position where the menu opened. For a keyboard paste, use the last known pointer position on the map or fall back to the center of the visible map.
-- Clipboard actions belong to Objects mode. Annotation mode keeps its own map commands.
+- The Objects tool handles object and Zone copies. The Annotations tool handles selected annotations, including groups across owners. The paste point picks the destination owner using the same rule as drawing. The copy preserves scene geometry, color, label, and visibility, and the paste is one undoable action.
 - A compatible Jump Route can receive one top-level object with its hosted branch. A group with multiple top-level objects needs a Zone so the copy can preserve their relative arrangement.
 - If a Field definition is incompatible with its destination counterpart, block the paste and explain the conflict. Keep available Location keys and review proposed replacements for keys in use, following the Zone import rules.
 - Carry the Field settings used by the copy and review resulting destination additions or changes before applying them.

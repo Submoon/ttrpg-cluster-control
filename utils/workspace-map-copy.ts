@@ -1,4 +1,6 @@
 import { initialClusterSystemPosition } from '../domain/workspace-cluster'
+import { annotationGeometryFromPoints, annotationGeometryPoints, isMapAnnotationCollection, type MapAnnotation } from '../domain/map-annotations'
+import { updateOwnerAnnotations } from '../domain/map-annotation-owners'
 import { exportStarSystem } from '../domain/workspace-codec'
 import { prepareJsonImport } from '../domain/workspace-json-import'
 import { resolveSystemObjectBranch } from '../domain/workspace-object-branch'
@@ -15,26 +17,31 @@ import { projectRouteObjects } from './route-object-geometry'
 import { orbitRadii, orbitRotation, fromNormalizedMapPoint, toNormalizedMapPoint } from './system-map-geometry'
 import { fitZoneObjectLanding } from './zone-object-branch'
 
-export type MapCopySelection = { kind: 'zone'; id: string } | { kind: 'objects'; ids: readonly string[] }
+export type MapCopySelection = { kind: 'zone'; id: string } | { kind: 'objects' | 'annotations'; ids: readonly string[] }
 
 export interface MapPasteDestination {
   /** Position in the continuous Cluster scene, before the camera transform. */
   point: Point
   systemId?: string
   route?: { id: string; progression: number }
+  /** Null means the Cluster layer. Absent means the Objects tool owns the paste. */
+  annotationSystemId?: string | null
 }
 
-interface MapCopy {
-  kind: MapCopySelection['kind']
+interface CatalogueMapCopy {
+  kind: 'zone' | 'objects'
   /** A Zone or a group in a shared local frame, using the existing validated import format. */
   data: StarSystemExport
   detached: string[]
   frame?: SystemFrameInsets
 }
 
+type MapCopy = CatalogueMapCopy | { kind: 'annotations'; annotations: MapAnnotation[] }
+
 export interface MapPasteProposal {
   workspace: LocalWorkspace
   target: { kind: 'zone' | 'objects' | 'route'; id: string; objectIds: string[]; name: string }
+    | { kind: 'annotations'; annotationIds: string[]; systemId: string | null }
   detached: string[]
   keyChanges: JsonImportSummary['locationKeyReplacements']
   fieldChanges: string[]
@@ -63,6 +70,54 @@ export function readMapCopyText(text: string): unknown {
 function projectionFor(workspace: LocalWorkspace, system: StarSystem, index: number) {
   return projectWardenSystem(system, workspace.layout.systemPositions[system.id] ?? initialClusterSystemPosition(index),
     workspace.layout, undefined, workspaceSystemFrame(workspace, system.id))
+}
+
+function transformAnnotation(annotation: MapAnnotation, transform: (point: Point) => Point): MapAnnotation {
+  const { geometry } = annotation
+  const translated = annotationGeometryFromPoints(geometry.kind, annotationGeometryPoints(geometry).map(transform))
+  if (!translated) throw new Error('The annotation geometry does not fit at this map position.')
+  return { ...annotation, geometry: translated }
+}
+
+/** Projects the selected marks into one Cluster scene so a mixed-owner group can move as a unit. */
+function captureAnnotations(workspace: LocalWorkspace, ids: readonly string[]): MapAnnotation[] {
+  const requested = new Set(ids)
+  const copied = new Map(workspace.cluster.annotations.filter(mark => requested.has(mark.id))
+    .map(mark => [mark.id, transformAnnotation(mark, point => ({ ...point }))]))
+  workspace.cluster.systems.forEach((system, index) => {
+    const selected = system.annotations.filter(mark => requested.has(mark.id))
+    if (!selected.length) return
+    const projection = projectionFor(workspace, system, index)
+    for (const mark of selected) copied.set(mark.id, transformAnnotation(mark, projection.projectLocalPoint))
+  })
+  if (!requested.size || copied.size !== requested.size) throw new Error('The selected annotations are no longer available.')
+  return [...requested].map(id => copied.get(id)!)
+}
+
+function prepareAnnotationPaste(workspace: LocalWorkspace, annotations: unknown, destination: MapPasteDestination): MapPasteProposal {
+  const systemId = destination.annotationSystemId
+  if (systemId === undefined) throw new Error('Switch to the Annotations tool to paste these annotations.')
+  if (!isMapAnnotationCollection(annotations) || !annotations.length
+    || new Set(annotations.map(mark => mark.id)).size !== annotations.length) throw new Error(invalidCopy)
+  const firstPoint = annotationGeometryPoints(annotations[0]!.geometry)[0]!
+  const index = workspace.cluster.systems.findIndex(system => system.id === systemId)
+  const system = workspace.cluster.systems[index]
+  if (systemId !== null && !system) throw new Error('The destination Zone is no longer available.')
+  const projection = system ? projectionFor(workspace, system, index) : null
+  const marks = annotations.map(annotation => ({
+    ...transformAnnotation(annotation, point => {
+      const translated = { x: destination.point.x + (point.x - firstPoint.x), y: destination.point.y + (point.y - firstPoint.y) }
+      return projection ? projection.unprojectLocalPoint(translated) : translated
+    }),
+    id: crypto.randomUUID(),
+  }))
+  const next = updateOwnerAnnotations(workspace, systemId === null ? { kind: 'cluster' } : { kind: 'system', id: systemId },
+    existing => [...existing, ...marks])
+  if (!isLocalWorkspace(next)) throw new Error('The annotations could not be placed safely.')
+  return {
+    workspace: next, target: { kind: 'annotations', annotationIds: marks.map(mark => mark.id), systemId },
+    detached: [], keyChanges: [], fieldChanges: [],
+  }
 }
 
 function omittedRoutes(workspace: LocalWorkspace, systemId: string | null, pointIds: ReadonlySet<string>): string[] {
@@ -121,6 +176,7 @@ export function captureMapCopy(
   selection: MapCopySelection,
   routes?: ReadonlyMap<string, ContinuousMapRouteGeometry>,
 ): MapCopy {
+  if (selection.kind === 'annotations') return { kind: 'annotations', annotations: captureAnnotations(workspace, selection.ids) }
   if (selection.kind === 'zone') {
     const data = exportStarSystem(workspace, selection.id)
     const frame = copiedZoneFrame(workspace, selection.id)
@@ -211,13 +267,15 @@ export function captureMapCopy(
 
 /** Prepares one detached candidate through the same identity, key and Field rules as Zone import. */
 export function prepareMapPaste(workspace: LocalWorkspace, value: unknown, destination: MapPasteDestination): MapPasteProposal {
+  if (!isPoint(destination.point) || !isSafeClusterScenePoint(destination.point)) {
+    throw new Error('Choose a valid position on the map.')
+  }
+  if (isRecord(value) && value.kind === 'annotations') return prepareAnnotationPaste(workspace, value.annotations, destination)
   if (!isRecord(value) || (value.kind !== 'zone' && value.kind !== 'objects')
     || !isRecord(value.data) || value.data.type !== 'system' || value.data.version !== 6
     || (value.frame !== undefined && (value.kind !== 'zone' || !isSystemFrameInsets(value.frame)))
     || !Array.isArray(value.detached) || !value.detached.every(item => typeof item === 'string')) throw new Error(invalidCopy)
-  if (!isPoint(destination.point) || !isSafeClusterScenePoint(destination.point)) {
-    throw new Error('Choose a valid position on the map.')
-  }
+  if (destination.annotationSystemId !== undefined) throw new Error('Switch to the Objects tool to paste this map copy.')
   const inserted = prepareJsonImport(workspace, value.data, unprojectWardenClusterAnchor(destination.point), 'copied-values')
   let next = inserted.workspace
   const copy = next.cluster.systems.at(-1)!
