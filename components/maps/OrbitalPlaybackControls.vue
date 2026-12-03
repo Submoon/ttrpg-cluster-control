@@ -9,6 +9,21 @@
       :disabled="!props.canPlay"
       @click="emit('toggle')"
     >{{ props.playing ? 'Pause orbital animation' : 'Play orbital animation' }}</UButton>
+    <USelect
+      v-if="props.hasMotion"
+      :model-value="props.speed"
+      :items="speedOptions"
+      :disabled="!props.canPlay"
+      color="neutral"
+      variant="outline"
+      size="xs"
+      icon="i-lucide-gauge"
+      :content="{ side: 'top' }"
+      :portal="false"
+      aria-label="Orbital animation speed"
+      title="Orbital animation speed"
+      @update:model-value="emit('update:speed', $event)"
+    />
     <UButton
       v-if="props.hasMotion"
       color="neutral"
@@ -26,9 +41,11 @@
 
 <script setup lang="ts">
 import { useId } from 'vue'
+import { orbitalPlaybackSpeeds, type OrbitalPlaybackSpeed } from '../../composables/useOrbitalPlayback'
 
 const props = withDefaults(defineProps<{
   playing: boolean
+  speed: OrbitalPlaybackSpeed
   hasMotion: boolean
   canPlay: boolean
   canReset: boolean
@@ -36,7 +53,8 @@ const props = withDefaults(defineProps<{
   resetLabel?: string
 }>(), { resetLabel: 'Restore published positions' })
 
-const emit = defineEmits<{ toggle: []; reset: [] }>()
+const emit = defineEmits<{ toggle: []; reset: []; 'update:speed': [speed: OrbitalPlaybackSpeed] }>()
+const speedOptions = orbitalPlaybackSpeeds.map(value => ({ label: `${value}×`, value }))
 const noticeId = useId()
 </script>
 

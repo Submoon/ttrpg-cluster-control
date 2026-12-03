@@ -103,7 +103,7 @@
                 <li>Players can open a <strong>Revealed</strong> Zone. Objects inside follow their own visibility settings.</li>
                 <li>A <strong>Shared</strong> Jump Route appears when at least one endpoint Zone is visible. Hidden Zones are anonymized and logical Jump Point names stay private. An independently visible object can appear without revealing its private route.</li>
                 <li>Choose <strong>Map files → Share with players → Preview player view</strong>. For example, reveal a station, add an entry in its player notes, and share a Field. The preview shows that information while the station's Warden notes stay private.</li>
-                <li>Choose <strong>Play orbital animation</strong> at the bottom of the Warden map, player preview, or shared player map. On the Warden map, playback continues while you browse and restores saved positions when you begin an edit, drag, resize, or addition. Enable <strong>Static</strong> in the object inspector to keep an object at its saved position relative to its Orbit.</li>
+                <li>Choose <strong>Play orbital animation</strong> at the bottom of the Warden map, player preview, or shared player map. Playback starts at <strong>0.5×</strong>. Use the speed selector beside Play to change the rate. On the Warden map, playback continues while you browse and restores saved positions when you begin an edit, drag, resize, or addition. Enable <strong>Static</strong> in the object inspector to keep an object at its saved position relative to its Orbit.</li>
               </ul>
             </section>
 

@@ -430,6 +430,7 @@
               <OrbitalPlaybackControls
                 class="max-w-full rounded-md border border-[var(--line-soft)] bg-[var(--panel)] px-1.5 py-1 shadow-sm"
                 :playing="wardenOrbitalPlaying"
+                :speed="wardenOrbitalSpeed"
                 :has-motion="wardenHasOrbitalMotion"
                 :can-play="wardenCanPlayOrbits"
                 :can-reset="wardenCanResetOrbits"
@@ -437,6 +438,7 @@
                 reset-label="Restore saved positions"
                 @toggle="toggleWardenOrbitalPlayback"
                 @reset="resetWardenOrbitalPlayback"
+                @update:speed="setWardenOrbitalSpeed"
               />
               <WorkspaceZoomControls
                 :zoom-level="zoomLevel"
@@ -3222,6 +3224,8 @@ const wardenOrbitalEditActive = computed(() => chartEditing.value || !!entitySes
   || !!mapCreationType.value || !!clusterAddType.value)
 const {
   elapsedMs: wardenOrbitalElapsedMs,
+  speed: wardenOrbitalSpeed,
+  setSpeed: setWardenOrbitalSpeed,
   playing: wardenOrbitalPlaying,
   reducedMotion: wardenReducesOrbitalMotion,
   canPlay: canStartWardenOrbits,

@@ -1,5 +1,8 @@
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 
+export const orbitalPlaybackSpeeds = [0.25, 0.5, 1, 2] as const
+export type OrbitalPlaybackSpeed = typeof orbitalPlaybackSpeeds[number]
+
 /** Owns one transient elapsed time for a mounted map and restores its saved pose on context changes. */
 export function useOrbitalPlayback(
   readContext: () => unknown,
@@ -8,6 +11,7 @@ export function useOrbitalPlayback(
   options: { mapReducesMotion?: () => boolean; pauseWhenHidden?: boolean } = {},
 ) {
   const elapsedMs = ref(0)
+  const speed = ref<OrbitalPlaybackSpeed>(0.5)
   const playing = ref(false)
   const prefersReducedMotion = ref(false)
   const ready = ref(false)
@@ -16,6 +20,23 @@ export function useOrbitalPlayback(
   const canReset = computed(() => playing.value || elapsedMs.value > 0)
   let frame: number | undefined
   let motionPreference: MediaQueryList | undefined
+  let segmentStartedAt = 0
+  let segmentElapsedMs = 0
+
+  function elapsedAt(time: number): number {
+    return segmentElapsedMs + Math.max(0, time - segmentStartedAt) * speed.value
+  }
+
+  function setSpeed(nextSpeed: OrbitalPlaybackSpeed): void {
+    if (speed.value === nextSpeed) return
+    // Close the current interval at the old rate before starting the next one.
+    if (playing.value) {
+      const time = window.performance.now()
+      segmentElapsedMs = elapsedAt(time)
+      segmentStartedAt = time
+    }
+    speed.value = nextSpeed
+  }
 
   function pause(): void {
     playing.value = false
@@ -30,11 +51,11 @@ export function useOrbitalPlayback(
 
   function play(): void {
     if (!canPlay.value || playing.value) return
-    const started = window.performance.now()
-    const previousElapsed = elapsedMs.value
+    segmentStartedAt = window.performance.now()
+    segmentElapsedMs = elapsedMs.value
     playing.value = true
     function tick(time: number): void {
-      elapsedMs.value = previousElapsed + Math.max(0, time - started)
+      elapsedMs.value = elapsedAt(time)
       frame = window.requestAnimationFrame(tick)
     }
     frame = window.requestAnimationFrame(tick)
@@ -62,5 +83,5 @@ export function useOrbitalPlayback(
     pause()
   })
 
-  return { elapsedMs, playing, reducedMotion, canPlay, canReset, play, pause, reset }
+  return { elapsedMs, speed, setSpeed, playing, reducedMotion, canPlay, canReset, play, pause, reset }
 }

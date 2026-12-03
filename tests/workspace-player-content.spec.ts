@@ -59,9 +59,14 @@ test('the Warden plays Orbits directly and can make a shared object Static', asy
   const editorPlay = editorPlayback.getByRole('button', { name: 'Play orbital animation', exact: true })
   const editorPause = editorPlayback.getByRole('button', { name: 'Pause orbital animation', exact: true })
   const editorReset = editorPlayback.getByRole('button', { name: 'Restore saved positions', exact: true })
+  const editorSpeed = editorPlayback.getByRole('combobox', { name: 'Orbital animation speed', exact: true })
   const editorMove = workspaceNavigation(page).getByRole('button', { name: 'Move', exact: true })
   const editorSelect = workspaceNavigation(page).getByRole('button', { name: 'Select', exact: true })
   await expect(editorPlay).toHaveText('Play orbital animation')
+  await expect(editorSpeed).toHaveText('0.5×')
+  await editorSpeed.click()
+  await page.getByRole('option', { name: '1×', exact: true }).click()
+  await expect(editorSpeed).toHaveText('1×')
   await editorMove.click()
   await editorPlay.click()
   await expect(editorMove).toHaveAttribute('aria-pressed', 'true')
@@ -135,6 +140,7 @@ test('the Warden plays Orbits directly and can make a shared object Static', asy
   await expect(moon).toBeVisible()
   await expect(preview.getByRole('button', { name: 'Inspect Private Moon', exact: true })).toHaveCount(0)
   await expect(play).toHaveText('Play orbital animation')
+  await expect(preview.getByRole('combobox', { name: 'Orbital animation speed', exact: true })).toHaveText('0.5×')
   const published = (await mark.getAttribute('transform'))!
   const moonPublished = (await moon.getAttribute('transform'))!
   await play.click()

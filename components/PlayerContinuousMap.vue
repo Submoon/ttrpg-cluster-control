@@ -27,12 +27,14 @@
       <OrbitalPlaybackControls
         v-if="props.orbitalPlaybackEnabled"
         :playing="playing"
+        :speed="speed"
         :has-motion="hasOrbitalMotion"
         :can-play="canPlay"
         :can-reset="canReset"
         :unavailable="playbackUnavailable"
         @toggle="playing ? pause() : play()"
         @reset="reset()"
+        @update:speed="setSpeed"
       />
     </div>
 
@@ -429,7 +431,8 @@ const {
 const detailSystemIds = shallowRef<ReadonlySet<string>>(new Set())
 const detailMotion = useContinuousMapDetailMotion(detailSystemIds)
 const {
-  hasMotion: hasOrbitalMotion, hasMotionFor, frameFor, elapsedMs, playing, reducedMotion, canPlay, canReset, play, pause, reset,
+  hasMotion: hasOrbitalMotion, hasMotionFor, frameFor, elapsedMs, speed, setSpeed, playing, reducedMotion,
+  canPlay, canReset, play, pause, reset,
 } = usePlayerOrbitalPlayback(
   () => props.document, () => props.active && props.orbitalPlaybackEnabled,
 )
