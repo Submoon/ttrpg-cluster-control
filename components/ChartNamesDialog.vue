@@ -1,7 +1,7 @@
 <template>
   <UModal
     v-model:open="open"
-    title="Edit Jump Cluster details"
+    :title="props.guardMode === 'annotation' ? 'Unsaved annotation' : 'Edit Jump Cluster details'"
     description="Resolve this draft before continuing."
     :dismissible="true"
     :ui="{ content: 'chart-details-dialog-content' }"
@@ -15,7 +15,9 @@
           <p class="inspector-intro m-0">
             {{ props.guardMode === 'chart'
               ? 'Apply these Jump Cluster details, discard the draft, or stay here and keep editing.'
-              : props.hasModifiedEntitySession
+              : props.guardMode === 'annotation'
+                ? 'Resolve the annotation to continue, or stay here and keep editing.'
+                : props.hasModifiedEntitySession
                 ? 'Apply these Inspector changes, discard them, or stay here and keep editing.'
                 : 'Discard the current inspector changes, or stay here.' }}
           </p>
@@ -30,7 +32,7 @@
           {{ props.guardMode === 'chart' ? 'Discard and continue' : 'Discard edits and continue' }}
         </UButton>
         <UButton
-          v-if="props.guardMode === 'chart' || props.hasModifiedEntitySession"
+          v-if="props.guardMode === 'chart' || (props.guardMode === 'annotation' ? props.canApplyAnnotation : props.hasModifiedEntitySession)"
           color="primary"
           @click="emit('resolve-transition', 'apply')"
         >
@@ -52,6 +54,7 @@ const closeFocus = useDialogCloseFocusBarrier(open)
 const props = defineProps<{
   guardMode: TransitionGuard
   hasModifiedEntitySession: boolean
+  canApplyAnnotation?: boolean
   suppressReturnFocus?: boolean
 }>()
 

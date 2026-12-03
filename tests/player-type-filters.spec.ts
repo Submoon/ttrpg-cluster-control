@@ -54,12 +54,13 @@ test('player Type choices come only from public maps and Unknown objects share o
   const unknown = publicObject('unknown', 'unknown')
   const document: PlayerClusterDocument = {
     format: 'ttrpg-cluster-control-player',
-    version: 3,
+    version: 4,
+    annotations: [],
     routeBranches: [],
     title: 'Public Reach',
     systems: [
-      { id: 'revealed-a', position: { x: 0, y: 0 }, disclosure: 'revealed', type: 'star-system', label: 'A', map: publicSystem([planet, revealedPlanet, moon, unknown]) },
-      { id: 'revealed-b', position: { x: 1, y: 1 }, disclosure: 'revealed', type: 'star-system', label: 'B', map: publicSystem([publicObject('remote-unknown', 'unknown')]) },
+      { id: 'revealed-a', position: { x: 0, y: 0 }, disclosure: 'revealed', type: 'star-system', label: 'A', annotations: [], map: publicSystem([planet, revealedPlanet, moon, unknown]) },
+      { id: 'revealed-b', position: { x: 1, y: 1 }, disclosure: 'revealed', type: 'star-system', label: 'B', annotations: [], map: publicSystem([publicObject('remote-unknown', 'unknown')]) },
       { id: 'not-revealed', position: { x: 2, y: 2 }, disclosure: 'unknown', label: 'Unknown presence' },
     ],
     routes: [],

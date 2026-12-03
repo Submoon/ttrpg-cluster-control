@@ -1,8 +1,7 @@
-
-
 /**
  * Domain contracts separate stable entity identity and placement from durable schematic layout.
  */
+import type { MapAnnotation } from './map-annotations'
 import type { ComparablePlayerProjection } from './player-correspondence'
 
 export interface Point {
@@ -172,6 +171,7 @@ export interface StarSystem {
   publication: PublicationMode
   objects: SystemObject[]
   orbits: Orbit[]
+  annotations: MapAnnotation[]
 }
 
 /** Controls the name and type information available in the Warden's player-facing preview. */
@@ -222,6 +222,7 @@ export interface JumpCluster {
   /** Private comparison reference advanced by successful link generation, independently of edit history. */
   lastGeneratedPlayer?: ComparablePlayerProjection
   routes: JumpRoute[]
+  annotations: MapAnnotation[]
   /** Sparse contents indexed by Jump Route ID. */
   routeContents: Record<string, RouteContents>
 }
@@ -235,7 +236,7 @@ export interface JumpPointReference {
  * Durable local campaign map; temporary view/zoom state is intentionally kept outside this shape.
  */
 export interface LocalWorkspace {
-  version: 8
+  version: 10
   id: string
   cluster: JumpCluster
   layout: {
@@ -270,7 +271,7 @@ export interface ExportedLayout {
 
 export type JumpClusterExport = {
   format: 'ttrpg-cluster-control-map'
-  version: 8
+  version: 10
   type: 'cluster'
   cluster: JumpCluster
   objectFieldSettings: ObjectFieldSettings
@@ -279,7 +280,7 @@ export type JumpClusterExport = {
 
 export type StarSystemExport = {
   format: 'ttrpg-cluster-control-map'
-  version: 5
+  version: 6
   type: 'system'
   system: StarSystem
   objectFieldSettings: ObjectFieldSettings

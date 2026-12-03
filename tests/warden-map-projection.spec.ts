@@ -64,6 +64,7 @@ function systemWithContents(): StarSystem {
     id: 'system-a',
     name: 'Aster Reach',
     publication: 'known-type',
+    annotations: [],
     objects: [star, planet, moon, offCenterStar],
     orbits: [
       { id: 'inner', hostId: star.id, order: 1 },

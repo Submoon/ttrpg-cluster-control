@@ -728,66 +728,8 @@ watch(() => [
 </script>
 
 <style scoped>
-.entity-inspector {
-  display: grid;
-  width: 100%;
-  height: 100%;
-  min-width: 0;
-  min-height: 0;
-  grid-template-rows: auto minmax(0, 1fr) auto;
-  overflow: hidden;
-  color: var(--text-primary);
-}
-
-.entity-inspector-header,
-.entity-inspector-footer {
-  background: var(--panel-bg);
-}
-
-.entity-inspector-header {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: .55rem;
-  border-bottom: 1px solid var(--line-soft);
-  padding: .8rem .9rem .65rem;
-}
-
-.entity-inspector-header .panel-close-button {
-  position: relative;
-  top: auto;
-  float: none;
-  flex: 0 0 2.2rem;
-  align-self: flex-start;
-  margin: 0;
-}
-
-.entity-inspector-subtitle {
-  color: var(--text-muted);
-  font-size: .72rem;
-  line-height: 1.45;
-}
-
-.entity-inspector-body {
-  display: grid;
-  min-height: 0;
-  align-content: start;
-  gap: .8rem;
-  overflow-y: auto;
-  overscroll-behavior: contain;
-  padding: .8rem .9rem;
-}
-
-.entity-inspector-section,
-.entity-inspector-delete,
 .entity-inspector-feedback { min-width: 0; }
-.entity-inspector-section { display: grid; gap: .65rem; }
-.entity-inspector-section + .entity-inspector-section,
-.entity-inspector-delete { border-top: 1px solid var(--line-soft); padding-top: .8rem; }
-.entity-inspector-section-heading { display: flex; align-items: center; justify-content: space-between; gap: .5rem; }
-.entity-inspector-section-heading h3 { margin: .18rem 0 0; font: 500 1rem/1.15 Georgia, serif; }
 .entity-inspector-type-chip { display: inline-block; margin-top: .2rem; border: 1px solid var(--line); border-radius: 999px; padding: .12rem .42rem; color: var(--text-muted); font-size: .65rem; }
-.entity-inspector-fields { display: grid; min-width: 0; gap: .7rem; margin: 0; border: 0; padding: 0; }
 .entity-inspector-fields--paired { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .entity-inspector-full,
 .entity-inspector-full-row { width: 100%; }
@@ -801,20 +743,12 @@ watch(() => [
 .entity-inspector-feedback ul { display: grid; gap: .16rem; margin: .35rem 0 0; padding-left: 1.1rem; }
 .entity-inspector-feedback li :deep(.entity-inspector-issue-action) { text-decoration: underline; text-underline-offset: .12em; }
 .entity-inspector-delete-button { justify-self: start; }
-.entity-inspector-footer { display: grid; gap: .55rem; border-top: 1px solid var(--line-soft); padding: .6rem .9rem calc(.65rem + env(safe-area-inset-bottom, 0px)); box-shadow: 0 -.2rem .8rem color-mix(in srgb, var(--map-bg) 35%, transparent); }
 .entity-inspector-footer-status { display: grid; min-width: 0; grid-template-columns: 1fr; gap: .25rem; color: var(--text-muted); font-size: .68rem; }
 .entity-inspector-draft-status { font-size: .68rem; }
 .entity-inspector-save-feedback { min-width: 0; }
-.entity-inspector-footer-actions { display: grid; grid-template-columns: minmax(0, 1fr); gap: .45rem; }
-.entity-inspector-footer-actions--editing { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-.entity-inspector-footer-actions :deep(button) { width: 100%; justify-content: center; }
 .entity-inspector-error-link { justify-self: start; }
 
 @media (max-width: 760px), (max-width: 1024px) and (max-height: 600px) {
   .entity-inspector-fields--paired { grid-template-columns: minmax(0, 1fr); }
-  .entity-inspector-header { padding-top: .55rem; }
-  .entity-inspector-body { padding-top: .65rem; }
-  .entity-inspector-footer { gap: .45rem; padding-top: .45rem; }
-  .entity-inspector-footer-actions { gap: .35rem; }
 }
 </style>

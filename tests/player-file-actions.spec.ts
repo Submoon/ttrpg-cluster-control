@@ -25,7 +25,8 @@ function deferred<T>() {
 function playerDocument(marker: PlayerSystemMarker | null = revealedSystem()): PlayerClusterDocument {
   return {
     format: 'ttrpg-cluster-control-player',
-    version: 3,
+    version: 4,
+    annotations: [],
     routeBranches: [],
     title: 'Pilgrim Reach',
     systems: marker ? [marker] : [],
@@ -37,6 +38,7 @@ function revealedSystem(objects: NonNullable<Extract<PlayerSystemMarker, { discl
   return {
     id: 'system-1',
     position: { x: 0, y: 0 },
+    annotations: [],
     disclosure: 'revealed',
     type: 'star-system',
     label: 'Vesper',
@@ -224,8 +226,8 @@ test('empty and ineligible image scenes are refused while an empty Revealed syst
       document: emptyRevealedDocument,
       scene: {
         kind: 'star-system',
-        document: emptyRevealedSystem.map,
-        label: 'Vesper',
+        document: emptyRevealedDocument,
+        zone: emptyRevealedSystem,
       },
       isCurrent: () => true,
     }),
@@ -247,6 +249,34 @@ test('empty and ineligible image scenes are refused while an empty Revealed syst
     expect(downloads[0]!.filename).toBe('Pilgrim Reach-player-jump-cluster.json')
     await expect(downloads[0]!.blob.text()).resolves.toContain('"objects":[]')
     expect(revoked).toEqual(['blob:player-test-1'])
+  })
+})
+
+test('Map Files downloads public annotation-only images for the current Cluster or Zone @pure', async () => {
+  const marker = revealedSystem()
+  if (marker.disclosure !== 'revealed') throw new Error('Expected a Revealed Zone.')
+  marker.annotations = [{ id: 'annotation-1', label: 'Zone survey', color: '#157c9e', geometry: { kind: 'text', anchor: { x: 620, y: 450 } } }]
+  const zone = playerDocument(marker)
+  const cluster = playerDocument(null)
+  cluster.annotations = [{ id: 'annotation-1', label: 'Cluster survey', color: '#287c56', geometry: { kind: 'text', anchor: { x: 250, y: 250 } } }]
+  const scenes: Array<{ document: PlayerClusterDocument; scene: CurrentPlayerMapScene }> = [
+    { document: zone, scene: { kind: 'star-system', document: zone, zone: marker } },
+    { document: cluster, scene: { kind: 'jump-cluster', document: cluster } },
+  ]
+
+  await withDownloadBoundary(async downloads => {
+    for (const prepared of scenes) {
+      const owner = usePlayerFileExports({ prepare: async () => ({ ...prepared, isCurrent: () => true }) })
+      await owner.downloadPlayerImage('svg', 'print-light')
+      expect(owner.playerExportError.value).toBe('')
+    }
+
+    expect(downloads.map(({ filename }) => filename)).toEqual([
+      'Vesper-player-star-system.svg',
+      'Pilgrim Reach-player-jump-cluster.svg',
+    ])
+    await expect(downloads[0]!.blob.text()).resolves.toContain('Zone survey')
+    await expect(downloads[1]!.blob.text()).resolves.toContain('Cluster survey')
   })
 })
 

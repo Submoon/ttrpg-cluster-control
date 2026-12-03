@@ -38,7 +38,6 @@ export function workspaceWithRouteObjects() {
     branch,
     workspace: {
       ...workspace,
-      version: 8 as const,
       cluster: {
         ...workspace.cluster,
         routes: [route],

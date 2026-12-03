@@ -1,4 +1,5 @@
 import { routeContentsFor, type JumpCluster, type Point, type RouteObject, type StarSystem } from '../domain/workspace'
+import { annotationPaintBounds, projectMapImageAnnotations, type MapImageAnnotation } from './map-image-annotations'
 import { buildContinuousWardenRouteGeometries } from './continuous-warden-routes'
 import type { ContinuousWardenSystemProjection } from './continuous-map-projection'
 import { continuousMapRouteCurve, type ContinuousMapRouteGeometry } from './continuous-map-route-geometry'
@@ -44,6 +45,7 @@ const selectedRoutePrefixLength = 60
 const systemNameFontPixels = CONTINUOUS_SYSTEM_NAME_FONT_PIXELS
 const routeLabelFontPixels = 11
 const overviewDetailSystemIds: ReadonlySet<string> = new Set()
+const annotationLabelMaximumWidth = systemExportSvgMaximumEdge * 0.6
 
 export interface ContinuousWardenImageSceneRequest {
   cluster: JumpCluster
@@ -117,6 +119,7 @@ export interface ContinuousWardenImageScene {
   systems: readonly ContinuousWardenImageSceneSystem[]
   routes: readonly ContinuousWardenImageSceneRoute[]
   labels: readonly ContinuousWardenImageSceneLabel[]
+  annotations: readonly MapImageAnnotation[]
   frame: MapImageSceneFrame & { outputWidth: number; outputHeight: number }
   scale: number
   sceneViewport: MapViewport
@@ -182,8 +185,21 @@ export function prepareContinuousWardenImageScene(
   const sourceRoutes = request.scope === 'system'
     ? incidentRoutesForMapImage(request.cluster.routes, selected!.id)
     : request.cluster.routes
+  const systemsById = new Map(request.cluster.systems.map(system => [system.id, system]))
+  const maximumLabelWidth = request.scope === 'system' ? annotationLabelMaximumWidth : Infinity
+  const annotations = [
+    ...(selected ? [] : projectMapImageAnnotations(request.cluster.annotations, measurements.textWidth, maximumLabelWidth)),
+    ...request.projections.flatMap(projection => detailSystemIds.has(projection.id)
+      ? projectMapImageAnnotations(systemsById.get(projection.id)?.annotations ?? [], measurements.textWidth, maximumLabelWidth, projection.projectLocalPoint)
+      : []),
+  ]
+  const annotationBounds = annotations.map(annotation => annotation.shape.bounds)
   const clusterBounds = request.scope === 'cluster'
-    ? mapImageBounds([...displayFrames.values(), ...Array.from(allRouteGeometries.values(), geometry => geometry.bounds)])
+    ? mapImageBounds([
+        ...displayFrames.values(),
+        ...Array.from(allRouteGeometries.values(), geometry => geometry.bounds),
+        ...annotationBounds,
+      ])
       ?? { x: 0, y: 0, width: 960, height: 560 }
     : null
   // Lay out type and symbols against the composition, independently of the raster density and editor zoom.
@@ -271,6 +287,7 @@ export function prepareContinuousWardenImageScene(
     displayFrames,
     request.scope === 'system' ? null : 1,
     measurements,
+    request.scope === 'cluster' ? annotationPaintBounds(annotations, clusterScale) : annotationBounds,
   )
   if (clusterBounds) {
     initialCalculation.frame.overview = mapImageBounds([
@@ -292,24 +309,25 @@ export function prepareContinuousWardenImageScene(
     : null
 
   let finalCalculation = request.scope === 'system'
-    ? calculateSceneFrames(request, selected, imageLabels, routes, displayFrames, scale, measurements)
+    ? calculateSceneFrames(request, selected, imageLabels, routes, displayFrames, scale, measurements, annotationPaintBounds(annotations, scale))
     : initialCalculation
   let frame = mapImageScopeFrame(request.scope, finalCalculation.frame!)
   if (request.scope === 'system') {
     // Text bounds and camera-independent SVG scale depend on each other; keep the legacy bounded fit.
     for (let iteration = 0; iteration < 24; iteration += 1) {
       const nextScale = systemSvgOutputScale(frame)
-      if (Math.abs(nextScale - scale) < 0.001) break
+      if (Math.abs(nextScale / scale - 1) < 0.0001) break
       scale = nextScale
       imageLabels = labels.map(label => scaleSystemNameForExport(label, selected!, scale))
-      finalCalculation = calculateSceneFrames(request, selected, imageLabels, routes, displayFrames, scale, measurements)
+      finalCalculation = calculateSceneFrames(request, selected, imageLabels, routes, displayFrames, scale, measurements, annotationPaintBounds(annotations, scale))
       frame = mapImageScopeFrame(request.scope, finalCalculation.frame!)
     }
   }
 
   const outputScale = request.scope === 'system' && request.format === 'png'
     ? systemPngOutputScale(frame, scale)
-    : request.scope === 'cluster' && request.format === 'png' ? scale * clusterExportPngDensity : scale
+    : request.scope === 'system' ? systemSvgOutputScale(frame)
+      : request.scope === 'cluster' && request.format === 'png' ? scale * clusterExportPngDensity : scale
   const title = imageAccessibleName(request, selected)
   const exportFrame: ContinuousWardenImageScene['frame'] = {
     ...frame,
@@ -328,7 +346,6 @@ export function prepareContinuousWardenImageScene(
       ? { systemCaption: finalCalculation.captions.get(route.route.id)! }
       : {}),
   }))
-  const systemsById = new Map(request.cluster.systems.map(system => [system.id, system]))
   const systems = request.projections.map(projection => ({
     projection,
     source: systemsById.get(projection.id),
@@ -343,6 +360,7 @@ export function prepareContinuousWardenImageScene(
     systems,
     routes: preparedRoutes,
     labels: imageLabels,
+    annotations,
     frame: exportFrame,
     scale,
     sceneViewport: request.scope === 'viewport' ? request.viewport : { x: 0, y: 0, k: 1 },
@@ -399,6 +417,7 @@ function calculateSceneFrames(
   displayFrames: ReadonlyMap<string, SvgViewportRect>,
   systemTextScale: number | null,
   measurements: ContinuousWardenImageSceneMeasurements,
+  annotationBounds: readonly SvgViewportRect[],
 ): SceneFrameCalculation {
   const selectedLabel = labels.find(label => label.projection.id === selected?.id)
   const titleObstacles = selectedLabel ? [systemNameBounds(selectedLabel)] : []
@@ -420,6 +439,7 @@ function calculateSceneFrames(
           height: label.height,
         })),
         ...routeBounds,
+        ...annotationBounds,
       ]) ?? { x: 0, y: 0, width: 960, height: 560 }
     : null
   const selectedSystem = request.scope === 'system' && selected
@@ -429,6 +449,7 @@ function calculateSceneFrames(
           ? systemDetailTextBounds(selected, systemTextScale, measurements)
           : []),
         ...routeBounds,
+        ...annotationBounds,
         selectedLabel ? {
           x: selectedLabel.centerX - selectedLabel.width / 2,
           y: selectedLabel.top,

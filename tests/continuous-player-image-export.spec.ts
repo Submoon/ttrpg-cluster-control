@@ -31,13 +31,15 @@ function publicJumpPoint(label: string, x: number, y: number): PlayerObjectMarke
 function publicDocument(): PlayerClusterDocument {
   return {
     format: 'ttrpg-cluster-control-player',
-    version: 3,
+    version: 4,
+    annotations: [],
     routeBranches: [],
     title: 'Public <Reach>',
     systems: [
       {
         id: 'system-1',
         position: { x: 400, y: 200 },
+        annotations: [],
         disclosure: 'revealed',
         type: 'star-system',
         label: 'River & Vale',
@@ -58,6 +60,7 @@ function publicDocument(): PlayerClusterDocument {
       {
         id: 'system-2',
         position: { x: 2600, y: 500 },
+        annotations: [],
         disclosure: 'revealed',
         type: 'star-system',
         label: 'Remote Reach',
@@ -72,6 +75,7 @@ function publicDocument(): PlayerClusterDocument {
       {
         id: 'system-4',
         position: { x: 100, y: 450 },
+        annotations: [],
         disclosure: 'revealed',
         type: 'star-system',
         label: 'Empty Reach',
@@ -85,6 +89,45 @@ function publicDocument(): PlayerClusterDocument {
     ],
   }
 }
+
+test('the entire player image frames published annotation shapes and text in an otherwise empty Cluster @pure', () => {
+  const document = publicDocument()
+  document.systems = []
+  document.routes = []
+  document.annotations = [
+    { id: 'annotation-1', label: '', color: '#157c9e', geometry: { kind: 'line', endpoints: [{ x: -400, y: 100 }, { x: -300, y: 100 }] } },
+    { id: 'annotation-2', label: 'Ring', color: '#287c56', geometry: { kind: 'circle', center: { x: 16, y: 136 }, radiusPoint: { x: 36, y: 136 } } },
+    { id: 'annotation-3', label: '', color: '#8b54bf', geometry: { kind: 'rectangle', corners: [{ x: -50, y: 105 }, { x: -30, y: 140 }] } },
+    { id: 'annotation-4', label: '', color: '#c14062', geometry: { kind: 'polygon', vertices: [{ x: 50, y: 100 }, { x: 65, y: 110 }, { x: 30, y: 110 }] } },
+    { id: 'annotation-5', label: 'Avoid <Gate> & "Rocks"', color: '#b45309', geometry: { kind: 'text', anchor: { x: 300, y: 75 } } },
+    { id: 'annotation-6', label: '', color: '#739450', geometry: { kind: 'polyline', vertices: [{ x: 115, y: 100 }, { x: 140, y: 145 }, { x: 170, y: 120 }] } },
+  ]
+
+  const { svg } = serializeContinuousPlayerMapImage(document, { scope: 'cluster' }, 'print-light')
+
+  expect(svg).toMatch(/<line[^>]*x1="-400"[^>]*stroke="#157c9e"/)
+  expect(svg).toMatch(/<circle[^>]*cx="16"[^>]*r="20"[^>]*stroke="#287c56"/)
+  expect(svg).toMatch(/<rect[^>]*x="-50"[^>]*stroke="#8b54bf"/)
+  expect(svg).toMatch(/<polygon[^>]*points="50,100 65,110 30,110"[^>]*stroke="#c14062"/)
+  expect(svg).toMatch(/<polyline[^>]*points="115,100 140,145 170,120"[^>]*stroke="#739450"/)
+  expect(svg).toContain('Avoid &lt;Gate&gt; &amp; &quot;Rocks&quot;')
+  const [left, top, width, height] = svg.match(/viewBox="([^"]+)"/)![1]!.split(' ').map(Number)
+  expect(left).toBeLessThan(-400)
+  expect(top).toBeLessThan(59)
+  expect(left! + width!).toBeGreaterThan(435)
+  expect(top! + height!).toBeGreaterThan(156)
+})
+
+test('player SVG preserves Unicode and replaces invalid XML characters in annotation text @pure', () => {
+  const document = publicDocument()
+  document.annotations = [{
+    id: 'annotation-1', label: 'Gate\u0001 & 🌌\ud800', color: '#b45309',
+    geometry: { kind: 'text', anchor: { x: 25, y: 30 } },
+  }]
+  const { svg } = serializeContinuousPlayerMapImage(document, { scope: 'cluster' }, 'print-light')
+  expect(svg).toContain('Gate� &amp; 🌌�')
+  expect(svg).toMatch(/fill="color-mix\(in srgb, #b45309 80%, /)
+})
 
 test('the entire player image shows published names, attached routes and the anonymous exit @pure', () => {
   const image = serializeContinuousPlayerMapImage(publicDocument(), { scope: 'cluster' }, 'print-light')
@@ -249,6 +292,38 @@ test('the current player image uses its drawable crop and dims repeated public I
   expect(image.height).toBe(650)
 })
 
+test('a viewport image keeps its exact crop and paints Cluster and detailed Zone annotations @pure', () => {
+  const document = publicDocument()
+  document.annotations = [
+    { id: 'annotation-1', label: 'Crossing the crop', color: '#157c9e', geometry: { kind: 'line', endpoints: [{ x: 300, y: 120 }, { x: 600, y: 120 }] } },
+    { id: 'annotation-2', label: 'Beyond the crop', color: '#287c56', geometry: { kind: 'text', anchor: { x: -300, y: 120 } } },
+  ]
+  const detailed = document.systems[0]
+  const overview = document.systems[1]
+  if (detailed?.disclosure !== 'revealed' || overview?.disclosure !== 'revealed') throw new Error('Expected two Revealed Zones')
+  overview.position = { x: 500, y: 200 }
+  detailed.annotations = [{ id: 'annotation-3', label: 'Detailed note', color: '#8b54bf', geometry: { kind: 'text', anchor: { x: 480, y: 280 } } }]
+  overview.annotations = [{ id: 'annotation-4', label: 'Overview note', color: '#c14062', geometry: { kind: 'text', anchor: { x: 480, y: 280 } } }]
+  const drawable = { x: 650, y: 0, width: 450, height: 550 }
+  const image = serializeContinuousPlayerMapImage(document, {
+    scope: 'viewport',
+    snapshot: {
+      camera: { x: -10, y: 10, k: 2 },
+      drawable, nameViewport: drawable, svgPixelScale: .5,
+      detailSystemIds: [detailed.id], dimmedObjects: null, selectedRouteId: null,
+    },
+  }, 'print-light')
+
+  expect(image.svg).toContain('viewBox="650 0 450 550"')
+  expect(image).toMatchObject({ width: 225, height: 275 })
+  expect(image.svg).toContain('Crossing the crop')
+  expect(image.svg).toMatch(/<text[^>]*translate\(400 200\)[^>]*>Detailed note<\/text>/)
+  expect(image.svg).not.toMatch(/Overview note|Beyond the crop/)
+  const entire = serializeContinuousPlayerMapImage(document, { scope: 'cluster' }, 'print-light')
+  expect(entire.svg).toContain('Beyond the crop')
+  expect(entire.svg).not.toMatch(/Detailed note|Overview note/)
+})
+
 test('Selected system rejects marker-only disclosure instead of exporting a name-only marker image @pure', () => {
   const document = publicDocument()
   document.systems[2] = {
@@ -264,6 +339,39 @@ test('Selected system rejects marker-only disclosure instead of exporting a name
     { scope: 'system', systemId: 'system-3' },
     'print-light',
   )).toThrow('Select a Revealed public Zone')
+})
+
+test('a selected otherwise empty Zone frames distant local marks and ignores private or Cluster marks @pure', () => {
+  const workspace = createLocalWorkspace('Private Reach', 'Signal Zone')
+  const initialZone = workspace.cluster.systems[0]!
+  const revealed = replaceWorkspaceSystem(workspace, {
+    ...initialZone,
+    publication: 'revealed',
+    annotations: [{
+      id: 'source-line', label: 'Outer survey', playerShared: true, color: '#157c9e',
+      geometry: { kind: 'line', endpoints: [{ x: 2000, y: -400 }, { x: 2000, y: -700 }] },
+    }],
+  })
+  revealed.cluster.annotations = [{
+    id: 'source-cluster', label: 'Cluster reference', playerShared: true, color: '#287c56',
+    geometry: { kind: 'text', anchor: { x: -9000, y: -9000 } },
+  }]
+  const scope = { scope: 'system', systemId: 'system-1' } as const
+  const baseline = serializeContinuousPlayerMapImage(projectPlayerCluster(revealed), scope, 'print-light')
+
+  revealed.cluster.systems[0]!.annotations.push({
+    id: 'source-secret', label: 'Private reference', playerShared: false, color: '#c14062',
+    geometry: { kind: 'text', anchor: { x: 90000, y: 90000 } },
+  })
+  const image = serializeContinuousPlayerMapImage(projectPlayerCluster(revealed), scope, 'print-light')
+
+  expect(image).toEqual(baseline)
+  expect(image.svg).toContain('Outer survey')
+  expect(image.svg).not.toMatch(/Cluster reference|Private reference|source-line/)
+  expect(image.svg).toMatch(/<line[^>]*stroke="#157c9e"/)
+  // The public projection shrinks this 300-unit local line to 60 scene units.
+  expect(image.height).toBeGreaterThan(144)
+  expect(image.height).toBeLessThan(190)
 })
 
 test('a Revealed empty system frames its published name without the cluster anchor @pure', () => {

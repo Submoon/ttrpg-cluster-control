@@ -36,6 +36,7 @@ import type { SystemObjectTransferIntent } from './editor-workflows/system-objec
 
 type EditorWorkflowsOptions = EditorWorkflowOptions & {
   /** Rechecks page-owned modal and keyboard focus owners before restoring a menu opener. */
+  annotations?: Parameters<typeof useEditorTransitions>[0]['annotation']
   canRestorePublicationFocus?: (request: PublicationMenuRequest) => boolean
   /** Announces that Search removed criteria invalidated by a Field or choice change. */
   onSearchFiltersInvalidated?: () => void
@@ -184,6 +185,7 @@ export function useEditorWorkflows(options: EditorWorkflowsOptions) {
   }
 
   const transitions = useEditorTransitions({
+    annotation: options.annotations,
     chart: charts,
     entity: {
       session: activeInspectorSession,

@@ -68,15 +68,15 @@
       <section v-else-if="workspace" class="editor">
           <MapEditorLayout
           mode="cluster"
-          :hierarchy-label="activeView === 'cluster' ? 'Jump Cluster contents' : 'Zone hierarchy'"
-          :inspector-label="inspectorLabel"
+          :hierarchy-label="annotationMode ? 'Annotation hierarchy' : activeView === 'cluster' ? 'Jump Cluster contents' : 'Zone hierarchy'"
+          :inspector-label="annotationMode ? 'Annotation inspector' : inspectorLabel"
           :hierarchy-visible="hierarchyPanelVisible"
           :inspector-visible="inspectorPanelVisible"
-          :entity-inspector-active="!chartEditing && (inspectorMode === 'system' || Boolean(inspectorRouteObjectContext)) && Boolean(inspectorSelectedObject || inspectorSelectedOrbit)"
+          :entity-inspector-active="annotationMode || (!chartEditing && (inspectorMode === 'system' || Boolean(inspectorRouteObjectContext)) && Boolean(inspectorSelectedObject || inspectorSelectedOrbit))"
           :route-session-active="!chartEditing && activeView === 'cluster' && routeSession !== null"
           :compact-modal-open="compactPanelPresentationOpen"
           :compact-panel="compactPanel"
-          :overlay-open="chartNamesDialogOpen || fieldDefinitionDialogOpen || headerFilesOpen || mobileMenuOpen || recoveryDetailsOpen || historyCapacityRequest !== null || historyOpen || playerPreviewOpen || preparedDiscoveriesEntry !== null || searchOpen || mapTypeFiltersOpen || helpOpen || publicationMenuRequest !== null || creationChooserOpen || continuousObjectOwnerChooserOpen || continuousObjectOtherTypeOpen || routeTransferReview !== null || catalogueTransferForm !== null"
+          :overlay-open="chartNamesDialogOpen || fieldDefinitionDialogOpen || headerFilesOpen || mobileMenuOpen || recoveryDetailsOpen || historyCapacityRequest !== null || historyOpen || playerPreviewOpen || preparedDiscoveriesEntry !== null || searchOpen || mapTypeFiltersOpen || helpOpen || publicationMenuRequest !== null || annotationMenuPoint !== null || creationChooserOpen || continuousObjectOwnerChooserOpen || continuousObjectOtherTypeOpen || routeTransferReview !== null || catalogueTransferForm !== null"
           :is-compact-viewport="isCompactViewport"
           @close-panel="closePanel"
         >
@@ -356,6 +356,21 @@
               @keyboard-add-escape="restoreMapFocusAfterKeyboardAdd"
             >
               <template #add="{ close }">
+                <section v-if="annotationMode" class="object-palette" aria-label="Annotation creation">
+                  <div class="object-palette-controls">
+                    <UButton
+                      v-for="tool in annotationTools"
+                      :key="tool.kind"
+                      size="sm"
+                      color="neutral"
+                      variant="outline"
+                      :icon="tool.icon"
+                      :disabled="annotations.busy.value"
+                      @click="startAnnotation(tool.kind, close)"
+                    >{{ tool.label }}</UButton>
+                  </div>
+                </section>
+                <template v-else>
                 <ObjectPalette
                   v-model:active-family="objectPaletteActiveFamily"
                   :saving="saveState === 'saving'"
@@ -389,6 +404,7 @@
                     </UButton>
                   </div>
                 </section>
+                </template>
               </template>
               <template #placement>
                 <div
@@ -425,7 +441,16 @@
           </template>
 
           <template #hierarchy>
+            <AnnotationHierarchy
+              v-if="annotationMode"
+              :cluster="workspace.cluster"
+              :selected-ids="annotations.selectedIds.value"
+              :disabled="annotations.busy.value || annotations.draft.value !== null"
+              @select="selectHierarchyAnnotation"
+              @context="openAnnotationMenu"
+            />
             <MapHierarchy
+              v-else
               :workspace="wardenDraftWorkspace ?? workspace"
               continuous-map
               :inspected-target="inspectedTarget"
@@ -469,6 +494,9 @@
                     :selected-orbit-id="selectedOrbitId"
                     :selected-route-id="selectedRouteId"
                     :mode="mapMode"
+                    :annotation-draft="annotations.draft.value"
+                    :annotation-busy="annotations.busy.value"
+                    :selected-annotation-ids="annotations.selectedIds.value"
                     :route-object-editing-id="routeObjectSession?.targetId"
                     :creation-type="standaloneImportPlacementEnabled ? null : mapCreationType"
                     :orbit-creation-preview="orbitCreationPreview"
@@ -485,6 +513,16 @@
                     :system-object-transfer-preview="transferMapPreview"
                     :system-object-transfer-map-lease="transferMapPlacementLease"
                     :feedback-element="workspaceFeedbackRef"
+                    @annotation-point="annotations.placePoint"
+                    @annotation-hit="selectMapAnnotation"
+                    @annotation-selection="selectAnnotationGroup"
+                    @annotation-move="annotations.move"
+                    @annotation-handle="annotations.selectVertex"
+                    @annotation-vertex-move="annotations.moveVertex"
+                    @annotation-edge="addAnnotationVertex"
+                    @annotation-remove-vertex="annotations.removeVertex"
+                    @finish-annotation="annotations.finish"
+                    @annotation-context="openAnnotationMenu"
                     @select-cluster-system="selectClusterSystem"
                     @move-select-cluster-system="selectClusterSystem($event, false)"
                     @select-continuous-object="(systemId: string, objectId: string, openInspector?: boolean) => inspectContinuousTarget({ kind: 'object', systemId, objectId }, openInspector)"
@@ -532,6 +570,28 @@
                   </template>
                 </ClientOnly>
               </div>
+              <div
+                v-if="annotationMode && annotations.placementInstruction.value"
+                class="annotation-placement"
+                role="group"
+                aria-label="Annotation placement"
+                data-map-obstruction
+              >
+                <p class="m-0 grow" role="status">
+                  <span v-if="annotations.ownerName.value">{{ annotations.ownerName.value }} · </span>
+                  {{ annotations.placementInstruction.value }}
+                </p>
+                <div class="flex flex-wrap gap-2">
+                  <UButton
+                    v-if="annotations.draft.value?.kind === 'polygon' && !annotations.draft.value.finished"
+                    size="xs"
+                    :disabled="!annotations.canFinish.value"
+                    @click="annotations.finish"
+                  >Finish polygon</UButton>
+                  <UButton color="neutral" size="xs" variant="ghost" @click="annotations.cancel">Cancel</UButton>
+                </div>
+                <p v-if="annotations.error.value" class="error-text m-0 w-full" role="alert">{{ annotations.error.value }}</p>
+              </div>
               <p v-if="activeView === 'cluster' && (continuousObjectAddType || clusterAddType || clusterMoveTargeting)" class="map-note mb-[1em] flex justify-between gap-3 px-[0.2rem] pt-[0.55rem] pb-[0.1rem] max-[760px]:flex-col">
                 <span>{{ continuousObjectAddType ? `ADD ${continuousObjectAddLabel.toUpperCase()} / CHOOSE A ZONE OR JUMP ROUTE` : clusterAddType === 'system' ? 'ADD ZONE / OPEN CLUSTER SPACE' : clusterAddType === 'route' ? 'ADD JUMP ROUTE / CHOOSE ZONES' : 'MOVE ZONE / CHOOSE A DESTINATION' }}</span>
                 <span>{{ continuousObjectAddType ? 'Choose a Jump Route or a position within a Zone. Focus a route and press Enter to add at its midpoint.' : clusterAddType === 'system' ? 'Choose clear Cluster space, or pan with the arrow keys and press Enter.' : clusterAddType === 'route' ? 'Choose a Zone for each endpoint; local Jump Points are optional.' : 'Choose Move selected Zone on map, then click or use the arrow keys to preview.' }}</span>
@@ -575,7 +635,46 @@
           </template>
 
           <template #inspector>
+            <AnnotationInspector
+              v-if="annotationMode"
+              :annotation="selectedMapAnnotation"
+              :selection-count="annotations.selectedIds.value.length"
+              :draft="annotations.draft.value"
+              :owner-name="annotations.ownerName.value"
+              :busy="annotations.busy.value || editingGestureActive"
+              :error="annotations.placementInstruction.value ? '' : annotations.error.value"
+              :can-save="annotations.canSave.value"
+              :can-remove-vertex="annotations.canRemoveVertex.value"
+              @hide="closePanel('inspector')"
+              @edit="editSelectedAnnotation"
+              @move="activateAnnotationMove"
+              @select-vertex="annotations.selectVertex"
+              @remove-vertex="annotations.removeVertex"
+              @label="annotations.setLabel"
+              @color="annotations.setColor"
+              @save="annotations.save"
+              @set-publication="annotations.setSelectedPublication"
+              @remove="annotations.removeSelected"
+              @cancel="annotations.cancel"
+            >
+              <template v-if="isCompactViewport" #feedback>
+                <WorkspaceFeedback
+                  :active="inspectorPanelVisible"
+                  :has-chart-name-draft="hasChartNameDraft"
+                  :has-uncommitted-names="hasUncommittedNames"
+                  :save-state="saveState"
+                  :save-message="saveMessage"
+                  :save-error="saveError"
+                  :export-error="exportError"
+                  @resume-chart-draft="beginChartNamesEdit()"
+                  @retry-save="retryLatestSave"
+                  @export-current-json="downloadClusterJson"
+                  @recovery-details-open-change="recoveryDetailsOpen = $event"
+                />
+              </template>
+            </AnnotationInspector>
             <MapInspector
+              v-else
               :mode="inspectorMode"
               :workspace="workspace"
               system-transfer-enabled
@@ -674,6 +773,17 @@
           @delete="deleteEntityFromMenu"
           @dismiss="publicationControls.closeMenu()"
         />
+        <AnnotationContextMenu
+          :point="annotationMenuPoint"
+          :shared="annotations.selectedPublication.value"
+          :selection-count="annotations.selectedIds.value.length"
+          @edit="editSelectedAnnotation"
+          @move="activateAnnotationMove"
+          @visibility="annotations.setSelectedPublication"
+          @remove="annotations.removeSelected"
+          @dismiss="annotationMenuPoint = null"
+          @return-focus="restoreAnnotationMenuFocus"
+        />
       </section>
     </main>
 
@@ -730,6 +840,7 @@
       v-if="workspace"
       :open="chartNamesDialogOpen"
       :guard-mode="transitionGuard"
+      :can-apply-annotation="annotations.canSave.value"
       :suppress-return-focus="catalogueTransferForm !== null || preparedDiscoveriesEntry !== null"
       :has-modified-entity-session="hasModifiedEntitySession || hasModifiedRouteSession"
       @update:open="handleChartGuardOpenChange"
@@ -778,7 +889,8 @@ import { validName } from '../domain/workspace-validation'
 import { currentDiscoveryChange } from '../domain/workspace-discoveries'
 import type { PreparedDiscoveryTarget } from '../domain/workspace-model'
 import type { CurrentPlayerMapScene } from '../domain/player-scene'
-import type { EntityCommand, SearchPresentationSettlement, SelectMapObjectDragContext, SystemCreationCandidate, SystemCreationType } from '../composables/editor-workflows/types'
+import type { EntityCommand, MapInteractionMode, SearchPresentationSettlement, SelectMapObjectDragContext, SystemCreationCandidate, SystemCreationType } from '../composables/editor-workflows/types'
+import { isAnnotationMode } from '../composables/editor-workflows/types'
 import {
   createContinuousObjectAddRequestLease,
   selectContinuousObjectAddCandidate,
@@ -790,6 +902,9 @@ import { provideEditorCommands } from '../composables/editor-workflows/editor-co
 import type { DiscoveryMenuDestination, EntityContextTarget, PreparedDiscoveriesEntry, PublicationMenuRequest } from '../composables/editor-workflows/publication-types'
 import { orbitBranchObjects } from '../utils/map-hierarchy'
 import { useEditorWorkflows } from '../composables/useEditorWorkflows'
+import { useMapAnnotations } from '../composables/editor-workflows/useMapAnnotations'
+import type { AnnotationKind } from '../domain/map-annotations'
+import { annotationOwner } from '../domain/map-annotation-owners'
 import { useLocalWorkspace } from '../composables/useLocalWorkspace'
 import { useWorkspaceFiles } from '../composables/useWorkspaceFiles'
 import { useWorkspaceRestore } from '../composables/useWorkspaceRestore'
@@ -798,6 +913,9 @@ import { useDropboxRestore } from '../composables/useDropboxRestore'
 import { useDropboxSignIn } from '../composables/useDropboxSignIn'
 import { useGoogleDriveRestore } from '../composables/useGoogleDriveRestore'
 import { useGoogleDriveSignIn } from '../composables/useGoogleDriveSignIn'
+import type { ContinuousPlayerImageScope } from '../utils/continuous-player-image-export'
+import type { MapImageFormat, MapImagePalette } from '../utils/map-image-export'
+import type { MapImageScope } from '../utils/map-image-scope'
 import { usePlayerFileExports } from '../composables/usePlayerFileExports'
 import { useWorkspaceHistory } from '../composables/useWorkspaceHistory'
 import { useWorkspaceHistoryShortcuts } from '../composables/useWorkspaceHistoryShortcuts'
@@ -820,6 +938,9 @@ import DropboxRestoreDialog from './DropboxRestoreDialog.vue'
 import GoogleDriveBackupButton from './GoogleDriveBackupButton.vue'
 import GoogleDriveRestoreButton from './GoogleDriveRestoreButton.vue'
 import WorkspaceMapHelp from './WorkspaceMapHelp.vue'
+import AnnotationHierarchy from './AnnotationHierarchy.vue'
+import AnnotationInspector from './inspector/AnnotationInspector.vue'
+import AnnotationContextMenu from './AnnotationContextMenu.vue'
 
 const {
   workspace,
@@ -938,6 +1059,20 @@ const {
   mutations, status: historyStatus, entries: historyEntries, capacityRequest: historyCapacityRequest, traversalError: historyTraversalError,
   resolveCapacity: resolveHistoryCapacity, undo: undoWorkspace, redo: redoWorkspace,
 } = history
+const annotationMode = computed(() => isAnnotationMode(editorUi.mapMode))
+const annotations = useMapAnnotations(workspace, mutations, () => annotationMode.value)
+const annotationMenuPoint = shallowRef<Point | null>(null)
+let annotationMenuOpener: HTMLElement | undefined
+const selectedMapAnnotation = annotations.selectedAnnotation
+watch(() => [editorUi.mapMode, workspace.value?.id, workspace.value?.cluster.id], () => { annotationMenuPoint.value = null })
+
+const annotationTools = [
+  { kind: 'rectangle', label: 'Draw rectangle', icon: 'i-lucide-square' },
+  { kind: 'circle', label: 'Draw circle', icon: 'i-lucide-circle' },
+  { kind: 'line', label: 'Draw line', icon: 'i-lucide-slash' },
+  { kind: 'polygon', label: 'Draw polygon', icon: 'i-lucide-pentagon' },
+  { kind: 'text', label: 'Place text', icon: 'i-lucide-type' },
+] as const
 const chartNamesDialog = ref<InstanceType<typeof ChartNamesDialog> | null>(null)
 const chartDetailsEditor = ref<InstanceType<typeof ChartDetailsEditor> | null>(null)
 const workspaceMapChrome = ref<InstanceType<typeof WorkspaceMapChrome> | null>(null)
@@ -1107,6 +1242,7 @@ async function waitForSearchPresentation(signal: AbortSignal): Promise<SearchPre
 
 const workflows = useEditorWorkflows({
   workspace,
+  annotations,
   continuousMap,
   saveState,
   saveError,
@@ -1885,7 +2021,9 @@ watch(
   },
 )
 watch([creationSession, clusterAddType, continuousObjectAddType, orbitAddArmed], ([creationIntent, clusterIntent, objectIntent, orbitIntent]) => {
-  if (creationIntent || clusterIntent || objectIntent || orbitIntent) cancelMapMove()
+  if (!creationIntent && !clusterIntent && !objectIntent && !orbitIntent) return
+  if (annotationMode.value) editorUi.setMode('select')
+  cancelMapMove()
 }, { flush: 'sync' })
 watch(() => workspace.value, current => {
   if (continuousObjectPinnedOwnerId.value) continuousObjectPinnedOwnerId.value = null
@@ -1936,7 +2074,7 @@ async function chooseObjectCreationType(subtype: CatalogueSubtype): Promise<void
   if (resolvingRouteCreation) {
     if (!await resolveTransition({ leaveChart: false, leaveEntitySession: false }, isCurrent)) return
     routeMayBeClosed = true
-  } else if (!await beforeWorkspaceOperation() || !isCurrent()) {
+  } else if (!await resolveAnnotationTransition(isCurrent) || !await beforeWorkspaceOperation() || !isCurrent()) {
     return
   }
   if (!isCurrent()) return
@@ -2152,7 +2290,7 @@ async function chooseOrbitCreationType(): Promise<void> {
     && workspace.value.cluster.id === current.cluster.id
   if (routeSession.value?.routeId === null && hasModifiedRouteSession.value
     && !await resolveTransition({ leaveChart: false, leaveEntitySession: false }, isCurrent)) return
-  if (!await quitSystemAdd(isCurrent)) return
+  if (!await resolveAnnotationTransition(isCurrent) || !await quitSystemAdd(isCurrent)) return
   if (!isCurrent()) return
   const systems = workspace.value?.cluster.systems ?? []
   const owner = inspectorSelectedSystem.value ?? (systems.length === 1 ? systems[0] : undefined)
@@ -2212,7 +2350,7 @@ function chooseAddOwner(systemId: string): void {
 }
 
 async function armSystemAddAndClose(close: () => void): Promise<void> {
-  if (!await beforeWorkspaceOperation()) return
+  if (!await resolveAnnotationTransition() || !await beforeWorkspaceOperation()) return
   clearContinuousObjectAdd()
   if (orbitAddArmed.value && !await quitSystemAdd()) return
   armSystemAdd()
@@ -2220,6 +2358,7 @@ async function armSystemAddAndClose(close: () => void): Promise<void> {
 }
 
 async function beginRouteAndClose(close: () => void): Promise<void> {
+  if (!await resolveAnnotationTransition()) return
   clearContinuousObjectAdd()
   if (orbitAddArmed.value && !await quitSystemAdd()) return
   beginRoute()
@@ -2305,23 +2444,124 @@ async function handleClusterSystemMove(systemId: string, position: Point): Promi
   }
 }
 
-async function changeMapMode(mode: 'select' | 'move', isCurrent: () => boolean = () => true): Promise<void> {
+function resolveAnnotationTransition(isCurrent: () => boolean = () => true): Promise<boolean> {
+  const { id, cluster } = workspace.value ?? {}
+  const sourceMap = activeMapKey.value
+  const ownsTransition = () => isCurrent() && workspace.value?.id === id && workspace.value?.cluster.id === cluster?.id
+    && activeMapKey.value === sourceMap
+  return annotations.draft.value
+    ? resolveTransition({ leaveChart: false, leaveEntitySession: false, leaveRouteSession: false }, ownsTransition)
+    : Promise.resolve(ownsTransition())
+}
+
+async function changeMapMode(mode: Exclude<MapInteractionMode, 'navigate'>, isCurrent: () => boolean = () => true): Promise<void> {
   if (!await beforeWorkspaceOperation()) return
   if (!isCurrent()) return
+  if (isAnnotationMode(mode) && standaloneImportPlacementEnabled.value) return
   if ((creationSession.value || clusterAddType.value || continuousObjectAddType.value || orbitAddArmed.value)
     && !await quitSystemAdd()) return
   if (!isCurrent()) return
   await setMapMode(mode, isCurrent)
 }
 
+async function startAnnotation(kind: Exclude<AnnotationKind, 'polyline'>, close: () => void): Promise<void> {
+  close()
+  if (!await resolveAnnotationTransition() || !annotationMode.value) return
+  annotations.start(kind)
+  mapControls.focusActiveMap()
+}
+
+function selectMapAnnotation(id?: string, toggle = false): void {
+  if (annotations.busy.value || annotations.draft.value) return
+  if (!id) {
+    if (!toggle && mapMode.value === 'annotate') annotations.replaceSelection([])
+    return
+  }
+  if (toggle && mapMode.value === 'annotate') annotations.toggleSelection(id)
+  else annotations.replaceSelection([id])
+  if (annotations.selectedIds.value.length && !isCompactViewport.value) requestPanel('inspector')
+}
+
+function selectAnnotationGroup(ids: readonly string[]): void {
+  annotations.replaceSelection(ids)
+  if (annotations.selectedIds.value.length && !isCompactViewport.value) requestPanel('inspector')
+}
+
+function selectHierarchyAnnotation(id: string, zoneId?: string, toggle = false): void {
+  if (annotations.busy.value || annotations.draft.value) return
+  if (toggle && mapMode.value === 'annotate') {
+    annotations.toggleSelection(id)
+    if (annotations.selectedIds.value.length && !isCompactViewport.value) requestPanel('inspector')
+    return
+  }
+  annotations.replaceSelection([id])
+  clusterMapRef.value?.revealHistoryAnnotation?.(id, zoneId)
+  requestPanel('inspector')
+}
+
+function editSelectedAnnotation(): void {
+  const drawing = annotations.editSelected()
+  if (!drawing?.editingId) return
+  clusterMapRef.value?.revealHistoryAnnotation?.(drawing.editingId, drawing.owner?.kind === 'system' ? drawing.owner.id : undefined)
+  requestPanel('inspector')
+}
+
+function openAnnotationMenu(id: string, point: Point, opener?: HTMLElement): void {
+  if (annotations.busy.value || annotations.draft.value) return
+  if (!annotations.selectedIds.value.includes(id)) annotations.replaceSelection([id])
+  annotationMenuOpener = opener
+  annotationMenuPoint.value = point
+}
+
+function restoreAnnotationMenuFocus(): void {
+  const opener = annotationMenuOpener
+  annotationMenuOpener = undefined
+  if (opener?.isConnected && opener.getClientRects().length && !opener.closest('[inert]')) {
+    opener.focus({ preventScroll: true })
+  } else if (!compactPanelOpen.value) {
+    mapControls.focusActiveMap()
+  }
+}
+
+async function activateAnnotationMove(): Promise<void> {
+  const selection = annotations.selectedIds.value
+  const source = workspace.value
+  const isCurrent = () => annotations.selectedIds.value === selection && workspace.value === source
+  annotationMenuPoint.value = null
+  await changeMapMode('move-annotation', isCurrent)
+  if (selection.length && source && isCurrent() && mapMode.value === 'move-annotation') {
+    if (isCompactViewport.value && compactPanel.value) closePanel(compactPanel.value)
+    if (selection.length === 1) {
+      const id = selection[0]!
+      const owner = annotationOwner(source, id)
+      clusterMapRef.value?.revealHistoryAnnotation?.(id, owner?.kind === 'system' ? owner.id : undefined)
+    }
+    mapControls.focusActiveMap()
+  }
+}
+
+function addAnnotationVertex(index: number, near?: Point): void {
+  annotations.addVertex(index, near)
+  mapControls.focusActiveMap()
+}
+
+watch(() => annotations.draft.value?.finished, (finished, previous) => {
+  if (finished && previous === false) requestPanel('inspector')
+})
+
 async function handleAddEscape(event: KeyboardEvent): Promise<void> {
+  if (event.key !== 'Escape' || event.defaultPrevented
+    || document.querySelector('[role="listbox"][data-state="open"], .marker-color-chooser')) return
+  if (!mapKeyboardOverlayOpen.value && annotations.draft.value && !annotations.busy.value) {
+    event.preventDefault()
+    annotations.cancel()
+    return
+  }
   const hasMovePreview = clusterSystemMovePreview.value !== null
-  if (helpOpen.value || event.key !== 'Escape' || event.defaultPrevented
-    || (!creationSession.value && !clusterAddType.value && !continuousObjectAddType.value && !orbitAddArmed.value
+  if (helpOpen.value || (!creationSession.value && !clusterAddType.value && !continuousObjectAddType.value && !orbitAddArmed.value
       && !hasMovePreview && !systemObjectMovePreview.value && !mapMoveTargeting.value)
     || creationChooserOpen.value) return
   if (document.querySelector('[role="dialog"][aria-modal="true"]')) return
-  if (document.querySelector('[role="listbox"][data-state="open"]')) return
   if (mapMoveTargeting.value) {
     event.preventDefault()
     cancelMapMove()
@@ -2391,7 +2631,7 @@ async function preparePlayerExport(kind: 'file' | 'link') {
       .findIndex(system => system.id === requestedSystemId)
     const marker = publicSystemIndex >= 0 ? document.systems[publicSystemIndex] : undefined
     if (marker?.disclosure === 'revealed' && marker.map) {
-      scene = { kind: 'star-system', document: marker.map, label: marker.label }
+      scene = { kind: 'star-system', document, zone: marker }
     }
   }
 
@@ -2427,8 +2667,72 @@ const {
   playerLinkBusy,
   playerLinkStatus,
   downloadPlayerJson,
-  downloadPlayerImage,
 } = playerFileExports
+
+async function downloadPlayerImage(
+  format: MapImageFormat,
+  palette: MapImagePalette,
+  scope?: MapImageScope,
+  explicitSystemId: string | null = null,
+): Promise<void> {
+  if (!scope) {
+    await playerFileExports.downloadPlayerImage(format, palette)
+    return
+  }
+  await playerFileExports.downloadScopedImage(format, palette, async () => {
+    const map = clusterMapRef.value
+    const initialWorkspace = workspace.value
+    if (!map || !initialWorkspace || activeView.value !== 'cluster') return null
+
+    const selectedId = scope === 'system' ? explicitSystemId ?? continuousInspectorSystemId.value : null
+    const camera = scope === 'viewport' ? map.getMapImageContextSnapshot?.() : undefined
+    const viewportKey = scope === 'viewport' ? map.getImageContextKey?.('viewport') : undefined
+    if (scope === 'viewport' && !camera) return null
+    const ownsRequest = () => clusterMapRef.value === map && activeView.value === 'cluster'
+      && workspace.value?.id === initialWorkspace.id && workspace.value.cluster.id === initialWorkspace.cluster.id
+      && (scope !== 'system' || explicitSystemId !== null || continuousInspectorSystemId.value === selectedId)
+      && (scope !== 'viewport' || map.getImageContextKey?.('viewport') === viewportKey)
+    try {
+      if (!await beforeWorkspaceOperation()) return null
+    } catch (error) {
+      if (!ownsRequest()) return null
+      throw error
+    }
+    if (!ownsRequest()) return null
+    const appliedWorkspace = workspace.value
+    if (!appliedWorkspace) return null
+    const revision = appliedRevision.value
+    const document = projectPlayerCluster(appliedWorkspace)
+    const sourcePublicSystems = appliedWorkspace.cluster.systems.filter(system => system.publication !== 'hidden')
+    let image: ContinuousPlayerImageScope | null = null
+    if (scope === 'system') {
+      const index = sourcePublicSystems.findIndex(system => system.id === selectedId)
+      const marker = document.systems[index]
+      if (marker?.disclosure === 'revealed') image = { scope, systemId: marker.id }
+    } else if (scope === 'viewport' && camera) {
+      const detailOwners = new Set(camera.detailSystemIds)
+      image = {
+        scope,
+        snapshot: {
+          camera: camera.viewport,
+          drawable: camera.viewportRect,
+          nameViewport: camera.viewportRect,
+          svgPixelScale: camera.svgPixelScale,
+          detailSystemIds: document.systems.flatMap((marker, index) => {
+            const owner = sourcePublicSystems[index]
+            return marker.disclosure === 'revealed' && owner && detailOwners.has(owner.id) ? [marker.id] : []
+          }),
+          dimmedObjects: null,
+          selectedRouteId: null,
+        },
+      }
+    } else {
+      image = { scope: 'cluster' }
+    }
+
+    return { document, image, isCurrent: () => ownsRequest() && appliedRevision.value === revision }
+  })
+}
 
 function generatePlayerLink(): ReturnType<typeof playerFileExports.generatePlayerLink> {
   const baseUrl = new URL(runtimeConfig.app.baseURL, window.location.origin)
@@ -2512,11 +2816,13 @@ const workspaceFiles = useWorkspaceFiles({
   getFieldDefinitionImportConflict,
   resolveImportDefinitionChanges,
   beforeWorkspaceOperation,
+  beforeStandalonePlacement: resolveAnnotationTransition,
 })
 importReviewActions = workspaceFiles
 
 function draftConsentState(): { signature: string; hasDrafts: boolean } {
   const snapshot = {
+    annotation: annotations.draft.value,
     chart: {
       sessionId: charts.session.value?.id ?? null,
       editing: chartEditing.value,
@@ -2539,7 +2845,7 @@ function draftConsentState(): { signature: string; hasDrafts: boolean } {
   }
   return {
     signature: JSON.stringify(snapshot),
-    hasDrafts: hasUncommittedNames.value
+    hasDrafts: annotations.draft.value !== null || hasUncommittedNames.value
       || hasModifiedEntitySession.value
       || hasModifiedRouteSession.value
       || hasModifiedFieldDefinitionsSession.value
@@ -2797,6 +3103,10 @@ const {
   resumeImportReview,
 } = workspaceFiles
 
+watch(standaloneImportPlacementEnabled, enabled => {
+  if (enabled && annotationMode.value) editorUi.setMode('select')
+}, { flush: 'sync' })
+
 async function handleWorkspaceJsonImport(event: Event): Promise<void> {
   await importJsonFile(event)
   if (!standaloneImportPlacementEnabled.value) return
@@ -2851,7 +3161,7 @@ publicationFocusRestoreAllowed = request => !(
   || importReview.value.confirming
 )
 
-const workspaceOverlayAvailable = computed(() => workspace.value !== null
+const workspaceSurfaceAvailable = computed(() => workspace.value !== null
   && !historyOpen.value
   && !helpOpen.value
   && !mobileMenuOpen.value
@@ -2872,11 +3182,13 @@ const workspaceOverlayAvailable = computed(() => workspace.value !== null
   && !importReview.value.open
   && !importReview.value.suspended
   && !importReview.value.confirming
-  && !compactPanelOpen.value
-  && !editingGestureActive.value)
+  && !compactPanelOpen.value)
+const workspaceOverlayAvailable = computed(() => workspaceSurfaceAvailable.value && !editingGestureActive.value)
 
-const mapKeyboardOverlayOpen = computed(() => !workspaceOverlayAvailable.value
+const mapKeyboardOverlayOpen = computed(() => !workspaceSurfaceAvailable.value
+  || (editingGestureActive.value && !annotationMode.value)
   || searchOpen.value
+  || annotationMenuPoint.value !== null
   || publicationMenuRequest.value !== null
   || googleDriveBackupDialogOpen.value)
 
@@ -2895,6 +3207,7 @@ function openPlayerPreview(focusMapFiles: () => void): void {
 }
 
 readEditorHistoryBlockReason = () => {
+  if (annotations.draft.value) return 'Save or cancel the annotation before using Undo or Redo.'
   if (standaloneImportPlacement.value) return 'Finish or cancel standalone system placement before using Undo or Redo.'
   if (historyOpen.value) return 'Close History before using Undo or Redo.'
   if (catalogueTransferForm.value) return 'Finish or cancel the current transfer before using Undo or Redo.'
@@ -2966,7 +3279,8 @@ function warnBeforeLeaving(event: BeforeUnloadEvent): void {
   const changedInspectorDraft = hasModifiedEntitySession.value || hasModifiedRouteSession.value
   const changedFieldDefinitionsDraft = hasModifiedFieldDefinitionsSession.value
   const appliedWorkspaceIsNotDurable = !!workspace.value && (saveState.value === 'saving' || saveState.value === 'error')
-  if (!changedWelcomeDraft && !hasUncommittedNames.value && !changedInspectorDraft && !changedFieldDefinitionsDraft && !appliedWorkspaceIsNotDurable) return
+  if (!changedWelcomeDraft && !hasUncommittedNames.value && !changedInspectorDraft && !changedFieldDefinitionsDraft
+    && !annotations.draft.value && !appliedWorkspaceIsNotDurable) return
   event.preventDefault()
   event.returnValue = ''
 }

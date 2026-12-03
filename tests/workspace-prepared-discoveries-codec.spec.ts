@@ -17,7 +17,7 @@ test('private Zone discoveries survive local persistence and complete backup res
 
   expect(restoreLocalWorkspace(JSON.parse(JSON.stringify(prepared)))?.cluster.preparedDiscoveries).toEqual(discoveries)
   const backup = exportJumpCluster(prepared)
-  expect(backup.version).toBe(8)
+  expect(backup.version).toBe(10)
   const restored = restoreJumpClusterBackup(JSON.parse(JSON.stringify(backup)))
   expect(restored.id).not.toBe(workspace.id)
   expect(restored.cluster.preparedDiscoveries).toEqual(discoveries)

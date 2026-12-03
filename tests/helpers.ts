@@ -1127,7 +1127,7 @@ export async function openWorkspaceZoomNavigation(
  */
 export async function openWorkspaceHierarchy(
   page: import('@playwright/test').Page,
-  name: 'Zone hierarchy' | 'Jump Cluster contents' = 'Jump Cluster contents',
+  name: 'Zone hierarchy' | 'Jump Cluster contents' | 'Annotation hierarchy' = 'Jump Cluster contents',
 ): Promise<import('@playwright/test').Locator> {
   const toggle = page.getByRole('button', { name: 'Hierarchy', exact: true })
   await expect(toggle).toBeVisible()
@@ -1277,7 +1277,7 @@ export async function addClusterSystem(
 }
 
 async function dismissAddChooser(page: import('@playwright/test').Page): Promise<void> {
-  const addToggle = page.getByRole('button', { name: 'Add to map', exact: true, includeHidden: true })
+  const addToggle = page.getByRole('button', { name: /^(Add to map|Add annotation)$/, includeHidden: true })
   if (await addToggle.getAttribute('aria-expanded') === 'true') {
     // Its outside-dismiss capture consumes the first pointer gesture on another control.
     // Dismiss only the chooser; Add remains armed until Confirm or Quit Add.
@@ -1544,7 +1544,7 @@ export async function downloadImage(
 ): Promise<DownloadedImage> {
   const images = await openMapFilesSection(page, 'Export an image')
   if (scope) {
-    const scopeMenu = page.getByRole('menuitem', { name: /^Warden image scope/ })
+    const scopeMenu = page.getByRole('menuitem', { name: /^Image scope/ })
     if (await scopeMenu.count()) {
       await scopeMenu.hover()
       await page.getByRole('menuitem', { name: scope, exact: true }).click()

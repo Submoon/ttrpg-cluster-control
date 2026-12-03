@@ -2,6 +2,7 @@ import { expect, test } from './fixtures'
 import { addZoneWithPrimaryStar, createWorkspaceWithPrimaryStar } from './support/primary-star-fixture'
 import { workspaceWithRouteObjects } from './support/route-objects-fixture'
 import { computed, ref } from 'vue'
+import type { MapAnnotation } from '../domain/map-annotations'
 import {
   addStarSystem,
   createJumpRoute,
@@ -14,14 +15,17 @@ import {
   planMapEntityDeletion,
   prepareJsonImport,
   removeCustomFieldDefinition,
+  restoreJumpClusterBackup,
   restoreLocalWorkspace,
   updateCustomFieldApplicability,
   updateCustomFieldType,
   type LocalWorkspace,
+  type Point,
   type StarSystem,
 } from '../domain/workspace'
 import { createWorkspaceHistoryCoordinator } from '../composables/editor-workflows/workspace-mutations'
 import { useRouteInspectorSession } from '../composables/editor-workflows/useRouteInspectorSession'
+import { useMapAnnotations } from '../composables/editor-workflows/useMapAnnotations'
 import type { WorkspaceHistoryCapacityDetails } from '../composables/editor-workflows/workspace-mutations'
 import { useWorkspaceFiles } from '../composables/useWorkspaceFiles'
 import { createWorkspaceSnapshot } from '../utils/workspace-storage'
@@ -95,6 +99,410 @@ function makeFileActions(initial: LocalWorkspace, options: {
   }
 }
 
+test('a canceled rectangle leaves history intact and saving or deleting one rectangle is one undoable action @pure', async () => {
+  const initial = createLocalWorkspace('Kestrel Reach', 'Vesper')
+  const harness = makeFileActions(initial)
+  const annotations = useMapAnnotations(harness.workspace, harness.history, () => true)
+  const first = { x: 510, y: 385 }
+  const opposite = { x: 280, y: 605 }
+  const draw = () => {
+    annotations.start('rectangle')
+    annotations.placePoint(first)
+    annotations.placePoint(opposite)
+  }
+
+  try {
+    draw()
+    annotations.cancel()
+    expect(harness.workspace.value).toEqual(initial)
+    expect(harness.history.getStatus().undoDepth).toBe(0)
+
+    draw()
+    annotations.setLabel('Quarantine')
+    await annotations.save()
+    const [rectangle] = annotations.saved.value
+    expect(rectangle).toMatchObject({
+      geometry: { kind: 'rectangle', corners: [first, opposite] },
+      label: 'Quarantine',
+      playerShared: false,
+    })
+    expect(harness.history.getStatus().undoDepth).toBe(1)
+    await harness.history.undo()
+    expect(annotations.saved.value).toEqual([])
+    await harness.history.redo()
+    expect(annotations.saved.value).toEqual([rectangle])
+
+    draw()
+    await annotations.save()
+    const beforeDeletion = [...annotations.saved.value]
+    annotations.selectedId.value = rectangle!.id
+    await annotations.removeSelected()
+    expect(annotations.saved.value).toEqual(beforeDeletion.slice(1))
+    expect(harness.history.getStatus().undoDepth).toBe(3)
+    await harness.history.undo()
+    expect(annotations.saved.value).toEqual(beforeDeletion)
+    await harness.history.redo()
+    expect(annotations.saved.value).toEqual(beforeDeletion.slice(1))
+  } finally {
+    harness.history.dispose()
+  }
+})
+
+test('the first corner fixes a Zone rectangle owner through a later point outside detail @pure', async () => {
+  const initial = createLocalWorkspace('Kestrel Reach', 'Vesper')
+  const zone = initial.cluster.systems[0]!
+  const harness = makeFileActions(initial)
+  const annotations = useMapAnnotations(harness.workspace, harness.history, () => true)
+  const firstLocal = { x: 480, y: 280 }
+  const outsideLocal = { x: 1520, y: -80 }
+
+  try {
+    annotations.start('rectangle')
+    annotations.placePoint({ x: 170, y: 190 }, zone.id, firstLocal)
+    expect(annotations.ownerName.value).toContain(zone.name)
+    annotations.placePoint({ x: 378, y: 118 }, undefined, outsideLocal)
+    annotations.setLabel('Relay belt')
+    await annotations.save()
+
+    expect(harness.workspace.value!.cluster.annotations).toEqual([])
+    expect(harness.workspace.value!.cluster.systems[0]?.annotations).toEqual([
+      expect.objectContaining({
+        label: 'Relay belt',
+        geometry: { kind: 'rectangle', corners: [firstLocal, outsideLocal] },
+      }),
+    ])
+    expect(harness.history.getStatus().undoDepth).toBe(1)
+  } finally {
+    harness.history.dispose()
+  }
+})
+
+test('editing a Zone annotation keeps its owner and uses local vertices @pure', async () => {
+  const initial = createLocalWorkspace('Kestrel Reach', 'Vesper')
+  const zone = initial.cluster.systems[0]!
+  const original: MapAnnotation = {
+    id: 'survey-perimeter',
+    geometry: { kind: 'rectangle', corners: [{ x: 480, y: 280 }, { x: 900, y: 620 }] },
+    label: 'Survey perimeter',
+    color: '#b45309',
+    playerShared: true,
+  }
+  zone.annotations.push(original)
+  const harness = makeFileActions(initial)
+  const annotations = useMapAnnotations(harness.workspace, harness.history, () => true)
+
+  try {
+    annotations.selectedId.value = original.id
+    annotations.editSelected()
+    expect(annotations.ownerName.value).toBe('Zone · Vesper')
+    annotations.selectVertex(1)
+    annotations.moveVertex({ index: 1, point: { x: 1200, y: -80 } })
+    annotations.setLabel('Revised perimeter')
+    await annotations.save()
+
+    expect(harness.workspace.value!.cluster.annotations).toEqual([])
+    expect(harness.workspace.value!.cluster.systems[0]?.annotations).toEqual([{
+      ...original,
+      geometry: { kind: 'rectangle', corners: [{ x: 480, y: 280 }, { x: 1200, y: -80 }] },
+      label: 'Revised perimeter',
+    }])
+    expect(harness.history.getStatus().undoDepth).toBe(1)
+    await harness.history.undo()
+    expect(harness.workspace.value!.cluster.systems[0]?.annotations).toEqual([original])
+  } finally {
+    harness.history.dispose()
+  }
+})
+
+test('moving an annotation selection across owners is atomic and undoable @pure', async () => {
+  const initial = createLocalWorkspace('Kestrel Reach', 'Vesper')
+  const mark = (id: string): MapAnnotation => ({
+    id, geometry: { kind: 'text', anchor: { x: 100, y: 120 } }, label: id, color: '#157c9e', playerShared: true,
+  })
+  initial.cluster.annotations.push(mark('cluster-mark'))
+  initial.cluster.systems[0]!.annotations.push(mark('zone-mark'))
+  const harness = makeFileActions(initial)
+  const annotations = useMapAnnotations(harness.workspace, harness.history, () => true)
+  try {
+    annotations.replaceSelection(['cluster-mark'])
+    annotations.toggleSelection('zone-mark')
+    expect(annotations.selectedIds.value).toEqual(['cluster-mark', 'zone-mark'])
+
+    await annotations.move(new Map([
+      ['cluster-mark', { x: 20, y: 40 }],
+      ['zone-mark', { x: 1000000000, y: 40 }],
+    ]))
+    expect(harness.workspace.value).toEqual(initial)
+    expect(harness.history.getStatus().undoDepth).toBe(0)
+
+    await annotations.move(new Map([
+      ['cluster-mark', { x: 20, y: 40 }],
+      ['zone-mark', { x: 10, y: 20 }],
+    ]))
+    expect(harness.workspace.value?.cluster.annotations[0]).toMatchObject({
+      geometry: { kind: 'text', anchor: { x: 120, y: 160 } }, playerShared: true,
+    })
+    expect(harness.workspace.value?.cluster.systems[0]?.annotations[0]).toMatchObject({
+      geometry: { kind: 'text', anchor: { x: 110, y: 140 } }, playerShared: true,
+    })
+    expect(harness.history.getStatus().undoDepth).toBe(1)
+    await harness.history.undo()
+    expect(harness.workspace.value).toEqual(initial)
+  } finally {
+    harness.history.dispose()
+  }
+})
+
+test('setting visibility on a mixed annotation selection changes only its members in one history action @pure', async () => {
+  const initial = createLocalWorkspace('Kestrel Reach', 'Vesper')
+  const text = (id: string, playerShared: boolean): MapAnnotation => ({
+    id, geometry: { kind: 'text', anchor: { x: 100, y: 120 } }, label: id, color: '#157c9e', playerShared,
+  })
+  initial.cluster.annotations.push(text('selected-cluster', true), text('unselected', true))
+  initial.cluster.systems[0]!.annotations.push(text('selected-zone', false))
+  const harness = makeFileActions(initial)
+  const annotations = useMapAnnotations(harness.workspace, harness.history, () => true)
+  try {
+    annotations.replaceSelection(['selected-cluster', 'selected-zone'])
+    expect(annotations.selectedPublication.value).toBeUndefined()
+    await annotations.setSelectedPublication(false)
+    expect(annotations.selectedPublication.value).toBe(false)
+    expect(annotations.saved.value.map(mark => mark.playerShared)).toEqual([false, true, false])
+    await annotations.setSelectedPublication(false)
+    expect(harness.history.getStatus().undoDepth).toBe(1)
+    await harness.history.undo()
+    expect(harness.workspace.value).toEqual(initial)
+    expect(annotations.selectedPublication.value).toBeUndefined()
+  } finally {
+    harness.history.dispose()
+  }
+})
+
+test('a line edit can add a snapped vertex, bend it, then remove it as one undoable change per save @pure', async () => {
+  const initial = createLocalWorkspace('Kestrel Reach', 'Vesper')
+  const first = { x: 100, y: 100 }
+  const second = { x: 200, y: 100 }
+  const original: MapAnnotation = {
+    id: 'boundary',
+    geometry: { kind: 'line', endpoints: [first, second] },
+    label: 'Boundary',
+    color: '#157c9e',
+    playerShared: true,
+  }
+  initial.cluster.annotations.push(original)
+  const harness = makeFileActions(initial)
+  const annotations = useMapAnnotations(harness.workspace, harness.history, () => true)
+  try {
+    annotations.selectedId.value = original.id
+    annotations.editSelected()
+    annotations.addVertex(0, { x: 125, y: 106 })
+    expect(annotations.draft.value?.points).toEqual([first, { x: 125, y: 100 }, second])
+    annotations.moveVertex({ index: 1, point: { x: 125, y: 140 } })
+    await annotations.save()
+    const [bent] = annotations.saved.value
+    expect(bent).toEqual({ ...original, geometry: { kind: 'polyline', vertices: [first, { x: 125, y: 140 }, second] } })
+
+    annotations.editSelected()
+    annotations.selectVertex(1)
+    annotations.removeVertex()
+    await annotations.save()
+    expect(annotations.saved.value).toEqual([original])
+    expect(harness.history.getStatus().undoDepth).toBe(2)
+    await harness.history.undo()
+    expect(annotations.saved.value).toEqual([bent])
+  } finally {
+    harness.history.dispose()
+  }
+})
+
+test('editing rectangle geometry and text previews in place, cancels cleanly and applies once @pure', async () => {
+  const workspace = createLocalWorkspace('Kestrel Reach', 'Vesper')
+  const saved = {
+    id: 'rectangle-to-edit',
+    geometry: { kind: 'rectangle' as const, corners: [{ x: 30, y: 40 }, { x: 100, y: 110 }] as [Point, Point] },
+    label: 'Survey boundary',
+    color: '#b45309',
+    playerShared: true,
+  }
+  const initial = { ...workspace, cluster: { ...workspace.cluster, annotations: [saved] } }
+  const harness = makeFileActions(initial)
+  const annotations = useMapAnnotations(harness.workspace, harness.history, () => true)
+
+  try {
+    annotations.selectedId.value = saved.id
+    annotations.editSelected()
+    annotations.selectVertex(0)
+    annotations.moveVertex({ index: 0, point: { x: 20, y: 15 } })
+    annotations.setLabel('Draft boundary')
+    expect(annotations.draft.value).toMatchObject({
+      points: [{ x: 20, y: 15 }, { x: 100, y: 110 }],
+      label: 'Draft boundary',
+    })
+    expect(harness.workspace.value).toEqual(initial)
+    annotations.cancel()
+    expect(annotations.draft.value).toBeNull()
+    expect(harness.history.getStatus().undoDepth).toBe(0)
+
+    annotations.editSelected()
+    annotations.selectVertex(1)
+    annotations.moveVertex({ index: 1, point: { x: 125, y: 140 } })
+    annotations.setLabel('')
+    annotations.setColor('#157c9e')
+    annotations.setColor('#b45309')
+    expect(annotations.draft.value?.color).toBe('#b45309')
+    annotations.setColor('#157c9e')
+    await annotations.save()
+    const edited = {
+      ...saved,
+      geometry: { kind: 'rectangle', corners: [{ x: 30, y: 40 }, { x: 125, y: 140 }] },
+      label: '',
+      color: '#157c9e',
+    }
+    expect(annotations.saved.value).toEqual([edited])
+    const backup = exportJumpCluster(harness.workspace.value!)
+    expect(restoreJumpClusterBackup(JSON.parse(JSON.stringify(backup))).cluster.annotations).toEqual([edited])
+    expect(annotations.draft.value).toBeNull()
+    expect(harness.history.getStatus().undoDepth).toBe(1)
+    await harness.history.undo()
+    expect(annotations.saved.value).toEqual([saved])
+    await harness.history.redo()
+    expect(annotations.saved.value).toEqual([edited])
+  } finally {
+    harness.history.dispose()
+  }
+})
+
+test('standalone text keeps its Zone owner across undoable edits and deletion @pure', async () => {
+  const initial = createLocalWorkspace('Kestrel Reach', 'Vesper')
+  const zone = initial.cluster.systems[0]!
+  const boundary = {
+    id: 'published-boundary',
+    geometry: { kind: 'rectangle' as const, corners: [{ x: 30, y: 40 }, { x: 100, y: 110 }] as [Point, Point] },
+    label: 'Survey boundary',
+    color: '#157c9e',
+    playerShared: true,
+  }
+  zone.annotations.push(boundary)
+  const harness = makeFileActions(initial)
+  const annotations = useMapAnnotations(harness.workspace, harness.history, () => true)
+  const zoneAnnotations = () => harness.workspace.value?.cluster.systems[0]?.annotations
+
+  try {
+    annotations.start('text')
+    annotations.placePoint({ x: 500, y: 410 }, zone.id, { x: 45, y: 62 })
+    expect(annotations.ownerName.value).toBe('Zone · Vesper')
+    annotations.placePoint({ x: 730, y: 110 }, undefined, { x: 275, y: -238 })
+    annotations.setLabel('  ')
+    await annotations.save()
+    expect(harness.history.getStatus().undoDepth).toBe(0)
+
+    annotations.setLabel('Survey marker <Alpha>')
+    await annotations.save()
+    const text = zoneAnnotations()?.[1]
+    expect(text).toMatchObject({
+      geometry: { kind: 'text', anchor: { x: 45, y: 62 } },
+      label: 'Survey marker <Alpha>',
+      color: '#b45309',
+      playerShared: false,
+    })
+    if (!text) throw new Error('The standalone text must be saved.')
+    expect(harness.workspace.value?.cluster.annotations).toEqual([])
+    expect(harness.history.getStatus().undoDepth).toBe(1)
+    await harness.history.undo()
+    expect(zoneAnnotations()).toEqual([boundary])
+    await harness.history.redo()
+    expect(zoneAnnotations()).toEqual([boundary, text])
+
+    annotations.selectedId.value = text.id
+    annotations.editSelected()
+    annotations.selectVertex(0)
+    annotations.moveVertex({ index: 0, point: { x: 61, y: 112 } })
+    annotations.setLabel('Pending change')
+    annotations.cancel()
+    expect(zoneAnnotations()).toEqual([boundary, text])
+    expect(harness.history.getStatus().undoDepth).toBe(1)
+
+    annotations.editSelected()
+    annotations.selectVertex(0)
+    annotations.moveVertex({ index: 0, point: { x: 72, y: 115 } })
+    annotations.setLabel('Survey marker <Beta>')
+    annotations.setColor('#287c56')
+    await annotations.save()
+    const edited = {
+      ...text,
+      geometry: { kind: 'text', anchor: { x: 72, y: 115 } },
+      label: 'Survey marker <Beta>',
+      color: '#287c56',
+    }
+    const backup = exportJumpCluster(harness.workspace.value!)
+    expect(restoreJumpClusterBackup(JSON.parse(JSON.stringify(backup))).cluster.systems[0]?.annotations)
+      .toEqual([boundary, edited])
+    expect(harness.history.getStatus().undoDepth).toBe(2)
+    await harness.history.undo()
+    expect(zoneAnnotations()).toEqual([boundary, text])
+    await harness.history.redo()
+    expect(zoneAnnotations()).toEqual([boundary, edited])
+
+    annotations.selectedId.value = text.id
+    await annotations.removeSelected()
+    expect(zoneAnnotations()).toEqual([boundary])
+    expect(harness.history.getStatus().undoDepth).toBe(3)
+    await harness.history.undo()
+    expect(zoneAnnotations()).toEqual([boundary, edited])
+  } finally {
+    harness.history.dispose()
+  }
+})
+
+test('finishing and editing a Zone polygon each create one history entry under its first owner @pure', async () => {
+  const initial = createLocalWorkspace('Kestrel Reach', 'Vesper')
+  const zoneId = initial.cluster.systems[0]!.id
+  const harness = makeFileActions(initial)
+  const annotations = useMapAnnotations(harness.workspace, harness.history, () => true)
+  const first = { x: 210, y: 280 }
+  const second = { x: 310, y: 360 }
+  const third = { x: 130, y: 400 }
+  const revised = { x: 180, y: 320 }
+
+  try {
+    annotations.start('polygon')
+    annotations.placePoint(first)
+    annotations.placePoint(second)
+    annotations.finish()
+    await annotations.save()
+    annotations.cancel()
+    expect(annotations.saved.value).toEqual([])
+    expect(harness.history.getStatus().undoDepth).toBe(0)
+
+    annotations.start('polygon')
+    annotations.placePoint({ x: 170, y: 190 }, zoneId, first)
+    annotations.placePoint({ x: 370, y: 220 }, undefined, second)
+    annotations.placePoint({ x: 600, y: 200 }, undefined, third)
+    annotations.finish()
+    await annotations.save()
+    const [saved] = annotations.saved.value
+    expect(saved?.geometry).toEqual({ kind: 'polygon', vertices: [first, second, third] })
+    expect(harness.workspace.value?.cluster.annotations).toEqual([])
+    expect(harness.workspace.value?.cluster.systems[0]?.annotations).toEqual([saved])
+    expect(harness.history.getStatus().undoDepth).toBe(1)
+
+    annotations.editSelected()
+    annotations.selectVertex(2)
+    annotations.moveVertex({ index: 2, point: revised })
+    await annotations.save()
+    const [updated] = annotations.saved.value
+    expect(updated).toEqual({ ...saved, geometry: { kind: 'polygon', vertices: [first, second, revised] } })
+    expect(harness.workspace.value?.cluster.systems[0]?.annotations).toEqual([updated])
+    expect(harness.history.getStatus().undoDepth).toBe(2)
+    await harness.history.undo()
+    expect(annotations.saved.value).toEqual([saved])
+    await harness.history.redo()
+    expect(annotations.saved.value).toEqual([updated])
+  } finally {
+    harness.history.dispose()
+  }
+})
+
 test('standalone import previews a detached placement that can be moved and canceled @pure', async () => {
   const initial = createLocalWorkspace('Kestrel Reach', 'Vesper')
   const source = createLocalWorkspace('Far Reach', 'Iria')
@@ -157,9 +565,10 @@ test('legacy standalone placement reviews and applies the selected anchor with i
   }
   const legacyExport = JSON.parse(JSON.stringify(exportStarSystem(sourceWithGeometry, standaloneSystem.id))) as {
     version: number
-    system: { objects: Array<Record<string, unknown>> }
+    system: { objects: Array<Record<string, unknown>>; annotations?: unknown }
   }
   legacyExport.version = 3
+  delete legacyExport.system.annotations
   for (const object of legacyExport.system.objects) {
     delete object.playerText
     delete object.playerFieldMasks
@@ -173,6 +582,7 @@ test('legacy standalone placement reviews and applies the selected anchor with i
     const placement = harness.files.standaloneImportPlacement.value
     if (!placement) throw new Error('The legacy system should be available for placement.')
     expect(placement.system.id).not.toBe(standaloneSystem.id)
+    expect(placement.system.annotations).toEqual([])
     const projectionSystem = JSON.parse(JSON.stringify(placement.system)) as StarSystem
     const projectionAnchor = { ...placement.anchor }
     const projectionGeometry = JSON.parse(JSON.stringify(placement.geometry)) as Parameters<typeof projectWardenSystem>[2]
@@ -201,6 +611,51 @@ test('legacy standalone placement reviews and applies the selected anchor with i
     expect(importedOrbit && reopened?.layout.orbitRotations[importedOrbit.id]).toBe(31)
     expect(importedOrbit && reopened?.layout.orbitRadii[importedOrbit.id])
       .toEqual({ horizontal: 4200, vertical: 1900 })
+  } finally {
+    input.restore()
+    harness.history.dispose()
+  }
+})
+
+test('reviewed Zone import copies its annotations with new identities @pure', async () => {
+  const initial = createLocalWorkspace('Kestrel Reach', 'Vesper')
+  const zone = initial.cluster.systems[0]!
+  const annotation: MapAnnotation = {
+    id: 'relay-belt',
+    geometry: { kind: 'polygon', vertices: [{ x: 480, y: 280 }, { x: -120, y: 910 }, { x: 950, y: 910 }] },
+    label: 'Relay belt',
+    color: '#146376',
+    playerShared: true,
+  }
+  const text: MapAnnotation = {
+    id: 'survey-ledger',
+    geometry: { kind: 'text', anchor: { x: 490, y: 302 } },
+    label: 'Survey ledger <Gamma>',
+    color: '#8b54bf',
+    playerShared: false,
+  }
+  zone.annotations = [annotation, text]
+  const exported = exportStarSystem(initial, zone.id)
+  expect(exported.system.annotations).toEqual([annotation, text])
+
+  const harness = makeFileActions(initial)
+  const input = fakeImportInput(JSON.stringify(exported))
+  try {
+    await harness.files.importJsonFile(input.event)
+    harness.files.reviewStandaloneImportPlacement()
+    expect(harness.files.importReview.value.open).toBe(true)
+    await harness.files.confirmJsonImport()
+
+    const [original, copied] = harness.workspace.value!.cluster.systems
+    expect(original?.annotations).toEqual([annotation, text])
+    expect(copied?.id).not.toBe(zone.id)
+    expect(copied?.annotations).toEqual([
+      { ...annotation, id: expect.any(String) },
+      { ...text, id: expect.any(String) },
+    ])
+    expect(copied?.annotations[0]?.id).not.toBe(annotation.id)
+    expect(copied?.annotations[1]?.id).not.toBe(text.id)
+    expect(harness.history.getStatus().undoDepth).toBe(1)
   } finally {
     input.restore()
     harness.history.dispose()
@@ -470,6 +925,15 @@ for (const kind of ['route', 'system'] as const) {
       subtype: occupant.subtype,
       placement: { kind: 'route', progression: 1 } as const,
     }
+    const annotation: MapAnnotation = {
+      id: 'relief-area',
+      geometry: { kind: 'rectangle', corners: [{ x: 220, y: 180 }, { x: 620, y: 350 }] },
+      label: 'Relief area',
+      color: '#146376',
+      playerShared: false,
+    }
+    withNeighbor.cluster.systems.find(system => system.id === route.fromSystemId)!.annotations = [annotation]
+    withNeighbor.cluster.annotations = [{ ...annotation, id: 'cluster-relief-area' }]
     withNeighbor.cluster.routes.push(unaffected)
     withNeighbor.cluster.routeContents[unaffected.id] = { objects: [hazard], orbits: [] }
     const before = createWorkspaceSnapshot(withNeighbor)
@@ -486,6 +950,7 @@ for (const kind of ['route', 'system'] as const) {
         'Captured echo (Anomaly, AN-01)',
       ]))
       expect(plan.affectedEntities).not.toContain('Frontier debris (Anomaly, AN-02)')
+      expect(plan.affectedEntities.includes('1 map annotation')).toBe(kind === 'system')
       expect(plan.removedRouteIds).toEqual([route.id])
       expect(plan.removedObjectIds).toEqual([root.id, occupant.id])
       expect(plan.removedOrbitIds).toEqual([orbit.id])
@@ -500,6 +965,10 @@ for (const kind of ['route', 'system'] as const) {
       const deleted = harness.current
       expect(isLocalWorkspace(deleted)).toBe(true)
       expect(deleted.cluster.routes).toEqual([unaffected])
+      expect(deleted.cluster.annotations).toEqual(before.cluster.annotations)
+      const survivingOwner = deleted.cluster.systems.find(system => system.id === route.fromSystemId)
+      if (kind === 'system') expect(survivingOwner).toBeUndefined()
+      else expect(survivingOwner?.annotations).toEqual([annotation])
       expect(deleted.cluster.routeContents).toEqual({
         [unaffected.id]: { objects: [hazard], orbits: [] },
       })

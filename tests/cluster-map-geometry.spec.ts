@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test'
 import type { JumpCluster, JumpPointReference, JumpRoute, StarSystem } from '../domain/workspace'
+import { annotationCircleRadius, annotationGeometryFromPoints, annotationRectangleBounds } from '../domain/map-annotations'
 import {
   CLUSTER_SCENE_COORDINATE_LIMIT,
   clusterRouteGeometry,
@@ -21,12 +22,13 @@ function clusterForRoutes(
     preparedDiscoveries: [],
     systems,
     routes: [...routes],
+    annotations: [],
     routeContents: {},
   }
 }
 
 test('unresolved route geometry uses its saved scene target without clamping it', { tag: '@pure' }, () => {
-  const fromSystem: StarSystem = { id: 'system-a', name: 'Aster', publication: 'known-type', objects: [], orbits: [] }
+  const fromSystem: StarSystem = { id: 'system-a', name: 'Aster', publication: 'known-type', objects: [], orbits: [], annotations: [] }
   const fromPoint = {
     id: 'point-a',
     family: 'JumpPoint',
@@ -66,8 +68,8 @@ test('unresolved route geometry uses its saved scene target without clamping it'
 })
 
 test('automatic unresolved targets stay near each origin and spread across all of its Jump Points', { tag: '@pure' }, () => {
-  const leftSystem: StarSystem = { id: 'system-left', name: 'Left', publication: 'known-type', objects: [], orbits: [] }
-  const rightSystem: StarSystem = { id: 'system-right', name: 'Right', publication: 'known-type', objects: [], orbits: [] }
+  const leftSystem: StarSystem = { id: 'system-left', name: 'Left', publication: 'known-type', objects: [], orbits: [], annotations: [] }
+  const rightSystem: StarSystem = { id: 'system-right', name: 'Right', publication: 'known-type', objects: [], orbits: [], annotations: [] }
   const leftPointA = {
     id: 'point-left-a',
     family: 'JumpPoint',
@@ -174,7 +176,7 @@ test('automatic unresolved targets stay near each origin and spread across all o
 })
 
 test('adjacent-row captions clear endpoint badges horizontally', { tag: '@pure' }, () => {
-  const system: StarSystem = { id: 'system-a', name: 'Aster', publication: 'known-type', objects: [], orbits: [] }
+  const system: StarSystem = { id: 'system-a', name: 'Aster', publication: 'known-type', objects: [], orbits: [], annotations: [] }
   const point = {
     id: 'point-a',
     family: 'JumpPoint',
@@ -210,7 +212,7 @@ test('adjacent-row captions clear endpoint badges horizontally', { tag: '@pure' 
 })
 
 test('negative-row endpoint captions stay above their source card', { tag: '@pure' }, () => {
-  const system: StarSystem = { id: 'system-a', name: 'Aster', publication: 'known-type', objects: [], orbits: [] }
+  const system: StarSystem = { id: 'system-a', name: 'Aster', publication: 'known-type', objects: [], orbits: [], annotations: [] }
   const point = {
     id: 'point-a',
     family: 'JumpPoint',
@@ -244,7 +246,7 @@ test('negative-row endpoint captions stay above their source card', { tag: '@pur
 })
 
 test('automatic targets follow source previews while manual and temporary target positions retain priority', { tag: '@pure' }, () => {
-  const fromSystem: StarSystem = { id: 'system-a', name: 'Aster', publication: 'known-type', objects: [], orbits: [] }
+  const fromSystem: StarSystem = { id: 'system-a', name: 'Aster', publication: 'known-type', objects: [], orbits: [], annotations: [] }
   const fromPoint = {
     id: 'point-a',
     family: 'JumpPoint',
@@ -288,7 +290,7 @@ test('automatic targets follow source previews while manual and temporary target
 
 
 test('extreme but representable automatic origins keep the near-source defaults', { tag: '@pure' }, () => {
-  const system: StarSystem = { id: 'system-a', name: 'Aster', publication: 'known-type', objects: [], orbits: [] }
+  const system: StarSystem = { id: 'system-a', name: 'Aster', publication: 'known-type', objects: [], orbits: [], annotations: [] }
   const point = {
     id: 'point-a',
     family: 'JumpPoint',
@@ -328,7 +330,7 @@ test('extreme but representable automatic origins keep the near-source defaults'
 })
 
 test('scene geometry accepts distant points but rejects renderer-clamped coordinates and aggregate spans', { tag: '@pure' }, () => {
-  const fromSystem: StarSystem = { id: 'system-a', name: 'Aster', publication: 'known-type', objects: [], orbits: [] }
+  const fromSystem: StarSystem = { id: 'system-a', name: 'Aster', publication: 'known-type', objects: [], orbits: [], annotations: [] }
   const fromPoint = {
     id: 'point-a',
     family: 'JumpPoint',
@@ -358,6 +360,7 @@ test('scene geometry accepts distant points but rejects renderer-clamped coordin
     preparedDiscoveries: [],
     systems: [fromSystem],
     routes: [firstRoute, secondRoute],
+    annotations: [],
     routeContents: {},
   }
   const systemPositions = { [fromSystem.id]: { x: 0.5, y: 0.5 } }
@@ -371,4 +374,36 @@ test('scene geometry accepts distant points but rejects renderer-clamped coordin
   expect(isSafeClusterScenePoint({ x: 20_000_000, y: 0 })).toBe(false)
   expect(hasSafeClusterSceneBounds(cluster, systemPositions, oneDistantExit)).toBe(true)
   expect(hasSafeClusterSceneBounds(cluster, systemPositions, oppositeDistantExits)).toBe(false)
+})
+
+test('opposite rectangle corners can be placed in either diagonal direction @pure', () => {
+  expect(annotationRectangleBounds({ x: 510, y: 385 }, { x: 280, y: 605 }))
+    .toEqual({ x: 280, y: 385, width: 230, height: 220 })
+})
+
+test('annotation defining points produce a radius, an axis-aligned line, and an ordered polygon @pure', () => {
+  const first = { x: 0, y: 0 }
+  const second = { x: 30, y: 40 }
+  const third = { x: 0, y: 40 }
+
+  expect(annotationCircleRadius(first, second)).toBe(50)
+  expect(annotationGeometryFromPoints('circle', [first, second]))
+    .toEqual({ kind: 'circle', center: first, radiusPoint: second })
+  expect(annotationGeometryFromPoints('line', [second, third]))
+    .toEqual({ kind: 'line', endpoints: [second, third] })
+  expect(annotationGeometryFromPoints('polygon', [first, second, third]))
+    .toEqual({ kind: 'polygon', vertices: [first, second, third] })
+})
+
+test('unfinished and degenerate point placements cannot make annotation geometry @pure', () => {
+  const first = { x: 0, y: 0 }
+  const second = { x: 10, y: 20 }
+  const third = { x: 20, y: 40 }
+
+  expect(annotationGeometryFromPoints('circle', [first])).toBeNull()
+  expect(annotationGeometryFromPoints('circle', [first, first])).toBeNull()
+  expect(annotationGeometryFromPoints('line', [first, first])).toBeNull()
+  expect(annotationGeometryFromPoints('polygon', [first, second])).toBeNull()
+  expect(annotationGeometryFromPoints('polygon', [first, second, third])).toBeNull()
+  expect(annotationGeometryFromPoints('polygon', [first, second, first])).toBeNull()
 })

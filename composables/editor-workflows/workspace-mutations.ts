@@ -1,4 +1,5 @@
 import { routeContentsFor, type LocalWorkspace } from '../../domain/workspace'
+import { annotationKindName } from '../../domain/map-annotations'
 import { withoutChangedLegacyZonePlacements } from '../../domain/workspace-zone-placement-compatibility'
 import { createWorkspaceSnapshot } from '../../utils/workspace-storage'
 import {
@@ -25,7 +26,7 @@ export type WorkspaceMutationKind =
   | 'transfer'
 
 export type WorkspaceMutationTarget =
-  | { kind: 'cluster' | 'system' | 'route' | 'field'; id: string }
+  | { kind: 'cluster' | 'system' | 'route' | 'field' | 'annotation'; id: string }
   | { kind: 'object' | 'orbit'; id: string; systemId: string }
   | { kind: 'route-object'; id: string; routeId: string }
 
@@ -87,7 +88,8 @@ function notifyApplied(request: WorkspaceMutationRequest): void {
 
 function normalizedTarget(target: WorkspaceMutationTarget): WorkspaceMutationTarget | null {
   if (!target || typeof target !== 'object' || typeof target.id !== 'string' || !target.id) return null
-  if (target.kind === 'cluster' || target.kind === 'system' || target.kind === 'route' || target.kind === 'field') {
+  if (target.kind === 'cluster' || target.kind === 'system' || target.kind === 'route' || target.kind === 'field'
+    || target.kind === 'annotation') {
     return { kind: target.kind, id: target.id }
   }
   if ((target.kind === 'object' || target.kind === 'orbit')
@@ -378,6 +380,13 @@ function targetContextLabel(target: WorkspaceMutationTarget | undefined, workspa
   if (!target) return null
   const { cluster } = workspace
   if (target.kind === 'cluster') return target.id === cluster.id ? cluster.name : null
+  if (target.kind === 'annotation') {
+    for (const owner of [cluster, ...cluster.systems]) {
+      const annotation = owner.annotations.find(candidate => candidate.id === target.id)
+      if (annotation) return `${annotation.label || annotationKindName(annotation.geometry.kind)} · ${owner.name}`
+    }
+    return null
+  }
   if (target.kind === 'system') {
     const system = cluster.systems.find(candidate => candidate.id === target.id)
     return system ? `${system.name} · ${cluster.name}` : null

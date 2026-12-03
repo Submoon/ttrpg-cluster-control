@@ -16,6 +16,9 @@ A named local map within a Jump Cluster, containing catalogue objects and Orbits
 **Star system**:
 A Zone representing a stellar system.
 
+**Map annotation**:
+A visual reference on the Jump Cluster map or a local Zone map that the Warden can publish for players. It can be a shape or line with an optional text label, or standalone text.
+
 **Route object**:
 A catalogue object placed along a Jump Route instead of within a Zone, retaining its identity and hosted orbital branch. It may represent a moving ship or a stationary obstacle; its position is updated manually by the Warden.
 
