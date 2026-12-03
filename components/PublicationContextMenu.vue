@@ -1,6 +1,6 @@
 <template>
   <UDropdownMenu
-    :open="Boolean(props.request)"
+    :open="Boolean(menuRequest)"
     :items="items"
     :modal="true"
     :content="contentOptions"
@@ -32,6 +32,9 @@ import { publicationModes, publicationPresentation } from '../utils/publication-
 
 const props = defineProps<{
   request: PublicationMenuView | null
+  clipboardRequest?: Pick<PublicationMenuView, 'clientPoint' | 'restoreFocus'> | null
+  copyAvailable?: boolean
+  pasteAvailable?: boolean
   currentMode: PublicationMode | null
   routeShared?: boolean
   emptyOrbit?: boolean
@@ -49,16 +52,19 @@ const emit = defineEmits<{
   edit: []
   delete: []
   'move-selection': []
+  copy: []
+  paste: []
   dismiss: []
 }>()
 
-const closeFocus = useDialogCloseFocusBarrier(computed(() => props.request !== null))
+const menuRequest = computed(() => props.request ?? props.clipboardRequest ?? null)
+const closeFocus = useDialogCloseFocusBarrier(computed(() => menuRequest.value !== null))
 
 defineExpose({ whenClosingFocusSettled: closeFocus.whenClosingFocusSettled })
 
 const virtualAnchor = computed(() => ({
   getBoundingClientRect() {
-    const point = props.request?.clientPoint ?? { x: 0, y: 0 }
+    const point = menuRequest.value?.clientPoint ?? { x: 0, y: 0 }
     return new DOMRect(point.x, point.y, 0, 0)
   },
 }))
@@ -72,10 +78,10 @@ const contentOptions = computed(() => ({
   onCloseAutoFocus,
 }))
 
-const requestByContent = new WeakMap<Element, PublicationMenuView>()
+const requestByContent = new WeakMap<Element, NonNullable<typeof menuRequest.value>>()
 const contentAnchor = shallowRef<Element | null>(null)
 
-function rememberContent(content: Element, request: PublicationMenuView): void {
+function rememberContent(content: Element, request: NonNullable<typeof menuRequest.value>): void {
   requestByContent.set(content, request)
   // Reka dispatches close autofocus from the Popper wrapper, outside the inner menu element.
   const scope = content.closest('[data-reka-popper-content-wrapper]')
@@ -85,17 +91,17 @@ function rememberContent(content: Element, request: PublicationMenuView): void {
 function captureMenuContent(value: unknown): void {
   const anchor = value instanceof Element ? value : null
   contentAnchor.value = anchor
-  const request = props.request
+  const request = menuRequest.value
   const content = anchor?.closest('[role="menu"]')
   if (request && content) rememberContent(content, request)
 }
 
-watch(() => props.request, (request) => {
+watch(menuRequest, (request) => {
   const content = contentAnchor.value?.closest('[role="menu"]')
   if (request && content) rememberContent(content, request)
 }, { flush: 'sync' })
 
-const items = computed(() => [
+const publicationItems = computed(() => [
   {
     label: 'Edit',
     icon: 'i-lucide-pencil',
@@ -170,6 +176,12 @@ const items = computed(() => [
     disabled: props.busy || props.lastSystem || props.saving,
     onSelect: () => emit('delete'),
   },
+])
+
+const items = computed(() => [
+  ...(props.request ? publicationItems.value : []),
+  ...(props.copyAvailable ? [{ label: 'Copy', icon: 'i-lucide-copy', onSelect: () => emit('copy') }] : []),
+  ...(props.pasteAvailable ? [{ label: 'Paste', icon: 'i-lucide-clipboard-paste', onSelect: () => emit('paste') }] : []),
 ])
 
 function onOpenChange(open: boolean): void {

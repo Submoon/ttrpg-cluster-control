@@ -1,4 +1,5 @@
 import type { PreparedDiscoveryChange, PublicationMode } from '../../domain/workspace-model'
+import type { MapCopySelection, MapPasteDestination } from '../../utils/workspace-map-copy'
 
 export type DiscoveryMenuDestination = { kind: 'existing'; id: string } | { kind: 'new' }
 export type PreparedDiscoveriesEntry =
@@ -31,6 +32,16 @@ export interface PublicationMenuRequest {
   source: 'map' | 'hierarchy' | 'inspector'
 }
 
+export interface ClipboardMapMenuRequest {
+  target: null
+  clientPoint: { x: number; y: number }
+  opener: SVGElement
+  source: 'map'
+  clipboard: { selection: MapCopySelection | null; destination: MapPasteDestination }
+}
+
+export type MapContextMenuRequest = PublicationMenuRequest | ClipboardMapMenuRequest
+
 export interface PublicationMenuOptions {
   /** Select the target object before opening its context menu. */
   selectObjectForContext?: boolean
@@ -38,6 +49,10 @@ export interface PublicationMenuOptions {
 
 /** Read-only menu view whose focus return is revalidated by the page-scoped owner. */
 export interface PublicationMenuView extends PublicationMenuRequest {
+  restoreFocus(closingContent: Element | null): Promise<void>
+}
+
+export interface ClipboardMapMenuView extends ClipboardMapMenuRequest {
   restoreFocus(closingContent: Element | null): Promise<void>
 }
 

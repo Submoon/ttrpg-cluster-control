@@ -484,6 +484,7 @@ export function restoreJumpClusterBackup(value: unknown): LocalWorkspace {
  * @param workspace Current workspace into which the copy would be added.
  * @param value Parsed JSON candidate.
  * @param standaloneAnchor Optional Cluster position for an imported standalone system.
+ * @param nativeFieldScope Clipboard copies compare only native Fields they carry and reuse equivalent destination choices.
  * @returns Proposed next workspace, IDs of added systems, and an informational collision/match summary.
  * @throws If the export is invalid, same-name custom fields conflict, or the proposed workspace fails validation.
  */
@@ -491,6 +492,7 @@ export function prepareJsonImport(
   workspace: LocalWorkspace,
   value: unknown,
   standaloneAnchor?: Point,
+  nativeFieldScope: 'all' | 'copied-values' = 'all',
 ): PreparedJsonImport {
   const map = prepareImportedMap(value)
   if (!isImportedMap(map)) {
@@ -508,6 +510,8 @@ export function prepareJsonImport(
   const sourceRoutes = map.type === 'cluster' ? map.cluster.routes : []
   const sourceSettings = map.objectFieldSettings
   for (const field of ['atmosphere', 'portClass'] as const) {
+    if (nativeFieldScope === 'copied-values' && !sourceSystems.some(system => system.objects.some(object =>
+      object[field] !== undefined || object.playerFieldMasks.includes(nativePlayerFieldIds[field])))) continue
     if (workspace.objectFieldSettings.nativePlayerSharing[field] !== sourceSettings.nativePlayerSharing[field]) {
       const label = field === 'atmosphere' ? 'Atmosphere' : 'Port class'
       throw new Error(`Native Field "${label}" has a conflicting player-sharing setting. Align the workspaces before importing.`)
@@ -650,7 +654,21 @@ export function prepareJsonImport(
     customFields.push({ ...sourceField, id })
   }
 
-  const importedSystems = sourceSystems.map(system => remapImportedSystem(system, ids, fieldIds, replacementKeys))
+  const importedSystems = sourceSystems.map(system => {
+    const copy = remapImportedSystem(system, ids, fieldIds, replacementKeys)
+    if (nativeFieldScope === 'copied-values') {
+      copy.objects = copy.objects.map(object => ({
+        ...object,
+        ...(object.atmosphere !== undefined && {
+          atmosphere: retainedFieldChoice(workspace.objectFieldSettings.atmosphereOptions, object.atmosphere),
+        }),
+        ...(object.portClass !== undefined && {
+          portClass: retainedFieldChoice(workspace.objectFieldSettings.portClassOptions, object.portClass),
+        }),
+      }))
+    }
+    return copy
+  })
   const importedRoutes: JumpRoute[] = sourceRoutes.map((route): JumpRoute =>
     route.toSystemId === null
       ? {
@@ -858,4 +876,10 @@ function mergeFieldOptions(existing: string[], incoming: string[]): string[] {
     }
   }
   return merged
+}
+
+/** Use the spelling kept by the case-insensitive options merge when validating copied values. */
+function retainedFieldChoice(options: readonly string[], value: string): string {
+  const folded = value.toLowerCase()
+  return options.find(option => option.toLowerCase() === folded) ?? value
 }

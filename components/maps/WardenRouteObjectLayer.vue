@@ -97,6 +97,7 @@ const props = defineProps<{
   compactLabels?: boolean
   interactionDisabled?: boolean
   selectedObjectId?: string
+  selectedObjectIds?: ReadonlySet<string>
   dimmedObjectIds?: ReadonlySet<string>
   searchLocatorObjectId?: string
   preview?: 'landing' | 'pointer'
@@ -141,10 +142,12 @@ const rootContents = computed(() => ({
   objects: props.contents.objects.filter(object => object.placement.kind === 'route'),
   orbits: [],
 }))
+function isSelected(id: string): boolean {
+  return props.selectedObjectIds?.has(id) === true || id === props.selectedObjectId
+}
 const needsOrbitalGeometry = computed(() => showOrbits.value
-  || ((props.selectedObjectId !== undefined || focusedObjectId.value !== undefined)
-    && props.contents.objects.some(object => object.placement.kind === 'orbit'
-      && (object.id === props.selectedObjectId || object.id === focusedObjectId.value))))
+  || props.contents.objects.some(object => object.placement.kind === 'orbit'
+    && (isSelected(object.id) || object.id === focusedObjectId.value)))
 const renderedContents = computed(() => needsOrbitalGeometry.value ? props.contents : rootContents.value)
 const projection = computed(() => props.projected ?? projectRouteObjects(renderedContents.value, props.geometry, props.layout))
 const hiddenObjects = computed(() => new Set(props.hiddenBranch?.objectIds))
@@ -158,7 +161,8 @@ const visibleOrbits = computed(() => showOrbits.value
 // Keep the screen-fixed camera updates from re-reading reactive catalogue records for every mark.
 const positionedMarks = computed(() => renderedContents.value.objects.flatMap(object => {
   const point = projection.value.positions.get(object.id)
-  const showObject = routeObjectIsVisible(object, showOrbits.value, props.selectedObjectId)
+  const selected = isSelected(object.id)
+  const showObject = selected || routeObjectIsVisible(object, showOrbits.value)
     || object.id === focusedObjectId.value
   return point && showObject && !hiddenObjects.value.has(object.id)
     && (!visibleObjects.value || visibleObjects.value.has(object.id))
@@ -173,7 +177,7 @@ const positionedMarks = computed(() => renderedContents.value.objects.flatMap(ob
         captionId: continuousMapObjectCaptionId(props.routeId, object.id),
         label: catalogueObjectLabel(object),
         glyph: objectMark(object),
-        selected: object.id === props.selectedObjectId,
+        selected,
         dimmed: props.dimmedObjectIds?.has(object.id) ?? false,
       }]
     : []

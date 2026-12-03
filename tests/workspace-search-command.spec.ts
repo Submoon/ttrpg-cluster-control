@@ -354,7 +354,7 @@ test('continuous Search frames a route occupant without assigning it a Zone or c
     expect(await search.reveal(result.target)).toEqual({ status: 'revealed' })
     expect(harness.store.inspectedTarget).toEqual({ kind: 'route-object', routeId: route.id, objectId: occupant.id })
     expect(harness.store.activeView).toBe('cluster')
-    expect(harness.store.selectedObjectIds).toEqual([])
+    expect(harness.store.selectedObjectIds).toEqual([occupant.id])
     expect(harness.store.clusterSelectedSystemId).toBeNull()
     expect(framed).toEqual([result.target])
     expect(located).toEqual([occupant.id])
