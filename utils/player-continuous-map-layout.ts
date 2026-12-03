@@ -196,7 +196,7 @@ export function playerContinuousTargetBounds(
     const object = geometry.objects.find(candidate => candidate.id === target.id)
     if (!object) return undefined
     const width = Math.max(44, Array.from(object.name).length * 7 + 22)
-    return { x: object.scenePosition.x - 10, y: object.scenePosition.y - 18, width, height: 36 }
+    return { x: object.scenePosition.x - width / 2, y: object.scenePosition.y - 18, width, height: 36 }
   }
 
   const orbit = geometry.orbits.find(candidate => candidate.id === target.id)
