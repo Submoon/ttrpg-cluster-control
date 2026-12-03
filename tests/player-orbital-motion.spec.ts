@@ -1,4 +1,5 @@
 import { expect, test } from './fixtures'
+import { useOrbitalPlayback } from '../composables/useOrbitalPlayback'
 import type { PlayerRouteBranch, PlayerSystemDocument } from '../domain/player-projection'
 import { prepareOrbitalMotion } from '../utils/orbital-motion'
 import { projectPlayerRouteBranch } from '../utils/player-route-branch-geometry'
@@ -6,6 +7,50 @@ import { continuousMapRouteCurve } from '../utils/continuous-map-route-geometry'
 import { projectRouteObjects } from '../utils/route-object-geometry'
 import { prepareWardenRouteMotion } from '../utils/warden-orbital-motion'
 import { workspaceWithRouteObjects } from './support/route-objects-fixture'
+import { mountController, withControlledBrowserEnvironment } from './support/mounted-controller'
+
+test('playback applies speed changes to future motion and keeps the selected speed after reset @pure', async () => {
+  await withControlledBrowserEnvironment(browser => {
+    let time = 100
+    Object.defineProperties(window, {
+      document: { value: document },
+      performance: { value: { now: () => time } },
+    })
+    const owner = mountController(() => useOrbitalPlayback(() => 'map', () => true, () => true))
+    const playback = owner.value
+    const advance = (ms: number) => {
+      time += ms
+      browser.runAnimationFrames(time)
+    }
+
+    try {
+      expect(playback.speed.value).toBe(0.5)
+      playback.play()
+      advance(2000)
+      expect(playback.elapsedMs.value).toBe(1000)
+
+      time += 100
+      playback.setSpeed(2)
+      expect(playback.elapsedMs.value).toBe(1000)
+      advance(1000)
+      expect(playback.elapsedMs.value).toBe(3050)
+
+      playback.pause()
+      playback.setSpeed(0.25)
+      advance(2000)
+      expect(playback.elapsedMs.value).toBe(3050)
+      playback.play()
+      advance(1000)
+      expect(playback.elapsedMs.value).toBe(3300)
+
+      playback.reset()
+      expect(playback.elapsedMs.value).toBe(0)
+      expect(playback.speed.value).toBe(0.25)
+    } finally {
+      owner.unmount()
+    }
+  })
+})
 
 test('playback advances a generic host while its Static occupant follows the hosted Orbit @pure', () => {
   const map: PlayerSystemDocument = {

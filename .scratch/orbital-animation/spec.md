@@ -20,6 +20,7 @@ The product scope was approved and implemented on 2026-12-03.
 - Disabling Static on an object outside an Orbit leaves its own position fixed. Jump Routes use their published anchors during orbital playback, so an object placed directly on a Jump Route remains at the position set by the Warden.
 - Playback uses one elapsed time for the map. A Zone that appears while zooming shows the orbital positions at that elapsed time.
 - Each Orbit uses a schematic period based on its public geometry. Objects on smaller Orbits complete a revolution sooner. Objects advancing on the same Orbit keep their spacing along the path.
+- The Warden and player maps start at 0.5× speed and offer 0.25×, 0.5×, 1×, and 2×. Changing speed preserves the current orbital phase. Restoring positions keeps the rate chosen for the mounted map.
 - The map displays the static published layout while the system requests reduced motion, including when that preference changes during playback.
 - Each newly opened player document or Warden preview starts at its published layout. Play starts or resumes motion, Pause freezes the view, and returning to the published layout clears elapsed playback time.
 - The Warden map, player map, and Warden's player preview show a labeled playback control at the bottom of the map. The control explains when playback is unavailable. The Warden can also open the player preview from **Map files → Share with players → Preview player view**.
