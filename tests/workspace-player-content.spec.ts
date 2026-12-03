@@ -19,7 +19,7 @@ import campaignBaselineFixture from './fixtures/workspace-data-campaign-baseline
 import { workspaceWithRouteObjects } from './support/route-objects-fixture'
 import { importCampaignWorkspace } from './scenarios/campaign-workspace'
 
-test('the Warden enables motion in the object inspector and reopening the preview resets playback', async ({ page }) => {
+test('the Warden can make an object Static while other Orbits animate by default', async ({ page }) => {
   const campaign = restoreJumpClusterBackup(campaignBaselineFixture)
   const zone = campaign.cluster.systems[0]!
   const iria = zone.objects[1]!
@@ -33,8 +33,8 @@ test('the Warden enables motion in the object inspector and reopening the previe
   await editMapObject(page)
   const inspector = page.getByRole('region', { name: 'Object inspector', exact: true })
   const isStatic = inspector.getByRole('checkbox', { name: /^Static$/i })
-  await expect(isStatic).toBeChecked()
-  await isStatic.uncheck()
+  await expect(isStatic).not.toBeChecked()
+  await isStatic.check()
   await saveMapObject(page)
   await waitForWorkspaceSaved(page)
 
@@ -42,13 +42,17 @@ test('the Warden enables motion in the object inspector and reopening the previe
   const play = preview.getByRole('button', { name: 'Play orbital animation', exact: true })
   const reset = preview.getByRole('button', { name: 'Restore published positions', exact: true })
   const mark = preview.getByRole('button', { name: 'Inspect Iria', exact: true })
+  const moon = preview.getByRole('button', { name: 'Inspect Nix', exact: true })
   await preview.locator('.player-continuous-name-target')
     .and(preview.getByRole('button', { name: 'Inspect Vesper Prime', exact: true })).press('Enter')
   await preview.getByRole('button', { name: 'Center selection', exact: true }).click()
   await expect(mark).toBeVisible()
+  await expect(moon).toBeVisible()
   const published = (await mark.getAttribute('transform'))!
+  const moonPublished = (await moon.getAttribute('transform'))!
   await play.click()
-  await expect(mark).not.toHaveAttribute('transform', published)
+  await expect(moon).not.toHaveAttribute('transform', moonPublished)
+  await expect(mark).toHaveAttribute('transform', published)
   await preview.getByRole('button', { name: 'Close player preview', exact: true }).click()
   await expect(preview).toBeHidden()
   await openPlayerPreview(page)

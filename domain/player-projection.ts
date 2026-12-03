@@ -441,7 +441,7 @@ function projectPlayerObject(
 ): PlayerObjectMarker {
   const marker = {
     ...geometry,
-    ...(geometry.placement.kind === 'orbit' && object.isStatic === false ? { orbitalMotion: true as const } : {}),
+    ...(geometry.placement.kind === 'orbit' && object.isStatic !== true ? { orbitalMotion: true as const } : {}),
   }
   if (disclosure === 'unknown') return { ...marker, disclosure, label: 'Unknown presence' }
   const type = {
