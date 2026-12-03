@@ -1,4 +1,9 @@
-import type { PublicationMode } from '../../domain/workspace'
+import type { PreparedDiscoveryChange, PublicationMode } from '../../domain/workspace-model'
+
+export type DiscoveryMenuDestination = { kind: 'existing'; id: string } | { kind: 'new' }
+export type PreparedDiscoveriesEntry =
+  | { kind: 'list' }
+  | { kind: 'stage'; change: PreparedDiscoveryChange; destination?: DiscoveryMenuDestination }
 
 export interface PublicationTarget {
   kind: 'system' | 'object'

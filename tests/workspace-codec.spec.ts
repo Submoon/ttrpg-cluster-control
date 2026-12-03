@@ -152,7 +152,9 @@ test('version 8 workspace and backup migrations retain Cluster rectangles and in
     color: '#146376',
     playerShared: true,
   }
-  const cluster = { ...workspace.cluster, systems: [zone], annotations: [rectangle] }
+  const previewCluster: Partial<typeof workspace.cluster> = { ...workspace.cluster }
+  delete previewCluster.preparedDiscoveries
+  const cluster = { ...previewCluster, systems: [zone], annotations: [rectangle] }
   const restored = [
     restoreLocalWorkspace({ ...workspace, version: 8, cluster }),
     restoreJumpClusterBackup({ ...exportJumpCluster(workspace), version: 8, cluster }),
@@ -160,6 +162,18 @@ test('version 8 workspace and backup migrations retain Cluster rectangles and in
   for (const map of restored) {
     expect(map?.cluster.annotations).toEqual([rectangle])
     expect(map?.cluster.systems[0]?.annotations).toEqual([])
+    expect(map?.cluster.preparedDiscoveries).toEqual([])
+  }
+
+  const zoneAnnotation = { ...rectangle, id: 'zone-perimeter' }
+  const versionNineCluster = { ...cluster, systems: [{ ...zone, annotations: [zoneAnnotation] }] }
+  for (const map of [
+    restoreLocalWorkspace({ ...workspace, version: 9, cluster: versionNineCluster }),
+    restoreJumpClusterBackup({ ...exportJumpCluster(workspace), version: 9, cluster: versionNineCluster }),
+  ]) {
+    expect(map?.cluster.annotations).toEqual([rectangle])
+    expect(map?.cluster.systems[0]?.annotations).toEqual([zoneAnnotation])
+    expect(map?.cluster.preparedDiscoveries).toEqual([])
   }
 })
 
@@ -366,7 +380,7 @@ test('Cluster JSON export contains the complete portable campaign projection @pu
 
   expect(exported).toEqual({
     format: 'ttrpg-cluster-control-map',
-    version: 9,
+    version: 10,
     type: 'cluster',
     cluster: workspace.cluster,
     objectFieldSettings: workspace.objectFieldSettings,

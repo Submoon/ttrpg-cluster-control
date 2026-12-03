@@ -173,6 +173,7 @@
         @export-player-json="emit('export-player-json')"
         @export-player-image="exportPlayerImage"
         @preview-player-view="emit('preview-player-view', $event)"
+        @prepared-discoveries="emit('prepared-discoveries', $event)"
         @import-system="openSystemImportPicker"
         @restore-cluster="openClusterRestorePicker"
         @copy-player-link="emit('copy-player-link')"
@@ -273,6 +274,7 @@ const emit = defineEmits<{
   'export-player-json': []
   'export-player-image': [format: MapImageFormat, palette: MapImagePalette, scope?: MapImageScope, explicitSystemId?: string | null]
   'preview-player-view': [focusMapFiles: () => void]
+  'prepared-discoveries': [focusMapFiles: () => void]
   'copy-player-link': []
   'import-file': [event: Event]
   'restore-file': [event: Event, returnFocusTarget: HTMLElement | null]

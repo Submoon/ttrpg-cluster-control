@@ -21,6 +21,7 @@ import { useSystemCreationWorkflows } from './editor-workflows/useSystemCreation
 import { useSystemObjectPlacement } from './editor-workflows/useSystemObjectPlacement'
 import { useUnresolvedExitPlacement } from './editor-workflows/useUnresolvedExitPlacement'
 import { useOrbitCenterPlacement } from './editor-workflows/useOrbitCenterPlacement'
+import { usePreparedDiscoveryWorkflows } from './editor-workflows/usePreparedDiscoveryWorkflows'
 import { usePublicationWorkflows } from './editor-workflows/usePublicationWorkflows'
 import { useSelectedObjectDrag } from './editor-workflows/selected-object-drag'
 import { searchWorkspace } from '../utils/workspace-search'
@@ -201,6 +202,7 @@ export function useEditorWorkflows(options: EditorWorkflowsOptions) {
     clearEditorError: () => { editorError.value = '' },
     beforeWorkspaceOperation,
   })
+  const preparedDiscoveries = usePreparedDiscoveryWorkflows({ workspace, mutations, transitions })
   const publicationCommands = usePublicationWorkflows({
     workspace,
     store,
@@ -639,6 +641,7 @@ export function useEditorWorkflows(options: EditorWorkflowsOptions) {
       ...move,
       error: computed(() => collectiveMoveError.value),
     },
+    preparedDiscoveries,
     publication: {
       set: publicationCommands.set,
       setRouteSharing: publicationCommands.setRouteSharing,

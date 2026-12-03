@@ -130,12 +130,13 @@ function sourceClusterExport(options: {
 
   return {
     format: 'ttrpg-cluster-control-map',
-    version: 9,
+    version: 10,
     type: 'cluster',
     cluster: {
       id: 'source-cluster',
       name: 'Imported Reach',
       playerTitle: 'Public Reach',
+      preparedDiscoveries: [],
       systems: [alpha, beta],
       annotations: [],
       routeContents: {},
@@ -653,10 +654,10 @@ test('invalid version and foreign layout reject without changing the destination
   }
 
   expect(() => prepareJsonImport(destination, invalidVersion))
-    .toThrow('Choose a valid version 1 through 9 Jump Cluster or version 1 through 6 Zone JSON export.')
+    .toThrow('Choose a valid version 1 through 10 Jump Cluster or version 1 through 6 Zone JSON export.')
   expect(destination).toEqual(before)
   expect(() => prepareJsonImport(destination, foreignSystemLayout))
-    .toThrow('Choose a valid version 1 through 9 Jump Cluster or version 1 through 6 Zone JSON export.')
+    .toThrow('Choose a valid version 1 through 10 Jump Cluster or version 1 through 6 Zone JSON export.')
   expect(destination).toEqual(before)
 })
 

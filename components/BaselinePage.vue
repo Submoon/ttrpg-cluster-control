@@ -76,7 +76,7 @@
           :route-session-active="!chartEditing && activeView === 'cluster' && routeSession !== null"
           :compact-modal-open="compactPanelPresentationOpen"
           :compact-panel="compactPanel"
-          :overlay-open="chartNamesDialogOpen || fieldDefinitionDialogOpen || headerFilesOpen || mobileMenuOpen || recoveryDetailsOpen || historyCapacityRequest !== null || historyOpen || playerPreviewOpen || searchOpen || mapTypeFiltersOpen || helpOpen || publicationMenuRequest !== null || annotationMenuPoint !== null || creationChooserOpen || continuousObjectOwnerChooserOpen || continuousObjectOtherTypeOpen || routeTransferReview !== null || catalogueTransferForm !== null"
+          :overlay-open="chartNamesDialogOpen || fieldDefinitionDialogOpen || headerFilesOpen || mobileMenuOpen || recoveryDetailsOpen || historyCapacityRequest !== null || historyOpen || playerPreviewOpen || preparedDiscoveriesEntry !== null || searchOpen || mapTypeFiltersOpen || helpOpen || publicationMenuRequest !== null || annotationMenuPoint !== null || creationChooserOpen || continuousObjectOwnerChooserOpen || continuousObjectOtherTypeOpen || routeTransferReview !== null || catalogueTransferForm !== null"
           :is-compact-viewport="isCompactViewport"
           @close-panel="closePanel"
         >
@@ -188,6 +188,7 @@
               @export-player-json="downloadPlayerJson"
               @export-player-image="downloadPlayerImage"
               @preview-player-view="openPlayerPreview"
+              @prepared-discoveries="openPreparedDiscoveries"
               :generate-player-link="generatePlayerLink"
               @copy-player-link="copyPlayerLink"
               @import-file="handleWorkspaceJsonImport"
@@ -685,6 +686,7 @@
               :selected-object="inspectorSelectedObject"
               :route-object-context="routeSession?.routeId === null ? undefined : inspectorRouteObjectContext"
               :route-object-session="routeObjectSession"
+              @stage-route-object-discovery="stageDiscoveryForInspectedRouteObject"
               :selected-object-count="selectedObjectIds.length"
               :object-focus-request="objectInspectorFocusRequest"
               :inspector-visible="inspectorPanelVisible"
@@ -762,8 +764,10 @@
           :saving="saveState === 'saving'"
           :busy="publicationBusy"
           :move-selection-available="publicationMenuMoveSelectionAvailable"
+          :discoveries="workspace.cluster.preparedDiscoveries"
           @select="selectPublicationMenuMode"
           @share-route="shareRouteFromMenu"
+          @stage-discovery="stageDiscoveryFromMenu"
           @edit="editEntityFromMenu"
           @move-selection="moveEntityFromMenu"
           @delete="deleteEntityFromMenu"
@@ -837,10 +841,21 @@
       :open="chartNamesDialogOpen"
       :guard-mode="transitionGuard"
       :can-apply-annotation="annotations.canSave.value"
-      :suppress-return-focus="catalogueTransferForm !== null"
+      :suppress-return-focus="catalogueTransferForm !== null || preparedDiscoveriesEntry !== null"
       :has-modified-entity-session="hasModifiedEntitySession || hasModifiedRouteSession"
       @update:open="handleChartGuardOpenChange"
       @resolve-transition="resolveChartTransitionChoice"
+    />
+
+    <PreparedDiscoveriesDialog
+      v-if="workspace"
+      :entry="preparedDiscoveriesEntry"
+      :workspace="workspace"
+      :commands="workflows.preparedDiscoveries"
+      :opener="preparedDiscoveriesOpener"
+      :fallback-focus-target="workspaceMain"
+      :suspended="chartNamesDialogOpen || historyCapacityRequest !== null"
+      @close="preparedDiscoveriesEntry = null"
     />
 
     <PlayerViewPreviewDialog
@@ -853,7 +868,7 @@
 
     <WorkspaceHistoryCapacityDialog
       :request="historyCapacityRequest"
-      :suppress-return-focus="catalogueTransferForm !== null"
+      :suppress-return-focus="catalogueTransferForm !== null || preparedDiscoveriesEntry !== null"
       @resolve="resolveHistoryCapacity"
     />
 
@@ -869,7 +884,10 @@ import { useWardenDisplayPreferences } from '../composables/useWardenDisplayPref
 import type { MapViewport } from '../utils/map-zoom'
 import type { DropdownMenuItem } from '@nuxt/ui'
 import { catalogueTypes, projectPlayerCluster, routeContentsFor, type CatalogueObjectTransferReview, type CatalogueTransferSource, type CatalogueSubtype, type JumpRoute, type LocalWorkspace, type ObjectFamily, type Point, type SystemFrameInsets } from '../domain/workspace'
+import { projectComparablePlayerCluster, type PlayerClusterDocument } from '../domain/player-projection'
 import { validName } from '../domain/workspace-validation'
+import { currentDiscoveryChange } from '../domain/workspace-discoveries'
+import type { PreparedDiscoveryTarget } from '../domain/workspace-model'
 import type { CurrentPlayerMapScene } from '../domain/player-scene'
 import type { EntityCommand, MapInteractionMode, SearchPresentationSettlement, SelectMapObjectDragContext, SystemCreationCandidate, SystemCreationType } from '../composables/editor-workflows/types'
 import { isAnnotationMode } from '../composables/editor-workflows/types'
@@ -881,7 +899,7 @@ import {
 } from '../utils/continuous-map-editing'
 import type { WorkspaceHistoryTraversalContext } from '../composables/editor-workflows/workspace-mutations'
 import { provideEditorCommands } from '../composables/editor-workflows/editor-command-context'
-import type { EntityContextTarget, PublicationMenuRequest } from '../composables/editor-workflows/publication-types'
+import type { DiscoveryMenuDestination, EntityContextTarget, PreparedDiscoveriesEntry, PublicationMenuRequest } from '../composables/editor-workflows/publication-types'
 import { orbitBranchObjects } from '../utils/map-hierarchy'
 import { useEditorWorkflows } from '../composables/useEditorWorkflows'
 import { useMapAnnotations } from '../composables/editor-workflows/useMapAnnotations'
@@ -933,6 +951,7 @@ const {
   saveError,
   appliedRevision,
   savedAppliedRevision,
+  replacementState,
   hydrate,
   applyWorkspace,
   commit,
@@ -1022,6 +1041,8 @@ function onHelpActiveChange(active: boolean): void {
   if (!active) mobileHelpOpener.value = null
 }
 const playerPreviewOpen = ref(false)
+const preparedDiscoveriesEntry = shallowRef<PreparedDiscoveriesEntry | null>(null)
+const preparedDiscoveriesOpener = shallowRef<HTMLElement | SVGElement | null>(null)
 const playerClusterDocument = computed(() => workspace.value ? projectPlayerCluster(workspace.value) : null)
 const history = useWorkspaceHistory({
   workspace,
@@ -1453,28 +1474,32 @@ async function editEntityFromMenu(): Promise<void> {
   }
 }
 
-async function deleteEntityFromMenu(): Promise<void> {
+async function closePublicationMenuForDialog() {
   const request = publicationMenuRequest.value
   const current = workspace.value
-  if (!request || !current || deletionReview.value) {
-    publicationControls.closeMenu()
-    return
-  }
-
-  const target = { ...request.target }
-  const workspaceId = current.id
-  const clusterId = current.cluster.id
   const menuRevision = publicationMenuRevision
   publicationControls.closeMenu()
+  if (!request || !current) return null
+  const workspaceId = current.id
+  const clusterId = current.cluster.id
 
   await nextTick()
   await publicationContextMenu.value?.whenClosingFocusSettled()
   await nextTick()
 
   if (publicationMenuRevision !== menuRevision + 1 || publicationMenuRequest.value !== null
-    || workspace.value !== current || workspace.value?.id !== workspaceId
-    || workspace.value.cluster.id !== clusterId || deletionReview.value !== null) return
+    || workspace.value !== current || workspace.value.id !== workspaceId || workspace.value.cluster.id !== clusterId) return null
+  return request
+}
 
+async function deleteEntityFromMenu(): Promise<void> {
+  if (deletionReview.value) {
+    publicationControls.closeMenu()
+    return
+  }
+  const request = await closePublicationMenuForDialog()
+  if (!request || deletionReview.value) return
+  const { target } = request
   switch (target.kind) {
     case 'system':
       await openDeletionReview({ kind: 'system', systemId: target.id })
@@ -1496,6 +1521,30 @@ function selectPublicationMenuMode(mode: import('../domain/workspace').Publicati
   publicationControls.closeMenu()
   if (!request || request.target.kind === 'route') return
   void publicationControls.set({ targets: [request.target], mode })
+}
+
+async function stageDiscoveryFromMenu(destination: DiscoveryMenuDestination): Promise<void> {
+  const request = await closePublicationMenuForDialog()
+  if (!request || request.target.kind === 'orbit' || deletionReview.value) return
+  const { kind, id } = request.target
+  openDiscoveryStaging({ kind: kind === 'system' ? 'zone' : kind, id }, request.opener, destination)
+}
+
+function stageDiscoveryForInspectedRouteObject(opener: EventTarget | null): void {
+  const target = inspectedTarget.value
+  if (target?.kind === 'route-object' && opener instanceof HTMLElement) {
+    openDiscoveryStaging({ kind: 'object', id: target.objectId }, opener)
+  }
+}
+
+function openDiscoveryStaging(
+  target: PreparedDiscoveryTarget, opener: HTMLElement | SVGElement, destination?: DiscoveryMenuDestination,
+): void {
+  if (!workspace.value || preparedDiscoveriesEntry.value !== null) return
+  const change = currentDiscoveryChange(workspace.value, target)
+  if (!change) return
+  preparedDiscoveriesOpener.value = opener
+  preparedDiscoveriesEntry.value = { kind: 'stage', change, destination }
 }
 
 function shareRouteFromMenu(shared: boolean): void {
@@ -2536,7 +2585,7 @@ async function handleAddEscape(event: KeyboardEvent): Promise<void> {
 
 let importReviewActions: ReturnType<typeof useWorkspaceFiles> | null = null
 
-async function preparePlayerExport() {
+async function preparePlayerExport(kind: 'file' | 'link') {
   const initialWorkspace = workspace.value
   const requestedView = activeView.value
   const requestedSystemId = requestedView === 'system' ? selectedSystemId.value : null
@@ -2547,7 +2596,9 @@ async function preparePlayerExport() {
 
   const contextIsCurrent = (): boolean => {
     const currentWorkspace = workspace.value
-    return currentWorkspace !== null
+    return hydrationState.value === 'ready'
+      && replacementState.value === 'idle'
+      && currentWorkspace !== null
       && currentWorkspace.id === workspaceId
       && currentWorkspace.cluster.id === clusterId
       && activeView.value === requestedView
@@ -2555,6 +2606,7 @@ async function preparePlayerExport() {
       && (requestedView === 'cluster' ? clusterMapRef.value : systemMapRef.value) === requestedRenderer
   }
 
+  if (!contextIsCurrent()) return null
   try {
     if (!await beforeWorkspaceOperation()) return null
   } catch (error) {
@@ -2567,7 +2619,8 @@ async function preparePlayerExport() {
   const capturedAppliedRevision = appliedRevision.value
   const appliedWorkspace = workspace.value
   if (!appliedWorkspace) return null
-  const document = projectPlayerCluster(appliedWorkspace)
+  const referenceProjection = kind === 'link' ? projectComparablePlayerCluster(appliedWorkspace) : null
+  const document = referenceProjection?.document ?? projectPlayerCluster(appliedWorkspace)
   let scene: CurrentPlayerMapScene | null = null
 
   if (requestedView === 'cluster') {
@@ -2585,7 +2638,22 @@ async function preparePlayerExport() {
   const isCurrent = (): boolean => contextIsCurrent()
     && appliedRevision.value === capturedAppliedRevision
 
-  return { document, scene, isCurrent }
+  const recordPlayerLink = referenceProjection
+    ? (document: PlayerClusterDocument): void => {
+        if (!isCurrent()) return
+        const { durable } = applyWorkspace({
+          ...appliedWorkspace,
+          cluster: {
+            ...appliedWorkspace.cluster,
+            lastGeneratedPlayer: { document, correspondence: referenceProjection.correspondence },
+          },
+        })
+        // The workspace writer owns save feedback and recovery independently of link readiness.
+        void durable.catch(() => undefined)
+      }
+    : undefined
+
+  return { document, scene, isCurrent, recordPlayerLink }
 }
 
 const playerFileExports = usePlayerFileExports({
@@ -2797,6 +2865,8 @@ function resetAfterWorkspaceReplacement(): void {
   mobileHelpOpener.value = null
   helpOwnsFocus.value = false
   playerPreviewOpen.value = false
+  preparedDiscoveriesEntry.value = null
+  preparedDiscoveriesOpener.value = null
   headerFilesOpen.value = false
   recoveryDetailsOpen.value = false
   mapTypeFiltersOpen.value = false
@@ -3071,6 +3141,7 @@ publicationFocusRestoreAllowed = request => !(
   || mobileMenuOpen.value
   || chartNamesDialogOpen.value
   || playerPreviewOpen.value
+  || preparedDiscoveriesEntry.value !== null
   || fieldDefinitionDialogOpen.value
   || headerFilesOpen.value
   || recoveryDetailsOpen.value
@@ -3096,6 +3167,7 @@ const workspaceSurfaceAvailable = computed(() => workspace.value !== null
   && !mobileMenuOpen.value
   && !chartNamesDialogOpen.value
   && !playerPreviewOpen.value
+  && preparedDiscoveriesEntry.value === null
   && !fieldDefinitionDialogOpen.value
   && !headerFilesOpen.value
   && !recoveryDetailsOpen.value
@@ -3120,6 +3192,14 @@ const mapKeyboardOverlayOpen = computed(() => !workspaceSurfaceAvailable.value
   || publicationMenuRequest.value !== null
   || googleDriveBackupDialogOpen.value)
 
+function openPreparedDiscoveries(focusMapFiles: () => void): void {
+  if (!workspaceOverlayAvailable.value || searchOpen.value || publicationMenuRequest.value) return
+  focusMapFiles()
+  const opener = document.activeElement
+  preparedDiscoveriesOpener.value = opener instanceof HTMLElement ? opener : null
+  preparedDiscoveriesEntry.value = { kind: 'list' }
+}
+
 function openPlayerPreview(focusMapFiles: () => void): void {
   if (!workspaceOverlayAvailable.value || searchOpen.value || publicationMenuRequest.value) return
   focusMapFiles()
@@ -3134,7 +3214,7 @@ readEditorHistoryBlockReason = () => {
   if (helpOpen.value) return 'Close Help before using Undo or Redo.'
   if (searchOpen.value) return 'Close Search before using Undo or Redo.'
   if (mapTypeFiltersOpen.value) return 'Close Filters before using Undo or Redo.'
-  if (chartNamesDialogOpen.value || playerPreviewOpen.value || fieldDefinitionDialogOpen.value || headerFilesOpen.value
+  if (chartNamesDialogOpen.value || playerPreviewOpen.value || preparedDiscoveriesEntry.value !== null || fieldDefinitionDialogOpen.value || headerFilesOpen.value
     || recoveryDetailsOpen.value || creationChooserOpen.value || continuousObjectOwnerChooserOpen.value || continuousObjectOtherTypeOpen.value || compactPanelOpen.value) {
     return 'Close the open panel or dialog before using Undo or Redo.'
   }

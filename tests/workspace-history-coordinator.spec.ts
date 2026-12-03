@@ -1,6 +1,7 @@
 import { createWorkspaceWithPrimaryStar } from './support/primary-star-fixture'
 import { expect, test } from '@playwright/test'
 import { createLocalWorkspace, type LocalWorkspace } from '../domain/workspace'
+import { projectComparablePlayerCluster } from '../domain/player-projection'
 import { createWorkspaceSnapshot } from '../utils/workspace-storage'
 import {
   createWorkspaceHistoryCoordinator,
@@ -80,6 +81,53 @@ async function applyRename(
   if (result.status !== 'applied') throw new Error(`Expected an applied rename, received ${result.status}.`)
   await result.durable
 }
+
+test('a generated player link survives discovery Undo and Redo and leaves later edits undoable @pure', async () => {
+  const initial = createLocalWorkspace('Kestrel Reach', 'Vesper')
+  const zone = initial.cluster.systems[0]!
+  zone.publication = 'hidden'
+  const discovery = {
+    id: 'arrival', name: 'Arrival', changes: [{ kind: 'zone', id: zone.id, publication: 'revealed' }],
+  } as const
+  initial.cluster.preparedDiscoveries = [{ ...discovery, changes: [...discovery.changes] }]
+  const harness = historyHarness({ workspace: initial })
+
+  try {
+    const applied = await harness.history.execute({
+      action: { kind: 'update', label: 'Apply Arrival', target: { kind: 'cluster', id: initial.cluster.id } },
+      prepare: workspace => ({
+        ...workspace,
+        cluster: {
+          ...workspace.cluster,
+          systems: [{ ...workspace.cluster.systems[0]!, publication: 'revealed' }],
+          preparedDiscoveries: [],
+        },
+      }),
+    })
+    expect(applied.status).toBe('applied')
+    if (applied.status === 'applied') await applied.durable
+    const reference = projectComparablePlayerCluster(harness.workspace)
+    harness.setWorkspace({
+      ...harness.workspace,
+      cluster: { ...harness.workspace.cluster, lastGeneratedPlayer: reference },
+    })
+    expect(harness.history.getStatus()).toMatchObject({ undoDepth: 1, redoDepth: 0 })
+
+    await applyRename(harness.history, harness.workspace, 'Navigation Notes')
+    expect((await harness.history.undo()).status).toBe('applied')
+    expect((await harness.history.undo()).status).toBe('applied')
+    expect(harness.workspace.cluster.systems[0]?.publication).toBe('hidden')
+    expect(harness.workspace.cluster.preparedDiscoveries).toEqual([discovery])
+    expect(harness.workspace.cluster.lastGeneratedPlayer).toEqual(reference)
+
+    expect((await harness.history.redo()).status).toBe('applied')
+    expect(harness.workspace.cluster.systems[0]?.publication).toBe('revealed')
+    expect(harness.workspace.cluster.preparedDiscoveries).toEqual([])
+    expect(harness.workspace.cluster.lastGeneratedPlayer).toEqual(reference)
+  } finally {
+    harness.dispose()
+  }
+})
 
 test('saved snapshot traversal restores exact identities and a new accepted edit drops Redo @pure', async () => {
   const initial = createWorkspaceWithPrimaryStar('Kestrel Reach', 'Vesper')

@@ -66,6 +66,16 @@
           :disabled="props.saving || props.publicationBusy || (Boolean(props.routeObjectContext) && !objectSession)"
           @select="setObjectPublication"
         />
+        <UButton
+          v-if="props.routeObjectContext"
+          color="neutral"
+          variant="outline"
+          size="sm"
+          type="button"
+          icon="i-lucide-list-plus"
+          :disabled="props.saving || props.publicationBusy"
+          @click="emit('stage-route-object-discovery', $event.currentTarget)"
+        >Add to discovery</UButton>
         <p v-if="fieldError('publication')" class="feedback m-0 error-text" role="alert">
           {{ fieldError('publication') }}
         </p>
@@ -459,6 +469,7 @@ const props = defineProps<{
 
 const emit = defineEmits<{
   'request-object-edit': []
+  'stage-route-object-discovery': [opener: EventTarget | null]
   'object-focus-request-consumed': [requestId: number]
   'open-field-definitions': []
   'apply-entity-session': [sessionId: number]

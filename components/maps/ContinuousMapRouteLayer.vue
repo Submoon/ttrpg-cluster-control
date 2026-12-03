@@ -4,16 +4,17 @@
       v-for="mark in paintedMarks"
       :key="mark.id"
       class="cluster-route"
-      :class="{ 'is-unresolved': mark.unresolved, 'is-selected': mark.id === selectedRouteId, 'has-draggable-exit': moveSelectedExit && mark.id === selectedRouteId }"
+      :class="{ 'is-unresolved': mark.unresolved, 'is-selected': mark.id === selectedRouteId, 'has-draggable-exit': moveSelectedExit && mark.id === selectedRouteId, 'is-review-addition': mark.newlyVisible }"
       :data-route-id="mark.id"
       :aria-label="mark.accessibleLabel"
+      :aria-description="mark.newlyVisible ? 'Newly visible or revealed in this comparison.' : undefined"
       :aria-pressed="mark.id === selectedRouteId"
       role="button"
       :tabindex="interactionDisabled ? -1 : 0"
     >
       <g :transform="routeTransform">
-        <path class="cluster-route-line" :d="mark.geometry.path" aria-hidden="true" />
-        <path class="cluster-route-hit-target" :d="mark.geometry.path" aria-hidden="true" />
+        <path class="cluster-route-line" :d="mark.path" aria-hidden="true" />
+        <path class="cluster-route-hit-target" :d="mark.path" aria-hidden="true" />
       </g>
       <g
         v-if="mark.label"
@@ -29,6 +30,10 @@
           rx="6"
         />
         <text class="cluster-route-label" dy="0.34em">{{ mark.label.text }}</text>
+        <PlayerDiscoveryAdditionBadge
+          v-if="mark.newlyVisible"
+          :transform="`translate(${mark.label.widthPixels / 2} ${-CONTINUOUS_ROUTE_LABEL_HEIGHT_PIXELS / 2})`"
+        />
       </g>
       <text
         v-if="mark.destinationCaption && !destinationsInForeground && destinationOffset(mark.id)"
@@ -67,7 +72,8 @@ import { CONTINUOUS_ROUTE_LABEL_HEIGHT_PIXELS, placeContinuousMapRouteLabels } f
 import { continuousMapDestinationCaptionId, type ContinuousMapLabelClearance } from '../../utils/continuous-map-caption-layout'
 import { nearestContinuousMapRouteHit } from '../../utils/continuous-map-route-hit'
 import { CONTINUOUS_MAP_DETAIL_MOTION_MS, continuousMapDetailMotionEase } from '../../utils/continuous-map-projection'
-import type { MapViewport, SvgViewportRect } from '../../utils/map-zoom'
+import { projectMapPoint, type MapViewport, type SvgViewportRect } from '../../utils/map-zoom'
+import PlayerDiscoveryAdditionBadge from './PlayerDiscoveryAdditionBadge.vue'
 
 interface RouteMark {
   id: string
@@ -75,6 +81,7 @@ interface RouteMark {
   accessibleLabel: string
   unresolved: boolean
   destinationCaption?: string
+  newlyVisible?: boolean
 }
 
 const props = defineProps<{
@@ -92,6 +99,7 @@ const props = defineProps<{
   interactionDisabled?: boolean
   moveSelectedExit?: boolean
   destinationsInForeground?: boolean
+  projectPaths?: boolean
 }>()
 
 const layerElement = useTemplateRef<SVGGElement>('layerElement')
@@ -115,6 +123,7 @@ const paintedMarks = computed(() => {
     const label = labels.get(mark.id)
     return {
       ...mark,
+      path: props.projectPaths ? projectGeometry(mark.geometry).path : mark.geometry.path,
       end: toViewport(mark.geometry.end),
       label: label ? { ...label, point: toViewport(label.position) } : undefined,
     }
@@ -122,6 +131,7 @@ const paintedMarks = computed(() => {
 })
 const svgPixelScale = computed(() => props.svgPixelScale > 0 ? props.svgPixelScale : 1)
 const routeTransform = computed(() => {
+  if (props.projectPaths) return
   const { x, y, k } = props.viewport
   return `translate(${x} ${y}) scale(${k})`
 })
@@ -131,10 +141,7 @@ function destinationOffset(routeId: string): Point | undefined {
 }
 
 function toViewport(point: Point): Point {
-  return {
-    x: props.viewport.x + point.x * props.viewport.k,
-    y: props.viewport.y + point.y * props.viewport.k,
-  }
+  return projectMapPoint(point, props.viewport)
 }
 
 function projectGeometry(geometry: ContinuousMapRouteGeometry): ContinuousMapRouteGeometry {
@@ -249,6 +256,10 @@ defineExpose({ routeIdAtStroke, routeIdAtClient, focusRoute, getRenderedRouteEnd
 
 .cluster-route-line {
   pointer-events: none;
+}
+
+.cluster-route.is-review-addition:not(.is-selected):not(:focus) .cluster-route-line {
+  stroke: var(--ui-success);
 }
 
 .cluster-route-hit-target {

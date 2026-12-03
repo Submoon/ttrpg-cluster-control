@@ -73,6 +73,7 @@ export function useEditorTransitions(options: {
       if (leaveRouteSession && route.session.value) route.discard(route.session.value.id)
       return true
     }
+    if (transition.resolveDrafts === false) return false
 
     return new Promise(resolve => {
       pendingTransition = {

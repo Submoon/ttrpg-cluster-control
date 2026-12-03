@@ -144,6 +144,7 @@ const emit = defineEmits<{
   'export-player-json': []
   'export-player-image': [format: MapImageFormat, lightForPrinting: boolean, scope: MapImageScope, explicitSystemId: string | null]
   'preview-player-view': [focusMapFiles: () => void]
+  'prepared-discoveries': [focusMapFiles: () => void]
   'import-system': []
   'restore-cluster': []
   'copy-player-link': []
@@ -334,11 +335,18 @@ const items = computed<MenuItem[][]>(() => {
     share: [
       { type: 'label', label: 'Published Jump Cluster · anyone with a link can read and copy it.' },
       {
+        menuValue: 'prepared-discoveries',
+        label: 'Prepared discoveries',
+        icon: 'i-lucide-list-checks',
+        hint: 'Manage and review planned player visibility changes.',
+        onSelect: event => { event.preventDefault(); void openPlayerDialog('prepared-discoveries') },
+      },
+      {
         menuValue: 'preview-player-view',
         label: 'Preview player view',
         icon: 'i-lucide-eye',
         hint: 'Preview published locations and Revealed Zone maps.',
-        onSelect: event => { event.preventDefault(); void openPreview() },
+        onSelect: event => { event.preventDefault(); void openPlayerDialog('preview-player-view') },
       },
       {
         menuValue: 'export-player-json',
@@ -495,11 +503,12 @@ async function closeForDialog(): Promise<boolean> {
   return !open.value && hasMapFilesFocusOwnership()
 }
 
-async function openPreview(): Promise<void> {
+async function openPlayerDialog(action: 'preview-player-view' | 'prepared-discoveries'): Promise<void> {
   const workspaceId = props.workspaceId
   await closeMenuAndSettle()
   if (props.workspaceId !== workspaceId || open.value) return
-  emit('preview-player-view', focusTrigger)
+  if (action === 'preview-player-view') emit('preview-player-view', focusTrigger)
+  else emit('prepared-discoveries', focusTrigger)
 }
 
 async function generateLink(): Promise<void> {

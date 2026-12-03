@@ -1,4 +1,5 @@
 /** Allowlisted Warden-side player projection with no dependency on editor or persistence state. */
+import type { ComparablePlayerProjection, PlayerCorrespondence, PlayerMapCorrespondence, PlayerSourceIds } from './player-correspondence'
 import type {
   CatalogueObject,
   CustomFieldType,
@@ -138,6 +139,32 @@ export interface PlayerRoute {
  * converted into scene coordinates without accepting gesture or preview overrides.
  */
 export function projectPlayerCluster(workspace: LocalWorkspace): PlayerClusterDocument {
+  return projectPlayerDocument(workspace)
+}
+
+/** The Warden's comparison receives correspondence separately from the shareable document. */
+export function projectComparablePlayerCluster(workspace: LocalWorkspace): ComparablePlayerProjection {
+  const correspondence: PlayerCorrespondence = {
+    zones: {}, routes: {}, branchRoots: {}, zoneMaps: {}, branchMaps: {},
+  }
+  return { document: projectPlayerDocument(workspace, correspondence), correspondence }
+}
+
+function sourceIds(publicIds: ReadonlyMap<string, string>): PlayerSourceIds {
+  return Object.fromEntries([...publicIds].map(([sourceId, publicId]) => [publicId, sourceId]))
+}
+
+function mapCorrespondence(
+  objects: ReadonlyMap<string, string>,
+  orbits: ReadonlyMap<string, string>,
+): PlayerMapCorrespondence {
+  return { objects: sourceIds(objects), orbits: sourceIds(orbits) }
+}
+
+function projectPlayerDocument(
+  workspace: LocalWorkspace,
+  correspondence?: PlayerCorrespondence,
+): PlayerClusterDocument {
   const systems: PlayerSystemMarker[] = []
   let annotationCount = 0
   const nextAnnotationId = () => `annotation-${++annotationCount}`
@@ -149,6 +176,7 @@ export function projectPlayerCluster(workspace: LocalWorkspace): PlayerClusterDo
 
     const markerId = `system-${systems.length + 1}`
     publicSystemIds.set(system.id, markerId)
+    if (correspondence) correspondence.zones[markerId] = system.id
     const sourcePosition = clusterSystemPosition(workspace.layout.systemPositions, system.id)
     const position = { x: sourcePosition.x, y: sourcePosition.y }
     if (system.publication === 'unknown') {
@@ -162,7 +190,7 @@ export function projectPlayerCluster(workspace: LocalWorkspace): PlayerClusterDo
         label: 'Zone',
       })
     } else if (system.publication === 'revealed') {
-      const projected = projectPlayerSystem(workspace, system)
+      const projected = projectPlayerSystem(workspace, system, correspondence, markerId)
       systems.push({
         id: markerId,
         position,
@@ -177,13 +205,16 @@ export function projectPlayerCluster(workspace: LocalWorkspace): PlayerClusterDo
   }
 
   const publicRoutes = projectPlayerRoutes(workspace, publicSystemIds, revealedJumpPointIdsBySystem)
+  if (correspondence) {
+    for (const [sourceId, { route }] of publicRoutes) correspondence.routes[route.id] = sourceId
+  }
   return {
     format: 'ttrpg-cluster-control-player',
     version: PLAYER_DOCUMENT_VERSION,
     title: workspace.cluster.playerTitle,
     systems,
     routes: [...publicRoutes.values()].map(({ route }) => route),
-    routeBranches: projectRouteBranches(workspace, publicRoutes),
+    routeBranches: projectRouteBranches(workspace, publicRoutes, correspondence),
     annotations,
   }
 }
@@ -307,6 +338,8 @@ function publicRoutePointId(
 function projectPlayerSystem(
   workspace: LocalWorkspace,
   system: StarSystem,
+  correspondence: PlayerCorrespondence | undefined,
+  markerId: string,
 ): { document: PlayerSystemDocument; revealedJumpPointIds: Map<string, string> } {
   const geometry: SystemMapGeometry = {
     objectAngles: workspace.layout.objectAngles,
@@ -389,6 +422,7 @@ function projectPlayerSystem(
     }
   })
 
+  if (correspondence) correspondence.zoneMaps[markerId] = mapCorrespondence(publicObjectIds, publicOrbitIds)
   return {
     document: { objects, orbits },
     revealedJumpPointIds: new Map(retainedObjects
@@ -435,6 +469,7 @@ const branchLocalCurve = {
 function projectRouteBranches(
   workspace: LocalWorkspace,
   publicRoutes: ReadonlyMap<string, RoutePublication>,
+  correspondence: PlayerCorrespondence | undefined,
 ): PlayerRouteBranch[] {
   const result: PlayerRouteBranch[] = []
   for (const route of workspace.cluster.routes) {
@@ -493,8 +528,13 @@ function projectRouteBranches(
       const objectIds = new Map(members.map((object, index) => [object.id, `object-${index + 1}`]))
       const orbitIds = new Map(orbits.map((orbit, index) => [orbit.id, `orbit-${index + 1}`]))
 
+      const id = `branch-${result.length + 1}`
+      if (correspondence) {
+        correspondence.branchRoots[id] = root.id
+        correspondence.branchMaps[id] = mapCorrespondence(objectIds, orbitIds)
+      }
       result.push({
-        id: `branch-${result.length + 1}`,
+        id,
         anchor,
         map: {
           objects: members.map((object) => {
