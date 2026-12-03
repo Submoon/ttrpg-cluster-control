@@ -8,7 +8,7 @@ This context defines the language for the Warden's schematic maps of Jump Cluste
 A schematic network of named Zones and the Jump Routes between them.
 
 **Jump Cluster backup**:
-A complete snapshot of a Warden's Jump Cluster, including GM notes, player publication settings, and the saved map layout. Restoring it makes that Jump Cluster the active map.
+A complete snapshot of a Warden's Jump Cluster, including GM notes, the saved map layout, player publication settings, prepared discoveries, and any last generated player document. Restoring it makes that Jump Cluster the active map.
 
 **Zone**:
 A named local map within a Jump Cluster, containing catalogue objects and Orbits. It may represent a star system or a place without stars, and may be empty while being prepared.
@@ -58,6 +58,9 @@ A view setting for the Warden's maps, covering objects in Zones and on routes. O
 **Player publication**:
 The Warden's choice of how a location is presented to players: Hidden, Unknown presence, Known type, or Revealed. Publication does not change the authoritative location or track campaign discovery separately.
 
+**Prepared discovery**:
+A named set of pending visibility changes that the Warden can review and apply together at a moment in play.
+
 **Player share title**:
 A player-facing chart title chosen independently of the Warden's Jump Cluster name.
 
@@ -72,6 +75,9 @@ A consultation view of one player document, offering navigation and inspection w
 
 **Player link**:
 A URL carrying one immutable player document. Generating a new link publishes a new snapshot; previously distributed links keep their own content.
+
+**Last generated player document**:
+The player document carried by the most recently generated player link for a Jump Cluster. It serves as the comparison reference for later publication reviews.
 
 **Required Orbit host chain**:
 An orbital object's host and each further host in its placement ancestry. Player publication can show otherwise Hidden required hosts as Unknown presences without revealing unrelated satellites. An unoccupied Orbit center is geometry, not a physical host object.

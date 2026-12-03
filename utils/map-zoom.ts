@@ -19,6 +19,26 @@ export interface SvgViewportRect {
   height: number
 }
 
+export function projectMapPoint(point: { x: number; y: number }, camera: MapViewport) {
+  return { x: camera.x + point.x * camera.k, y: camera.y + point.y * camera.k }
+}
+
+export function projectMapEllipse(
+  center: { x: number; y: number },
+  radii: { horizontal: number; vertical: number },
+  rotation: number,
+  camera: MapViewport,
+) {
+  const { x, y } = projectMapPoint(center, camera)
+  return {
+    cx: x,
+    cy: y,
+    rx: radii.horizontal * camera.k,
+    ry: radii.vertical * camera.k,
+    transform: `rotate(${rotation} ${x} ${y})`,
+  }
+}
+
 const DEFAULT_VIEWBOX: SvgViewportRect = { x: 0, y: 0, width: 960, height: 560 }
 const FIT_PADDING = 40
 

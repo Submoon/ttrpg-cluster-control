@@ -31,6 +31,14 @@ test('a removed welcome opener falls back to the workspace main region @pure', (
   expect(fallback.focused).toBe(1)
 })
 
+test('focus falls back when a connected opener does not receive focus @pure', () => {
+  const fallback = focusTarget(true)
+  const opener = { isAvailable: () => true, focus: () => false }
+
+  expect(restoreDialogFocus(opener, fallback.target)).toBe('fallback')
+  expect(fallback.focused).toBe(1)
+})
+
 test('focus remains untouched when neither the opener nor fallback is available @pure', () => {
   const opener = focusTarget(false)
   const fallback = focusTarget(false)

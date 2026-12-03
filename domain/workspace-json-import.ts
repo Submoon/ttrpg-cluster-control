@@ -39,7 +39,7 @@ import {
 import { minimumOrbitRadius, normalizeOrbitRadii, normalizeOrbitRotations, orbitRadiiMeetMinimum } from './workspace-orbits'
 import { isObjectFieldSettings, isPoint, isRecord, objectFieldValidationError } from './workspace-validation'
 
-const invalidMapMessage = 'Choose a valid version 1 through 9 Jump Cluster or version 1 through 6 Zone JSON export.'
+const invalidMapMessage = 'Choose a valid version 1 through 10 Jump Cluster or version 1 through 6 Zone JSON export.'
 
 type ImportableMap =
   | JumpClusterExport
@@ -56,7 +56,7 @@ function isImportedMap(value: unknown): value is ImportableMap {
   const layout = value.layout
   if (
     value.format !== 'ttrpg-cluster-control-map'
-    || (value.version !== 1 && value.version !== 2 && value.version !== 3 && value.version !== 4 && value.version !== 5 && value.version !== 6 && value.version !== 9)
+    || (value.version !== 1 && value.version !== 2 && value.version !== 3 && value.version !== 4 && value.version !== 5 && value.version !== 6 && value.version !== 10)
     || !isObjectFieldSettings(settings)
     || !isRecord(layout)
     || layout.version !== 1
@@ -65,12 +65,12 @@ function isImportedMap(value: unknown): value is ImportableMap {
   }
 
   if (value.type === 'cluster') {
-    if (value.version !== 9) return false
+    if (value.version !== 10) return false
     const cluster = value.cluster
     if (!isRecord(cluster)) return false
 
     const candidate = {
-      version: 9,
+      version: 10,
       id: clusterValidationId(cluster, settings),
       cluster,
       objectFieldSettings: settings,
@@ -92,7 +92,7 @@ function isImportedMap(value: unknown): value is ImportableMap {
   }
 
   const system = value.system
-  if (value.type !== 'system' || value.version === 9 || Object.hasOwn(value, 'routeContents') || layout.systemFrames !== undefined || !isStarSystem(system)) return false
+  if (value.type !== 'system' || value.version === 10 || Object.hasOwn(value, 'routeContents') || layout.systemFrames !== undefined || !isStarSystem(system)) return false
   const entityIds = new Set([
     system.id,
     ...system.objects.map(object => object.id),
@@ -260,7 +260,8 @@ function prepareImportedMap(value: unknown): unknown {
     return { ...normalized, system: { ...normalized.system, annotations: [] } }
   }
   if (normalized.type !== 'cluster'
-    || (normalized.version !== 5 && normalized.version !== 6 && normalized.version !== 7 && normalized.version !== 8)) return normalized
+    || (normalized.version !== 5 && normalized.version !== 6
+      && normalized.version !== 7 && normalized.version !== 8 && normalized.version !== 9)) return normalized
   const layout = normalized.layout
   const cluster = normalized.cluster
   const settings = normalized.objectFieldSettings
@@ -433,7 +434,7 @@ function remapImportedSystem(
 export function restoreJumpClusterBackup(value: unknown): LocalWorkspace {
   const map = prepareImportedMap(value)
   if (!isImportedMap(map) || map.type !== 'cluster') {
-    throw new Error('Choose a valid version 1 through 9 Jump Cluster JSON backup.')
+    throw new Error('Choose a valid version 1 through 10 Jump Cluster JSON backup.')
   }
 
   const entityIds = new Set<string>([
@@ -456,7 +457,7 @@ export function restoreJumpClusterBackup(value: unknown): LocalWorkspace {
   while (entityIds.has(localId)) localId = crypto.randomUUID()
 
   const workspace: LocalWorkspace = {
-    version: 9,
+    version: 10,
     id: localId,
     cluster: map.cluster,
     objectFieldSettings: map.objectFieldSettings,

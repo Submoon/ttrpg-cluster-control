@@ -304,6 +304,25 @@ export async function createPlayerShareUrl(
   readerUrl: string,
   options?: { signal?: AbortSignal },
 ): Promise<string> {
+  const { url } = await encodePlayerShareLink(document, readerUrl, options)
+  return url
+}
+
+/** Returns the public document as it was encoded in the successful link. */
+export async function createPlayerShareArtifact(
+  document: PlayerClusterDocument,
+  readerUrl: string,
+  options?: { signal?: AbortSignal },
+): Promise<{ url: string; document: PlayerClusterDocument }> {
+  const { url, json } = await encodePlayerShareLink(document, readerUrl, options)
+  return { url, document: parsePlayerJson(json) }
+}
+
+async function encodePlayerShareLink(
+  document: PlayerClusterDocument,
+  readerUrl: string,
+  options?: { signal?: AbortSignal },
+): Promise<{ url: string; json: string }> {
   const signal = options?.signal
   checkAborted(signal)
   const baseUrl = readReaderUrl(readerUrl)
@@ -333,7 +352,7 @@ export async function createPlayerShareUrl(
   const url = `${prefix}${encodeBase64Url(compressed)}`
   if (byteLength(url) > MAX_PLAYER_SHARE_URL_BYTES) return fail('too-large')
   checkAborted(signal)
-  return url
+  return { url, json }
 }
 
 export async function decodePlayerShareFragment(

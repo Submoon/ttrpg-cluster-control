@@ -16,6 +16,7 @@ interface OwnedMenu extends PublicationMenuView {
   workspaceId: string
   clusterId: string
   context: string
+  openerBounds: DOMRect
   mapCanvas: Element | null
   hierarchyOrigin: {
     container: Element
@@ -308,6 +309,7 @@ export function usePublicationMenu(options: {
     }
 
     menu.opener = opener
+    menu.openerBounds = opener.getBoundingClientRect()
     pending = null
     active.value = menu
   }
@@ -330,6 +332,7 @@ export function usePublicationMenu(options: {
       workspaceId: current.id,
       clusterId: current.cluster.id,
       context: contextSignature(),
+      openerBounds: request.opener.getBoundingClientRect(),
       mapCanvas: request.source === 'map' ? request.opener.closest('.workspace-map-canvas') : null,
       hierarchyOrigin: request.source === 'hierarchy'
         ? captureHierarchyOrigin(request)
@@ -358,15 +361,22 @@ export function usePublicationMenu(options: {
   }
 
   const closeOnViewportChange = (): void => close()
+  function closeOnAnchorScroll(event: Event): void {
+    const menu = active.value ?? pending
+    if (!menu || (event.target instanceof Element && event.target.closest('.publication-menu-surface'))) return
+    const { left, top } = menu.opener.getBoundingClientRect()
+    // A scroll queued before the menu opened may be delivered after its anchor was captured.
+    if (left !== menu.openerBounds.left || top !== menu.openerBounds.top) close(menu.id)
+  }
   onMounted(() => {
     disposed = false
     window.addEventListener('resize', closeOnViewportChange)
-    window.addEventListener('scroll', closeOnViewportChange, true)
+    window.addEventListener('scroll', closeOnAnchorScroll, true)
   })
   onBeforeUnmount(() => {
     disposed = true
     window.removeEventListener('resize', closeOnViewportChange)
-    window.removeEventListener('scroll', closeOnViewportChange, true)
+    window.removeEventListener('scroll', closeOnAnchorScroll, true)
     close()
   })
 

@@ -286,6 +286,8 @@ test('player continuous target framing includes long labels, rotated orbits, and
   const extent = Math.max(geometry.envelope.width, geometry.envelope.height)
 
   expect(objectBounds?.width).toBeGreaterThanOrEqual(Array.from('Pilgrim World').length * 7 + 22)
+  const objectPosition = geometry.objects.find(object => object.id === 'object-1')!.scenePosition
+  expect(objectBounds!.x + objectBounds!.width / 2).toBeCloseTo(objectPosition.x)
   const angle = Math.PI / 6
   const extentX = Math.hypot(18 * Math.cos(angle), 8 * Math.sin(angle))
   const extentY = Math.hypot(18 * Math.sin(angle), 8 * Math.cos(angle))

@@ -7,7 +7,7 @@ import type { MapImageScope } from '../utils/map-image-scope'
 import { downloadBlob, exportFileName } from '../utils/browser-download'
 import { serializeContinuousPlayerMapImage, type ContinuousPlayerImageScope } from '../utils/continuous-player-image-export'
 import { exportPlayerMapImage } from '../utils/player-map-image-export'
-import { createPlayerShareUrl, PlayerShareLinkError } from '../utils/player-share-link'
+import { createPlayerShareArtifact, PlayerShareLinkError } from '../utils/player-share-link'
 
 interface PlayerExportContext {
   document: PlayerClusterDocument
@@ -17,6 +17,8 @@ interface PlayerExportContext {
 
 interface PreparedPlayerExport extends PlayerExportContext {
   scene: CurrentPlayerMapScene | null
+  /** Receives the exact public document when this request successfully generates a link. */
+  recordPlayerLink?: (document: PlayerClusterDocument) => void
 }
 
 interface PreparedScopedPlayerImage extends PlayerExportContext {
@@ -25,7 +27,7 @@ interface PreparedScopedPlayerImage extends PlayerExportContext {
 
 interface PlayerFileExportsOptions {
   /** Prepares one public document and the current scene after any caller-owned preflight. */
-  prepare: () => Promise<PreparedPlayerExport | null>
+  prepare: (kind: 'file' | 'link') => Promise<PreparedPlayerExport | null>
   /** Captures the requested scope from the mounted public map. */
   prepareImage?: (scope: MapImageScope) => PreparedScopedPlayerImage | null | Promise<PreparedScopedPlayerImage | null>
   /** Announces that a current player link is ready for use. */
@@ -115,7 +117,7 @@ export function usePlayerFileExports({ prepare, prepareImage, onPlayerLinkReady,
     const activeOperation = startExport()
     let prepared: PreparedPlayerExport | null = null
     try {
-      prepared = await prepare()
+      prepared = await prepare('file')
       if (!isCurrent(activeOperation, prepared) || !prepared) return
 
       const json = serializePlayerJson(prepared.document)
@@ -137,7 +139,7 @@ export function usePlayerFileExports({ prepare, prepareImage, onPlayerLinkReady,
     const activeOperation = startExport()
     let prepared: PreparedPlayerExport | null = null
     try {
-      prepared = await prepare()
+      prepared = await prepare('file')
       if (!isCurrent(activeOperation, prepared) || !prepared) return
       if (!prepared.scene) {
         publishFixedError(activeOperation, SYSTEM_NOT_REVEALED_ERROR, prepared)
@@ -211,14 +213,19 @@ export function usePlayerFileExports({ prepare, prepareImage, onPlayerLinkReady,
     let prepared: PreparedPlayerExport | null = null
 
     try {
-      prepared = await prepare()
+      prepared = await prepare('link')
       if (!isCurrent(activeOperation, prepared) || !prepared) return { status: 'cancelled' }
 
-      const url = await createPlayerShareUrl(prepared.document, readerUrl, { signal: abortController.signal })
+      const { url, document } = await createPlayerShareArtifact(prepared.document, readerUrl, { signal: abortController.signal })
       if (!isCurrent(activeOperation, prepared) || abortController.signal.aborted) return { status: 'cancelled' }
 
       generatedPlayerUrl.value = url
       artifactIdentity += 1
+      try {
+        if (isCurrent(activeOperation, prepared)) prepared.recordPlayerLink?.(document)
+      } catch {
+        // A comparison reference failure must leave the generated link available.
+      }
       try {
         onPlayerLinkReady?.()
       } catch {

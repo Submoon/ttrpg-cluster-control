@@ -29,6 +29,8 @@ import {
 } from './workspace-orbits'
 import { jumpPointsInCluster } from './workspace-cluster'
 import { clusterObjects, migrateLegacyWorkspaceLocationKeys, validLocationKeyAssignments } from './workspace-location-keys'
+import { isPreparedDiscoveries } from './workspace-discoveries'
+import { isPlayerLinkReference, migrateLegacyPlayerLinkReference } from './player-link-reference'
 import { hasValidZonePlacements, retainLegacyZonePlacements } from './workspace-zone-placement-compatibility'
 import {
   CLUSTER_SCENE_COORDINATE_LIMIT,
@@ -337,7 +339,7 @@ function isStoredLocalWorkspace(
 ): value is StoredLocalWorkspace {
   if (
     !isRecord(value)
-    || value.version !== 9
+    || value.version !== 10
     || typeof value.id !== 'string'
     || !value.id
     || (!allowLegacyLayout && value.objectFieldSettings === undefined)
@@ -354,6 +356,7 @@ function isStoredLocalWorkspace(
   const routes = cluster.routes
   const annotations = cluster.annotations
   const routeContents = cluster.routeContents
+  const preparedDiscoveries = cluster.preparedDiscoveries
   const layout = value.layout
   const systemPositionsValue = isRecord(layout) ? layout.systemPositions : undefined
   const unresolvedExitPositionsValue = isRecord(layout) ? layout.unresolvedExitPositions : undefined
@@ -369,6 +372,8 @@ function isStoredLocalWorkspace(
     || !playerTitle.trim()
     || playerTitle !== playerTitle.trim()
     || playerTitle.length > maxNameLength
+    || !isPreparedDiscoveries(preparedDiscoveries)
+    || (cluster.lastGeneratedPlayer !== undefined && !isPlayerLinkReference(cluster.lastGeneratedPlayer))
     || !isArrayOf(systems, isStarSystem)
     || systems.length === 0
     || !isArrayOf(routes, isJumpRoute)
@@ -469,6 +474,7 @@ function isStoredLocalWorkspace(
     name: clusterName,
     playerTitle,
     systems,
+    preparedDiscoveries,
     routes,
     annotations,
     routeContents,
@@ -857,7 +863,8 @@ export function restoreLocalWorkspace(value: unknown): LocalWorkspace | null {
           : system),
       },
     }
-  } else if (!isVersionThree && version !== 4 && version !== 5 && version !== 6 && version !== 7 && version !== 8 && version !== 9) {
+  } else if (!isVersionThree && version !== 4 && version !== 5 && version !== 6
+    && version !== 7 && version !== 8 && version !== 9 && version !== 10) {
     return null
   }
 
@@ -868,19 +875,19 @@ export function restoreLocalWorkspace(value: unknown): LocalWorkspace | null {
   const restored = isUnversionedLegacy
     ? withDefaultJumpLevels(withoutLegacyObjectApplicabilityTargets(currentValue))
     : currentValue
-  const routeShape = version === 5 || version === 6 || version === 7 || version === 8 || version === 9
-    ? restored : migrateLegacyWorkspaceRouteShape(restored)
-  const keyShape = version === 6 || version === 7 || version === 8 || version === 9
-    ? routeShape : migrateLegacyWorkspaceLocationKeys(routeShape)
-  const contentsShape = version === 7 || version === 8 || version === 9 ? keyShape : addLegacyRouteContents(keyShape)
-  const current = version === 9 ? contentsShape : addLegacyAnnotations(contentsShape, version === 8)
+  const hasRouteContents = version === 7 || version === 8 || version === 9 || version === 10
+  const hasCurrentLocationKeys = version === 6 || hasRouteContents
+  const routeShape = version === 5 || hasCurrentLocationKeys ? restored : migrateLegacyWorkspaceRouteShape(restored)
+  const keyShape = hasCurrentLocationKeys ? routeShape : migrateLegacyWorkspaceLocationKeys(routeShape)
+  const routeContentsShape = hasRouteContents ? keyShape : addLegacyRouteContents(keyShape)
+  const current = version === 10 ? routeContentsShape : migrateLegacyWorkspaceFeatures(routeContentsShape, version)
   if (!current || !isStoredLocalWorkspace(current, isUnversionedLegacy)) {
     return null
   }
 
   const workspace = normalizedWorkspaceLayout(current)
   if (!workspace) return null
-  if (version === 6 || version === 7 || version === 8 || version === 9) return hasValidZonePlacements(workspace) ? workspace : null
+  if (hasCurrentLocationKeys) return hasValidZonePlacements(workspace) ? workspace : null
   if (clusterObjects(workspace.cluster).some(object => Object.hasOwn(object, 'legacyZonePlacement'))) return null
   const migrated = retainLegacyZonePlacements(workspace)
   return hasValidZonePlacements(migrated) ? migrated : null
@@ -893,16 +900,24 @@ function addLegacyRouteContents(value: unknown): unknown {
   return { ...value, version: 7, cluster: { ...value.cluster, routeContents: {} } }
 }
 
-function addLegacyAnnotations(value: unknown, keepClusterAnnotations: boolean): unknown {
+function migrateLegacyWorkspaceFeatures(value: unknown, version: unknown): unknown {
   if (!isRecord(value) || !isRecord(value.cluster) || !Array.isArray(value.cluster.systems)) return null
   const cluster = value.cluster
+  // Version 8 was used for discoveries on main and for Cluster annotations on the earlier preview.
+  const hasClusterAnnotations = version === 9 || (version === 8 && Object.hasOwn(cluster, 'annotations'))
+  const hasPreparedDiscoveries = version === 8 && (!hasClusterAnnotations || Object.hasOwn(cluster, 'preparedDiscoveries'))
   return {
     ...value,
-    version: 9,
+    version: 10,
     cluster: {
       ...cluster,
-      annotations: keepClusterAnnotations ? cluster.annotations : [],
-      systems: value.cluster.systems.map(system => isRecord(system) ? { ...system, annotations: [] } : system),
+      preparedDiscoveries: hasPreparedDiscoveries ? cluster.preparedDiscoveries : [],
+      ...(cluster.lastGeneratedPlayer !== undefined
+        ? { lastGeneratedPlayer: migrateLegacyPlayerLinkReference(cluster.lastGeneratedPlayer) }
+        : {}),
+      annotations: hasClusterAnnotations ? cluster.annotations : [],
+      systems: version === 9 ? value.cluster.systems
+        : value.cluster.systems.map(system => isRecord(system) ? { ...system, annotations: [] } : system),
     },
   }
 }

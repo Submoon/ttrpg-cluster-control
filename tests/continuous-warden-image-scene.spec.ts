@@ -15,7 +15,7 @@ const measurements = {
 test('entire-Cluster export frames a private annotation on an otherwise empty map @pure', () => {
   const scene = prepareContinuousWardenImageScene({
     cluster: {
-      id: 'empty', name: 'Empty Cluster', playerTitle: '', systems: [], routes: [], routeContents: {},
+      id: 'empty', name: 'Empty Cluster', playerTitle: '', systems: [], routes: [], routeContents: {}, preparedDiscoveries: [],
       annotations: [{
         id: 'boundary',
         geometry: { kind: 'line', endpoints: [{ x: -2200, y: 50 }, { x: -300, y: 50 }] },
@@ -204,6 +204,7 @@ test('selected-system export fits the supplied label metrics independently of th
     id: 'cluster',
     name: 'Cluster',
     playerTitle: '',
+    preparedDiscoveries: [],
     systems: [selected, neighbor],
     annotations: [],
     routeContents: {},

@@ -66,13 +66,14 @@ export function createLocalWorkspace(clusterName: string, systemName: string): L
   const system = initialZone(systemName)
 
   return {
-    version: 9,
+    version: 10,
     id: crypto.randomUUID(),
     cluster: {
       id: crypto.randomUUID(),
       name: validName(clusterName, 'Jump Cluster name'),
       playerTitle: 'Player Jump Cluster',
       systems: [system],
+      preparedDiscoveries: [],
       routes: [],
       annotations: [],
       routeContents: {},
