@@ -95,21 +95,35 @@ function playerRouteFitsViewport(path: Locator): Promise<boolean> {
 test('orbital playback retains time through zoom and restores the published pose @ui-smoke', async ({ page }) => {
   test.setTimeout(60_000)
   const { document } = createPlayerInterfaceFixture()
-  const system = document.systems.find(marker => marker.disclosure === 'revealed')!
-  for (const object of system.map.objects.filter(marker => ['Harbor World', 'Quiet Moon'].includes(marker.label))) {
-    object.orbitalMotion = true
-  }
   document.systems.push({
     id: 'system-2', position: { x: 875, y: 440 }, disclosure: 'known-type', type: 'star-system', label: 'Zone',
   })
+  const staticDocument = structuredClone(document)
+  const staticSystem = staticDocument.systems.find(marker => marker.disclosure === 'revealed')!
+  for (const object of staticSystem.map.objects) delete object.orbitalMotion
+  await page.setViewportSize({ width: 390, height: 844 })
   await page.goto('/player')
   const input = page.getByLabel('Open player JSON', { exact: true })
   await expect(input).toBeEnabled({ timeout: 30_000 })
-  await uploadPlayerJson(input, 'orbits.json', serializePlayerJson(document))
   const map = page.getByRole('region', { name: 'Player-visible continuous map', exact: true })
   const play = map.getByRole('button', { name: 'Play orbital animation', exact: true })
   const pause = map.getByRole('button', { name: 'Pause orbital animation', exact: true })
   const reset = map.getByRole('button', { name: 'Restore published positions', exact: true })
+  await uploadPlayerJson(input, 'static-orbits.json', serializePlayerJson(staticDocument))
+  await expect(play).toHaveText('Play orbital animation')
+  await expect(play).toBeInViewport()
+  await expect(play).toBeDisabled()
+  await expect(play).toHaveAccessibleDescription('No movable objects on published Orbits.')
+  await expect(map.getByText('No movable objects on published Orbits.')).toBeVisible()
+  await uploadPlayerJson(input, 'orbits.json', serializePlayerJson(document))
+  await expect(play).toBeEnabled()
+  await play.click()
+  await expect(pause).toHaveText('Pause orbital animation')
+  await reset.click()
+  const compact = test.info().outputPath('compact-orbital-controls.png')
+  await map.screenshot({ path: compact })
+  await test.info().attach('Orbital controls on a compact map', { path: compact, contentType: 'image/png' })
+  await page.setViewportSize({ width: 1280, height: 720 })
   const world = map.getByRole('button', { name: 'Inspect Harbor World', exact: true })
   const moon = map.getByRole('button', { name: 'Inspect Quiet Moon', exact: true })
   const scene = map.locator('svg.player-continuous-map-scene')
@@ -139,8 +153,8 @@ test('orbital playback retains time through zoom and restores the published pose
     return svg
   }
   await expect(play).toBeEnabled()
-  await map.locator('.player-continuous-name-target')
-    .and(map.getByRole('button', { name: 'Inspect Public System', exact: true })).press('Enter')
+  await page.getByRole('complementary', { name: 'Player hierarchy', exact: true })
+    .getByRole('button', { name: 'Public System Open shared Zone map', exact: true }).click()
   await center.click()
   await expect(world).toBeVisible()
   const publishedWorld = await scenePosition(world)
@@ -179,6 +193,7 @@ test('orbital playback retains time through zoom and restores the published pose
   await expect(world).not.toHaveAttribute('transform', published)
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await expect(play).toBeDisabled()
+  await expect(map.getByText('Reduced motion is enabled.')).toBeVisible()
   await expectPosition(world, publishedWorld)
 })
 

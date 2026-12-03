@@ -5,45 +5,35 @@
     aria-label="Player-visible continuous map"
     data-player-continuous-map
   >
-    <div class="player-continuous-map-navigation" role="group" aria-label="Player map navigation" data-player-map-obstruction>
-      <UButton color="neutral" variant="outline" size="xs" icon="i-lucide-arrow-left" aria-label="Pan left" @click="panBy(40, 0)" />
-      <UButton color="neutral" variant="outline" size="xs" icon="i-lucide-arrow-up" aria-label="Pan up" @click="panBy(0, 40)" />
-      <UButton color="neutral" variant="outline" size="xs" icon="i-lucide-arrow-down" aria-label="Pan down" @click="panBy(0, -40)" />
-      <UButton color="neutral" variant="outline" size="xs" icon="i-lucide-arrow-right" aria-label="Pan right" @click="panBy(-40, 0)" />
-      <UButton color="neutral" variant="outline" size="xs" icon="i-lucide-minus" aria-label="Zoom out" :disabled="!canZoomOut" @click="zoomBy(1 / 1.2)" />
-      <UButton color="neutral" variant="outline" size="xs" icon="i-lucide-plus" aria-label="Zoom in" :disabled="!canZoomIn" @click="zoomBy(1.2)" />
-      <UButton
-        color="neutral"
-        variant="outline"
-        size="xs"
-        icon="i-lucide-crosshair"
-        aria-label="Center selection"
-        :disabled="!hasSelection"
-        @click="centerSelectionManually"
+    <div class="player-continuous-map-navigation" data-player-map-obstruction>
+      <div class="player-continuous-map-control-group" role="group" aria-label="Player map navigation">
+        <UButton color="neutral" variant="outline" size="xs" icon="i-lucide-arrow-left" aria-label="Pan left" @click="panBy(40, 0)" />
+        <UButton color="neutral" variant="outline" size="xs" icon="i-lucide-arrow-up" aria-label="Pan up" @click="panBy(0, 40)" />
+        <UButton color="neutral" variant="outline" size="xs" icon="i-lucide-arrow-down" aria-label="Pan down" @click="panBy(0, -40)" />
+        <UButton color="neutral" variant="outline" size="xs" icon="i-lucide-arrow-right" aria-label="Pan right" @click="panBy(-40, 0)" />
+        <UButton color="neutral" variant="outline" size="xs" icon="i-lucide-minus" aria-label="Zoom out" :disabled="!canZoomOut" @click="zoomBy(1 / 1.2)" />
+        <UButton color="neutral" variant="outline" size="xs" icon="i-lucide-plus" aria-label="Zoom in" :disabled="!canZoomIn" @click="zoomBy(1.2)" />
+        <UButton
+          color="neutral"
+          variant="outline"
+          size="xs"
+          icon="i-lucide-crosshair"
+          aria-label="Center selection"
+          :disabled="!hasSelection"
+          @click="centerSelectionManually"
+        />
+        <UButton color="neutral" variant="outline" size="xs" icon="i-lucide-maximize" aria-label="Fit player map" @click="fitPlayerMapManually" />
+      </div>
+      <OrbitalPlaybackControls
+        v-if="props.orbitalPlaybackEnabled"
+        :playing="playing"
+        :has-motion="hasOrbitalMotion"
+        :can-play="canPlay"
+        :can-reset="canReset"
+        :unavailable="playbackUnavailable"
+        @toggle="playing ? pause() : play()"
+        @reset="reset()"
       />
-      <UButton color="neutral" variant="outline" size="xs" icon="i-lucide-maximize" aria-label="Fit player map" @click="fitPlayerMapManually" />
-      <template v-if="props.orbitalPlaybackEnabled && hasOrbitalMotion">
-        <UButton
-          color="neutral"
-          variant="outline"
-          size="xs"
-          :icon="playing ? 'i-lucide-pause' : 'i-lucide-play'"
-          :aria-label="playbackLabel"
-          :title="reducedMotion ? 'Orbital animation is disabled by your reduced motion preference' : playbackLabel"
-          :disabled="!canPlay"
-          @click="playing ? pause() : play()"
-        />
-        <UButton
-          color="neutral"
-          variant="outline"
-          size="xs"
-          icon="i-lucide-rotate-ccw"
-          aria-label="Restore published positions"
-          title="Restore published positions"
-          :disabled="!canReset"
-          @click="reset()"
-        />
-      </template>
     </div>
 
     <svg
@@ -338,12 +328,11 @@ import { getSvgViewportRect, projectMapEllipse, projectMapPoint, type SvgViewpor
 import type { PlayerImageViewportSnapshot } from '../utils/continuous-player-image-export'
 import type { ContinuousMapRouteGeometry } from '../utils/continuous-map-route-geometry'
 import type { PlayerContinuousSystemProjection } from '../utils/player-continuous-map-projection'
-import { continuousMapTextScale, type ContinuousWardenSystemProjection } from '../utils/continuous-map-projection'
+import { continuousMapTextScale, displaySystemOrbitalFrame, type ContinuousWardenSystemProjection } from '../utils/continuous-map-projection'
 import { CONTINUOUS_SYSTEM_NAME_FONT_PIXELS as SYSTEM_NAME_FONT_PIXELS, continuousMapNameLabelFramePosition } from '../utils/continuous-map-name-labels'
 import { continuousSystemFrames } from '../utils/continuous-system-frames'
 import { buildContinuousMapRouteGeometries } from '../utils/continuous-map-route-geometry'
 import {
-  displayPlayerSystemOrbitalFrame,
   playerContinuousDetailSystemIds,
   projectPlayerContinuousMap,
 } from '../utils/player-continuous-map-projection'
@@ -359,6 +348,7 @@ import { centerContinuousMapRouteViewport } from '../utils/continuous-map-route-
 import { projectPlayerContinuousRouteEndpoints } from '../utils/player-continuous-route-projection'
 import ContinuousMapRouteLayer from './maps/ContinuousMapRouteLayer.vue'
 import MapAnnotationLayer from './maps/MapAnnotationLayer.vue'
+import OrbitalPlaybackControls from './maps/OrbitalPlaybackControls.vue'
 import PlayerRouteBranchLayer from './maps/PlayerRouteBranchLayer.vue'
 import PlayerDiscoveryAdditionBadge from './maps/PlayerDiscoveryAdditionBadge.vue'
 import type { PlayerReviewHighlights } from '../utils/player-review-highlights'
@@ -443,7 +433,11 @@ const {
 } = usePlayerOrbitalPlayback(
   () => props.document, () => props.active && props.orbitalPlaybackEnabled,
 )
-const playbackLabel = computed(() => playing.value ? 'Pause orbital animation' : 'Play orbital animation')
+const playbackUnavailable = computed(() => {
+  if (!hasOrbitalMotion.value) return 'No movable objects on published Orbits.'
+  if (reducedMotion.value) return 'Reduced motion is enabled.'
+  return ''
+})
 const displayedSystems = computed(() => {
   const systems = projection.value.systems
   if (!elapsedMs.value || !systems.some(system => hasMotionFor(system.id) && detailMotion.progressFor(system.id) > 0)) {
@@ -455,7 +449,7 @@ const displayedSystems = computed(() => {
 function displaySystem(system: PlayerContinuousSystemProjection): PlayerContinuousSystemProjection {
   if (!system.geometry) return system
   const frame = frameFor(system.id)
-  return frame ? { ...system, geometry: displayPlayerSystemOrbitalFrame(system.geometry, frame) } : system
+  return frame ? { ...system, geometry: displaySystemOrbitalFrame(system.geometry, frame) } : system
 }
 
 const nameViewport = shallowRef<SvgViewportRect>(VIEWPORT)
@@ -1020,17 +1014,26 @@ defineExpose({ captureImageViewport, centerBranch, centerRoute: centerRouteForDo
   left: 50%;
   display: flex;
   width: max-content;
-  max-width: min(340px, calc(100% - 1rem));
+  max-width: calc(100% - 1rem);
   flex-wrap: wrap;
   align-items: center;
-  gap: .25rem;
-  overflow-x: auto;
+  justify-content: center;
+  gap: .3rem .6rem;
   transform: translateX(-50%);
   border: 1px solid var(--line-soft);
   border-radius: .35rem;
   padding: .3rem;
   background: var(--panel-bg);
   box-shadow: 0 .35rem 1.2rem color-mix(in srgb, var(--map-bg) 45%, transparent);
+}
+
+.player-continuous-map-control-group {
+  display: flex;
+  min-width: 0;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: .25rem;
 }
 
 .player-continuous-map-scene {

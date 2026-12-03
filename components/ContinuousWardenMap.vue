@@ -48,7 +48,7 @@
         :label-clearance="objectCaptionLayout.clearance"
         :caption-offsets="objectCaptionLayout.offsets"
         :move-enabled="mode === 'move' && !moveTargeting && !clusterMoveTargeting && !creationType && clusterAddType === null"
-        :move-selected-exit="mode === 'select' && !moveTargeting && !clusterMoveTargeting && !creationType && clusterAddType === null"
+        :move-selected-exit="props.orbitalPlaybackMs === undefined && mode === 'select' && !moveTargeting && !clusterMoveTargeting && !creationType && clusterAddType === null"
       />
       <!-- Keep the system-detail layer free of a camera-scale ancestor so live wheel zoom repaints its geometry at the final viewport scale. -->
       <g
@@ -635,6 +635,7 @@ import {
   clampWardenClusterAnchor,
   wardenMapDetailScale,
   continuousMapTextScale,
+  displaySystemOrbitalFrame,
   CONTINUOUS_MAP_LOCAL_ORIGIN,
   moveWardenClusterAnchorBySceneDelta,
   previewWardenSystemObjects,
@@ -708,6 +709,7 @@ import type { RouteObjectPlacementRequest } from '../composables/editor-workflow
 import ContinuousWardenOrbitLayer from './maps/ContinuousWardenOrbitLayer.vue'
 import WardenMapPublicationBadge from './maps/WardenMapPublicationBadge.vue'
 import MapAnnotationLayer from './maps/MapAnnotationLayer.vue'
+import { hasMobileOrbitOccupants, prepareWardenZoneMotion, prepareWardenRouteMotion } from '../utils/warden-orbital-motion'
 
 const EMPTY_ORBIT_PAINT_MARKS = [] as const
 const SEARCH_LOCATOR_LOCAL_RADIUS = 25
@@ -732,6 +734,7 @@ const props = defineProps<{
   detailZoomPercent?: number
   compactLabels?: boolean
   mapMotion?: WardenMapMotion
+  orbitalPlaybackMs?: number
   systemPositions: Readonly<Record<string, Point>>
   unresolvedExitPositions?: Readonly<Record<string, Point>>
   dimmedObjectIds?: readonly string[]
@@ -1113,12 +1116,30 @@ const routeDragPreviewRouteId = computed(() => routeMovePreview.value?.routeId)
 const routeDragPreviewBranch = computed(() => routeMovePreview.value?.branch)
 const routeDragPreviewObjectIds = computed(() => new Set(routeDragPreviewBranch.value?.objectIds))
 const showRouteDetail = computed(() => wardenRouteBranchShowsDetail(viewport.value.k, svgPixelScale.value, props.detailZoomPercent))
-const displayedRouteBranches = computed(() => (routeLayer.value?.displayedMarks ?? []).flatMap(({ id, geometry }) => {
+const orbitalPlaybackActive = computed(() => props.orbitalPlaybackMs !== undefined)
+const routeBranchProjections = computed(() => (routeLayer.value?.displayedMarks ?? []).flatMap(({ id, geometry }) => {
   const contents = routeContentsFor(sceneCluster.value, id)
   if (!contents?.objects.length) return []
-  const projected = showRouteDetail.value ? projectRouteObjects(contents, geometry, props.workspace.layout) : undefined
+  const inspected = props.inspectedTarget?.kind === 'route-object' && props.inspectedTarget.routeId === id
+  const projected = showRouteDetail.value || (inspected && orbitalPlaybackActive.value)
+    ? projectRouteObjects(contents, geometry, props.workspace.layout) : undefined
   return [{ id, contents, geometry, projected }]
 }))
+const routeMotion = computed(() => new Map(Object.entries(props.cluster.routeContents).flatMap(([id, contents]) => {
+  if (!hasMobileOrbitOccupants(contents)) return []
+  const project = prepareWardenRouteMotion(props.workspace, contents)
+  return project ? [[id, project] as const] : []
+})))
+const displayedRouteBranches = computed(() => {
+  const branches = routeBranchProjections.value
+  const elapsed = props.orbitalPlaybackMs
+  if (!elapsed) return branches
+  return branches.map(branch => {
+    if (!branch.projected) return branch
+    const project = routeMotion.value.get(branch.id)
+    return project ? { ...branch, projected: project(branch.projected, elapsed) } : branch
+  })
+})
 const presentationProjections = computed(() => {
   const draft = props.presentation
   if (!draft) return projections.value
@@ -1237,7 +1258,7 @@ const individualGestureProjections = computed(() => presentationProjections.valu
     ? { ...projection, objects: gestureProjection.objects, orbits: gestureProjection.orbits }
     : overlayHeldGeometry(projection, applied, gestureProjection)
 }))
-const renderedProjections = computed(() => {
+const editingProjections = computed(() => {
   const groupPreview = selectedObjectDragPreview.value
   if (!groupPreview) return individualGestureProjections.value
   return individualGestureProjections.value.map(projection => {
@@ -1267,12 +1288,32 @@ const mountedDetailSystemIds = computed(() => {
     activeSystemIds.add(systemId)
   }
 
-  for (const projection of renderedProjections.value) {
+  for (const projection of editingProjections.value) {
     if (!detailSystemIds.value.has(projection.id) && !detailMotion.isLeaving(projection.id)) continue
     if (projection.id === focusedSystemId || activeSystemIds.has(projection.id)
       || detailSystemIntersectsViewport(projection)) mounted.add(projection.id)
   }
   return mounted
+})
+
+const zoneMotion = computed(() => {
+  const systems = new Map(props.cluster.systems.map(system => [system.id, system]))
+  return new Map(projections.value.flatMap(projection => {
+    const system = systems.get(projection.id)
+    if (!system || !hasMobileOrbitOccupants(system)) return []
+    const prepared = prepareWardenZoneMotion(props.workspace, system, projection)
+    return prepared ? [[system.id, prepared] as const] : []
+  }))
+})
+const renderedProjections = computed(() => {
+  const systems = editingProjections.value
+  const elapsed = props.orbitalPlaybackMs
+  if (!elapsed) return systems
+  return systems.map(projection => {
+    if (!mountedDetailSystemIds.value.has(projection.id)) return projection
+    const motion = zoneMotion.value.get(projection.id)
+    return motion ? displaySystemOrbitalFrame(projection, motion.frameAt(elapsed)) : projection
+  })
 })
 
 /** A held gesture owns changed geometry, while unrelated draft labels, positions and Orbits stay painted. */
@@ -2030,11 +2071,11 @@ function isSelectedSystem(systemId: string): boolean {
 }
 
 function canResizeSystemFrame(systemId: string): boolean {
-  return props.mode === 'move' || (props.mode === 'select' && isSelectedSystem(systemId))
+  return props.orbitalPlaybackMs === undefined && (props.mode === 'move' || (props.mode === 'select' && isSelectedSystem(systemId)))
 }
 
 function canEditOrbit(systemId: string, orbitId: string): boolean {
-  return props.mode === 'move' || (props.mode === 'select' && isSelectedOrbit(systemId, orbitId))
+  return props.orbitalPlaybackMs === undefined && (props.mode === 'move' || (props.mode === 'select' && isSelectedOrbit(systemId, orbitId)))
 }
 
 function selectedOrbitIdForSystem(systemId: string): string | null {
@@ -4242,7 +4283,7 @@ function onPointerDownCapture(event: PointerEvent): void {
   clearOwnedGestureClickSuppression()
   takePendingMapClickTarget()
   routeDragGeneration += 1
-  if (annotationMode.value) return
+  if (annotationMode.value || props.orbitalPlaybackMs !== undefined) return
   const routeObject = routeObjectTargetAt(event.target)
   const element = svgElement.value
   if (routeObject) {

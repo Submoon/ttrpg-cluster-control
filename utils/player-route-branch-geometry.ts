@@ -5,7 +5,7 @@ import { rotatedEllipseBounds } from './continuous-map-history-reveal'
 import { mapImageBounds } from './map-image-scope'
 import { pointOnRoute } from './route-object-geometry'
 import type { PlayerInspectionTarget } from './player-inspection'
-import type { PlayerOrbitalFrame } from './player-orbital-motion'
+import type { OrbitalFrame } from './orbital-motion'
 
 const MARKER_MARGIN = 22
 
@@ -17,7 +17,7 @@ export function playerRouteBranchRoot(branch: PlayerRouteBranch) {
 export function projectPlayerRouteBranch(
   branch: PlayerRouteBranch,
   routes: ReadonlyMap<string, ContinuousMapRouteGeometry>,
-  frame?: PlayerOrbitalFrame,
+  frame?: OrbitalFrame,
 ) {
   let anchor: Point
   if (branch.anchor.kind === 'detached') {

@@ -14,7 +14,6 @@ import { projectPlayerContinuousRouteEndpoints } from './player-continuous-route
 import { playerRouteBranchBounds, projectPlayerRouteBranch } from './player-route-branch-geometry'
 import { mapImageBounds } from './map-image-scope'
 import { mapAnnotationShape } from './map-annotation-geometry'
-import type { PlayerOrbitalFrame } from './player-orbital-motion'
 import { CLUSTER_ROUTE_PRESENTATION, clusterRoutePresentationLabel, clusterRoutePresentationLabelWidth } from './cluster-route-presentation'
 
 export interface PlayerContinuousSystemProjection {
@@ -31,28 +30,6 @@ export interface PlayerContinuousMapProjection {
   systems: PlayerContinuousSystemProjection[]
   routes: PlayerRouteGeometry[]
   bounds: SvgViewportRect
-}
-
-/** Use the live pose while keeping the published camera bounds and Zone frame stable. */
-export function displayPlayerSystemOrbitalFrame(
-  geometry: ContinuousWardenSystemProjection,
-  frame: PlayerOrbitalFrame,
-): ContinuousWardenSystemProjection {
-  return {
-    ...geometry,
-    objects: geometry.objects.map(object => {
-      const position = frame.positions.get(object.id)
-      return position && position !== object.position
-        ? { ...object, position, scenePosition: geometry.projectLocalPoint(position) }
-        : object
-    }),
-    orbits: geometry.orbits.map(orbit => {
-      const center = frame.centers.get(orbit.id)
-      return center && center !== orbit.center
-        ? { ...orbit, center, sceneCenter: geometry.projectLocalPoint(center) }
-        : orbit
-    }),
-  }
 }
 
 /** Applies each Revealed system's threshold and reuses unchanged membership for route transitions. */
