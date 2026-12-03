@@ -19,13 +19,17 @@ import campaignBaselineFixture from './fixtures/workspace-data-campaign-baseline
 import { workspaceWithRouteObjects } from './support/route-objects-fixture'
 import { importCampaignWorkspace } from './scenarios/campaign-workspace'
 
-test('the Warden can make an object Static while other Orbits animate by default', async ({ page }) => {
+test('the Warden plays Orbits directly and can make a shared object Static', async ({ page }) => {
+  test.setTimeout(60_000)
   const campaign = restoreJumpClusterBackup(campaignBaselineFixture)
   const zone = campaign.cluster.systems[0]!
   const iria = zone.objects[1]!
   zone.publication = 'revealed'
   iria.publication = 'revealed'
   zone.objects[2]!.publication = 'revealed'
+  zone.objects.push({
+    ...zone.objects[2]!, id: 'private-test-moon', locationKey: 'MO-02', name: 'Private Moon', publication: 'hidden',
+  })
   await importCampaignWorkspace(page, exportJumpCluster(campaign), { width: 1440, height: 900 })
   const hierarchy = await openWorkspaceHierarchy(page)
   await hierarchy.getByRole('treeitem', { name: 'Vesper Prime', exact: true }).click()
@@ -38,6 +42,30 @@ test('the Warden can make an object Static while other Orbits animate by default
   await saveMapObject(page)
   await waitForWorkspaceSaved(page)
 
+  await page.getByRole('button', { name: 'Center selected target', exact: true }).click()
+  const editorMap = wardenMap(page)
+  const editorIria = editorMap.getByRole('button', { name: 'Select PL-01, Iria', exact: true })
+  const editorNix = editorMap.getByRole('button', { name: 'Select MO-01, Nix', exact: true })
+  const editorPrivateMoon = editorMap.getByRole('button', { name: 'Select MO-02, Private Moon', exact: true })
+  await expect(editorNix).toBeVisible()
+  await expect(editorPrivateMoon).toBeVisible()
+  const savedIria = (await editorIria.getAttribute('transform'))!
+  const savedNix = (await editorNix.getAttribute('transform'))!
+  const savedPrivateMoon = (await editorPrivateMoon.getAttribute('transform'))!
+  const editorPlayback = page.getByRole('group', { name: 'Orbital animation', exact: true })
+  const editorPlay = editorPlayback.getByRole('button', { name: 'Play orbital animation', exact: true })
+  const editorMove = workspaceNavigation(page).getByRole('button', { name: 'Move', exact: true })
+  await expect(editorPlay).toHaveText('Play orbital animation')
+  await editorMove.click()
+  await editorPlay.click()
+  await expect(editorNix).not.toHaveAttribute('transform', savedNix)
+  await expect(editorPrivateMoon).not.toHaveAttribute('transform', savedPrivateMoon)
+  await expect(editorIria).toHaveAttribute('transform', savedIria)
+  await editorPlayback.getByRole('button', { name: 'Pause orbital animation', exact: true }).click()
+  await editorMove.click()
+  await expect(editorNix).toHaveAttribute('transform', savedNix)
+  await expect(editorPlayback.getByRole('button', { name: 'Restore saved positions', exact: true })).toBeDisabled()
+
   const preview = await openPlayerPreview(page)
   const play = preview.getByRole('button', { name: 'Play orbital animation', exact: true })
   const reset = preview.getByRole('button', { name: 'Restore published positions', exact: true })
@@ -48,6 +76,8 @@ test('the Warden can make an object Static while other Orbits animate by default
   await preview.getByRole('button', { name: 'Center selection', exact: true }).click()
   await expect(mark).toBeVisible()
   await expect(moon).toBeVisible()
+  await expect(preview.getByRole('button', { name: 'Inspect Private Moon', exact: true })).toHaveCount(0)
+  await expect(play).toHaveText('Play orbital animation')
   const published = (await mark.getAttribute('transform'))!
   const moonPublished = (await moon.getAttribute('transform'))!
   await play.click()

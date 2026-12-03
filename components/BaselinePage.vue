@@ -426,18 +426,31 @@
           </template>
 
           <template #zoom>
-            <WorkspaceZoomControls
-              :zoom-level="zoomLevel"
-              :minimum-zoom-level="minimumZoomLevel"
-              :system-relative="continuousMap && activeView === 'cluster'"
-              :center-available="inspectedTarget !== null"
-              :compact-modal-open="compactPanelOpen"
-              @zoom-by="zoomActiveMap"
-              @zoom-to="setViewportPercentage"
-              @fit-map="fitActiveMap"
-              @center-map="centerInspectedTarget"
-              @pan-by="panActiveMap"
-            />
+            <div class="grid min-w-0 justify-items-end gap-1">
+              <OrbitalPlaybackControls
+                class="max-w-full rounded-md border border-[var(--line-soft)] bg-[var(--panel)] px-1.5 py-1 shadow-sm"
+                :playing="wardenOrbitalPlaying"
+                :has-motion="wardenHasOrbitalMotion"
+                :can-play="wardenCanPlayOrbits"
+                :can-reset="wardenCanResetOrbits"
+                :unavailable="wardenOrbitalUnavailable"
+                reset-label="Restore saved positions"
+                @toggle="toggleWardenOrbitalPlayback"
+                @reset="resetWardenOrbitalPlayback"
+              />
+              <WorkspaceZoomControls
+                :zoom-level="zoomLevel"
+                :minimum-zoom-level="minimumZoomLevel"
+                :system-relative="continuousMap && activeView === 'cluster'"
+                :center-available="inspectedTarget !== null"
+                :compact-modal-open="compactPanelOpen"
+                @zoom-by="zoomActiveMap"
+                @zoom-to="setViewportPercentage"
+                @fit-map="fitActiveMap"
+                @center-map="centerInspectedTarget"
+                @pan-by="panActiveMap"
+              />
+            </div>
           </template>
 
           <template #hierarchy>
@@ -485,6 +498,7 @@
                     :detail-zoom-percent="display.detailZoom"
                     :compact-labels="display.labels === 'compact'"
                     :map-motion="motion"
+                    :orbital-playback-ms="wardenCanResetOrbits ? wardenOrbitalElapsedMs : undefined"
                     :workspace="workspace"
                     :draft-workspace="wardenDraftWorkspace"
                     :system="selectedSystem"
@@ -902,6 +916,9 @@ import { provideEditorCommands } from '../composables/editor-workflows/editor-co
 import type { DiscoveryMenuDestination, EntityContextTarget, PreparedDiscoveriesEntry, PublicationMenuRequest } from '../composables/editor-workflows/publication-types'
 import { orbitBranchObjects } from '../utils/map-hierarchy'
 import { useEditorWorkflows } from '../composables/useEditorWorkflows'
+import { useOrbitalPlayback } from '../composables/useOrbitalPlayback'
+import { hasMobileOrbitOccupants } from '../utils/warden-orbital-motion'
+import OrbitalPlaybackControls from './maps/OrbitalPlaybackControls.vue'
 import { useMapAnnotations } from '../composables/editor-workflows/useMapAnnotations'
 import type { AnnotationKind } from '../domain/map-annotations'
 import { annotationOwner } from '../domain/map-annotation-owners'
@@ -3191,6 +3208,55 @@ const mapKeyboardOverlayOpen = computed(() => !workspaceSurfaceAvailable.value
   || annotationMenuPoint.value !== null
   || publicationMenuRequest.value !== null
   || googleDriveBackupDialogOpen.value)
+
+const wardenHasOrbitalMotion = computed(() => {
+  const cluster = workspace.value?.cluster
+  return !!cluster && (cluster.systems.some(hasMobileOrbitOccupants)
+    || Object.values(cluster.routeContents).some(hasMobileOrbitOccupants))
+})
+const wardenOrbitalEditActive = computed(() => editingGestureActive.value
+  || !!wardenDraftWorkspace.value || !!orbitAdjustmentPreview.value || !!transferMapPlacementLease.value
+  || mapMoveTargeting.value || clusterSystemMapMoveTargeting.value || standaloneImportPlacementEnabled.value
+  || !!mapCreationType.value || !!clusterAddType.value)
+const {
+  elapsedMs: wardenOrbitalElapsedMs,
+  playing: wardenOrbitalPlaying,
+  reducedMotion: wardenReducesOrbitalMotion,
+  canPlay: wardenCanPlayOrbits,
+  canReset: wardenCanResetOrbits,
+  play: playWardenOrbits,
+  pause: pauseWardenOrbits,
+  reset: resetWardenOrbitalPlayback,
+} = useOrbitalPlayback(
+  () => workspace.value,
+  () => workspace.value !== null && !wardenOrbitalEditActive.value,
+  () => wardenHasOrbitalMotion.value,
+  () => motion.value !== 'full',
+)
+watch(mapMode, resetWardenOrbitalPlayback, { flush: 'sync' })
+
+const wardenOrbitalUnavailable = computed(() => {
+  if (!wardenHasOrbitalMotion.value) return 'No movable objects on Orbits.'
+  if (wardenReducesOrbitalMotion.value) return 'Motion is disabled by display preferences.'
+  if (wardenOrbitalEditActive.value) return 'Finish the current map edit to play.'
+  return ''
+})
+
+async function toggleWardenOrbitalPlayback(): Promise<void> {
+  if (wardenOrbitalPlaying.value) {
+    pauseWardenOrbits()
+    return
+  }
+  if (!wardenCanPlayOrbits.value) return
+  const isSelectMode = () => mapMode.value === 'select'
+  if (!isSelectMode()) {
+    const source = workspace.value
+    const isCurrent = () => workspace.value === source && wardenCanPlayOrbits.value
+    await changeMapMode('select', isCurrent)
+    if (!isCurrent() || !isSelectMode()) return
+  }
+  playWardenOrbits()
+}
 
 function openPreparedDiscoveries(focusMapFiles: () => void): void {
   if (!workspaceOverlayAvailable.value || searchOpen.value || publicationMenuRequest.value) return

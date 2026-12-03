@@ -1,17 +1,31 @@
-import type { PlayerObjectMarker, PlayerOrbit, PlayerSystemDocument } from '../domain/player-projection'
-import type { Point } from '../domain/workspace-model'
+import type { OrbitRadii, Point } from '../domain/workspace-model'
 import { orbitPointAtAngle } from './system-map-geometry'
 
 const turn = 2 * Math.PI
 const segments = 128
 const angleStep = turn / segments
 
-export interface PlayerOrbitalFrame {
+export interface OrbitalFrame {
   positions: ReadonlyMap<string, Point>
   centers: ReadonlyMap<string, Point>
 }
 
-function prepareOrbitTrack({ radii }: PlayerOrbit) {
+interface OrbitalObject {
+  id: string
+  position: Point
+  placement: { kind: 'orbit'; orbitId: string; angle: number } | { kind: 'system' | 'branch-root' }
+  orbitalMotion?: true
+}
+
+export interface OrbitalTrack {
+  id: string
+  hostId: string | null
+  center: Point
+  radii: OrbitRadii
+  rotation: number
+}
+
+function prepareOrbitTrack({ radii }: OrbitalTrack) {
   const radius = Math.max(radii.horizontal, radii.vertical)
   // Sample normalized arc length once. Equal progress keeps occupants spaced even on narrow ellipses.
   const distances = [0]
@@ -45,8 +59,8 @@ function prepareOrbitTrack({ radii }: PlayerOrbit) {
   return advanceFrom
 }
 
-/** Prepare motion entirely from the detached public map. The published points also supply the reset pose. */
-export function preparePlayerOrbitalMotion(map: PlayerSystemDocument) {
+/** Prepare motion from one set of resolved map coordinates without modifying those coordinates. */
+export function prepareOrbitalMotion(map: { objects: readonly OrbitalObject[]; orbits: readonly OrbitalTrack[] }) {
   const orbits = new Map(map.orbits.map(orbit => [orbit.id, orbit]))
   const objects = new Map(map.objects.map(object => [object.id, object]))
   const tracks = new Map<string, ReturnType<typeof prepareOrbitTrack>>()
@@ -64,12 +78,12 @@ export function preparePlayerOrbitalMotion(map: PlayerSystemDocument) {
   }
   if (!advances.size) return undefined
 
-  function frameAt(elapsedMs: number): PlayerOrbitalFrame {
+  function frameAt(elapsedMs: number): OrbitalFrame {
     const positions = new Map<string, Point>()
     const centers = new Map<string, Point>()
     if (!(elapsedMs > 0) || !Number.isFinite(elapsedMs)) return { positions, centers }
 
-    function centerOf(orbit: PlayerOrbit): Point {
+    function centerOf(orbit: OrbitalTrack): Point {
       const cached = centers.get(orbit.id)
       if (cached) return cached
       const host = orbit.hostId === null ? undefined : objects.get(orbit.hostId)
@@ -82,7 +96,7 @@ export function preparePlayerOrbitalMotion(map: PlayerSystemDocument) {
       return center
     }
 
-    function positionOf(object: PlayerObjectMarker): Point {
+    function positionOf(object: OrbitalObject): Point {
       const cached = positions.get(object.id)
       if (cached) return cached
       let point = object.position

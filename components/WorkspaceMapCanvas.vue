@@ -38,6 +38,7 @@
       :detail-zoom-percent="props.detailZoomPercent"
       :compact-labels="props.compactLabels"
       :map-motion="props.mapMotion"
+      :orbital-playback-ms="props.orbitalPlaybackMs"
       :system-positions="props.workspace.layout.systemPositions"
       :unresolved-exit-positions="props.workspace.layout.unresolvedExitPositions"
       :dimmed-object-ids="props.dimmedObjectIds ?? []"
@@ -277,6 +278,7 @@ const props = defineProps<{
   detailZoomPercent?: number
   compactLabels?: boolean
   mapMotion?: WardenMapMotion
+  orbitalPlaybackMs?: number
   system: StarSystem | undefined
   selectedSystemId: string | null
   selectedObjectId: string | null
@@ -982,6 +984,7 @@ function continuousObjectSelectionTarget(target: EventTarget | null): string | n
 }
 
 function isSelectedContinuousObjectDrag(event: PointerEvent): boolean {
+  if (props.orbitalPlaybackMs !== undefined) return false
   return canStartSelectedObjectDrag(
     event,
     continuousObjectSelectionTarget(event.target),
@@ -996,14 +999,14 @@ function isInspectedSystem(systemId: string): boolean {
 }
 
 function canEditMapOrbit(systemId: string | undefined, orbitId: string): boolean {
-  return props.mode === 'move'
+  return props.orbitalPlaybackMs === undefined && (props.mode === 'move'
     || (props.mode === 'select' && props.continuousMap === true && props.activeView === 'cluster'
       && props.inspectedTarget?.kind === 'orbit' && props.inspectedTarget.systemId === systemId
-      && props.inspectedTarget.orbitId === orbitId)
+      && props.inspectedTarget.orbitId === orbitId))
 }
 
 function isSelectedContinuousEditPress(event: PointerEvent): boolean {
-  if (props.mode !== 'select' || !props.continuousMap || props.activeView !== 'cluster'
+  if (props.orbitalPlaybackMs !== undefined || props.mode !== 'select' || !props.continuousMap || props.activeView !== 'cluster'
     || event.button !== 0 || !event.isPrimary || event.shiftKey || event.ctrlKey || event.metaKey || event.altKey
     || hasMapAddIntent() || props.moveTargeting || props.clusterMoveTargeting || props.clusterChooserOpen
     || props.keyboardOwnedOverlayOpen || !(event.target instanceof Element)) return false

@@ -96,7 +96,7 @@
             :model-value="objectDraft.isStatic"
             :disabled="!objectSession || props.saving"
             label="Static"
-            description="Keep this object's place on its Orbit during player map playback."
+            description="Keep this object's place on its Orbit during playback."
             @update:model-value="objectDraft.isStatic = $event === true"
           />
           <UFormField v-if="selectedObject.family === 'Other'" label="Type label" :error="fieldError('subtype')">
