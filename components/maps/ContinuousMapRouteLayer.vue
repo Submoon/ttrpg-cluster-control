@@ -4,9 +4,10 @@
       v-for="mark in paintedMarks"
       :key="mark.id"
       class="cluster-route"
-      :class="{ 'is-unresolved': mark.unresolved, 'is-selected': mark.id === selectedRouteId, 'has-draggable-exit': moveSelectedExit && mark.id === selectedRouteId }"
+      :class="{ 'is-unresolved': mark.unresolved, 'is-selected': mark.id === selectedRouteId, 'has-draggable-exit': moveSelectedExit && mark.id === selectedRouteId, 'is-review-addition': mark.newlyVisible }"
       :data-route-id="mark.id"
       :aria-label="mark.accessibleLabel"
+      :aria-description="mark.newlyVisible ? 'Newly visible or revealed in this comparison.' : undefined"
       :aria-pressed="mark.id === selectedRouteId"
       role="button"
       tabindex="0"
@@ -29,6 +30,10 @@
           rx="6"
         />
         <text class="cluster-route-label" dy="0.34em">{{ mark.label.text }}</text>
+        <PlayerDiscoveryAdditionBadge
+          v-if="mark.newlyVisible"
+          :transform="`translate(${mark.label.widthPixels / 2} ${-CONTINUOUS_ROUTE_LABEL_HEIGHT_PIXELS / 2})`"
+        />
       </g>
       <text
         v-if="mark.destinationCaption && !destinationsInForeground && destinationOffset(mark.id)"
@@ -68,6 +73,7 @@ import { continuousMapDestinationCaptionId, type ContinuousMapLabelClearance } f
 import { nearestContinuousMapRouteHit } from '../../utils/continuous-map-route-hit'
 import { CONTINUOUS_MAP_DETAIL_MOTION_MS, continuousMapDetailMotionEase } from '../../utils/continuous-map-projection'
 import type { MapViewport, SvgViewportRect } from '../../utils/map-zoom'
+import PlayerDiscoveryAdditionBadge from './PlayerDiscoveryAdditionBadge.vue'
 
 interface RouteMark {
   id: string
@@ -75,6 +81,7 @@ interface RouteMark {
   accessibleLabel: string
   unresolved: boolean
   destinationCaption?: string
+  newlyVisible?: boolean
 }
 
 const props = defineProps<{
@@ -248,6 +255,10 @@ defineExpose({ routeIdAtStroke, routeIdAtClient, focusRoute, getRenderedRouteEnd
 
 .cluster-route-line {
   pointer-events: none;
+}
+
+.cluster-route.is-review-addition:not(.is-selected):not(:focus) .cluster-route-line {
+  stroke: var(--ui-success);
 }
 
 .cluster-route-hit-target {

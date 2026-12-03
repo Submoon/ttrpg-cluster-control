@@ -26,7 +26,7 @@
         :class="{ 'player-branch-marker--dimmed': props.dimmedObjects.get(branchId)?.has(object.id) }"
         :transform="`translate(${point.x} ${point.y}) scale(${markerScale})`"
         :aria-label="`Inspect ${object.label}`"
-        :aria-description="isReviewAddition(branchId, object.id) ? 'Newly visible in this comparison.' : undefined"
+        :aria-description="isReviewAddition(branchId, object.id) ? 'Newly visible or revealed in this comparison.' : undefined"
         :aria-pressed="isSelected(branchId, 'object', object.id)"
         role="button"
         tabindex="0"
@@ -51,7 +51,7 @@
           text-anchor="middle"
           aria-hidden="true"
         >{{ object.label }}</text>
-        <PlayerDiscoveryAdditionBadge v-if="isReviewAddition(branchId, object.id)" transform="translate(16 0)" />
+        <PlayerDiscoveryAdditionBadge v-if="isReviewAddition(branchId, object.id)" transform="translate(21 0)" />
       </g>
     </g>
   </g>

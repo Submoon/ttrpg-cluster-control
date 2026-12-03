@@ -55,6 +55,8 @@ export function usePlayerContinuousMapViewport(options: PlayerContinuousMapViewp
   let disposed = false
   let mousePan: MousePan | undefined
   let draggedClick: { view: Window; pointerId: number; timeout: number } | undefined
+  let wheelFrame: number | undefined
+  let pendingWheelCamera: MapViewport | undefined
 
   onMounted(() => {
     attachZoom()
@@ -101,8 +103,21 @@ export function usePlayerContinuousMapViewport(options: PlayerContinuousMapViewp
         .on('zoom.player', function (event) {
           if (disposed || !options.active.value || options.element.value !== this || !this.isConnected) return
           const next = { x: event.transform.x, y: event.transform.y, k: event.transform.k }
-          camera.value = next
-          options.onCameraChange?.(next)
+          if (event.sourceEvent?.type === 'wheel') {
+            pendingWheelCamera = next
+            // A wheel burst can deliver several transforms before the SVG has a chance to paint.
+            wheelFrame ??= requestAnimationFrame(() => {
+              const next = pendingWheelCamera
+              wheelFrame = undefined
+              pendingWheelCamera = undefined
+              if (next && options.active.value && options.element.value === this && this.isConnected) {
+                publishCamera(next)
+              }
+            })
+          } else {
+            cancelWheelFrame()
+            publishCamera(next)
+          }
         })
     } else {
       zoomBehavior.scaleExtent([minimumScale.value, MAP_ZOOM_MAX_SCALE])
@@ -113,10 +128,22 @@ export function usePlayerContinuousMapViewport(options: PlayerContinuousMapViewp
   }
 
   function detachInput(): void {
+    cancelWheelFrame()
     cancelMousePan()
     clearDraggedClick()
     const element = options.element.value
     if (element) select(element).interrupt().on('.zoom', null).on('.player-camera', null)
+  }
+
+  function publishCamera(next: MapViewport): void {
+    camera.value = next
+    options.onCameraChange?.(next)
+  }
+
+  function cancelWheelFrame(): void {
+    if (wheelFrame !== undefined) cancelAnimationFrame(wheelFrame)
+    wheelFrame = undefined
+    pendingWheelCamera = undefined
   }
 
   function startMousePan(event: PointerEvent): void {
@@ -127,6 +154,11 @@ export function usePlayerContinuousMapViewport(options: PlayerContinuousMapViewp
     const element = options.element.value
     const view = element?.ownerDocument.defaultView
     if (!element || !element.isConnected || !element.getScreenCTM() || !view) return
+    if (pendingWheelCamera) {
+      const current = pendingWheelCamera
+      cancelWheelFrame()
+      publishCamera(current)
+    }
     select(element).interrupt()
     mousePan = {
       pointerId: event.pointerId, element, view,
@@ -272,8 +304,7 @@ export function usePlayerContinuousMapViewport(options: PlayerContinuousMapViewp
     if (zoomBehavior && options.active.value) {
       select(element).call(zoomBehavior.transform, zoomIdentity.translate(bounded.x, bounded.y).scale(bounded.k))
     } else {
-      camera.value = bounded
-      options.onCameraChange?.(bounded)
+      publishCamera(bounded)
     }
   }
 

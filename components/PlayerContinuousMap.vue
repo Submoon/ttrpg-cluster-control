@@ -120,7 +120,7 @@
                 ]"
                 :transform="`translate(${object.scenePosition.x} ${object.scenePosition.y})`"
                 :aria-label="`Inspect ${objectPresentation(system, object.id).label}`"
-                :aria-description="isReviewAddition(system.id, object.id) ? 'Newly visible in this comparison.' : undefined"
+                :aria-description="isReviewAddition(system.id, object.id) ? 'Newly visible or revealed in this comparison.' : undefined"
                 :aria-pressed="isObjectSelected(system.id, object.id)"
                 :data-player-system-id="system.id"
                 :data-player-object-id="object.id"
@@ -166,7 +166,7 @@
                 </g>
                 <PlayerDiscoveryAdditionBadge
                   v-if="isReviewAddition(system.id, object.id)"
-                  :transform="`scale(${1 / scenePixelScale}) translate(16 0)`"
+                  :transform="`scale(${1 / scenePixelScale}) translate(21 0)`"
                 />
               </g>
             </g>
@@ -198,6 +198,7 @@
             :data-player-system-id="system.id"
             :data-player-disclosure="system.disclosure"
             :aria-label="`Inspect ${system.label}`"
+            :aria-description="system.disclosure === 'unknown' && props.reviewHighlights?.zones.has(system.id) ? 'Newly visible or revealed in this comparison.' : undefined"
             :aria-pressed="props.selectedSystemId === system.id"
             role="button"
             tabindex="0"
@@ -213,6 +214,10 @@
               <circle class="player-continuous-system-revealed" r="9" aria-hidden="true" />
               <circle class="player-continuous-system-core" r="3" aria-hidden="true" />
             </template>
+            <PlayerDiscoveryAdditionBadge
+              v-if="system.disclosure === 'unknown' && props.reviewHighlights?.zones.has(system.id)"
+              transform="translate(21 0)"
+            />
           </g>
         </g>
 
@@ -225,7 +230,7 @@
           :transform="`translate(${label.x} ${label.y})`"
           :data-player-system-id="label.systemId"
           :aria-label="`Inspect ${label.name}`"
-          :aria-description="hasReviewAdditionsInOverview(label.systemId) ? 'Contains newly visible objects in this comparison.' : undefined"
+          :aria-description="reviewZoneDescription(label.systemId)"
           :aria-pressed="props.selectedSystemId === label.systemId"
           role="button"
           tabindex="0"
@@ -253,7 +258,7 @@
             aria-hidden="true"
           >{{ label.displayName }}</text>
           <PlayerDiscoveryAdditionBadge
-            v-if="hasReviewAdditionsInOverview(label.systemId)"
+            v-if="reviewZoneDescription(label.systemId)"
             :transform="`translate(${label.width / 2} 0) scale(${1 / svgPixelScale})`"
           />
         </g>
@@ -288,7 +293,7 @@
         :selected-branch-id="props.selectedBranchId"
         :selection="branchSelection"
         :dimmed-objects="props.dimmedBranchObjects"
-        :review-added-objects="props.reviewAddedObjects"
+        :review-added-objects="props.reviewHighlights?.objects"
         @inspect="(branchId, target) => emit('inspect-branch', branchId, target)"
       />
     </svg>
@@ -329,6 +334,7 @@ import { projectPlayerContinuousRouteEndpoints } from '../utils/player-continuou
 import ContinuousMapRouteLayer from './maps/ContinuousMapRouteLayer.vue'
 import PlayerRouteBranchLayer from './maps/PlayerRouteBranchLayer.vue'
 import PlayerDiscoveryAdditionBadge from './maps/PlayerDiscoveryAdditionBadge.vue'
+import type { PlayerReviewHighlights } from '../utils/player-review-highlights'
 import { playerRouteBranchBounds, playerRouteBranchTargetBounds, projectPlayerRouteBranch } from '../utils/player-route-branch-geometry'
 import { routeBranchShowsDetail } from '../utils/route-object-geometry'
 
@@ -347,7 +353,7 @@ const props = withDefaults(defineProps<{
   workspacePresentation?: boolean
   preserveViewportOnDocumentChange?: boolean
   hideRevealedZoneMarkers?: boolean
-  reviewAddedObjects?: ReadonlyMap<string, ReadonlySet<string>>
+  reviewHighlights?: PlayerReviewHighlights
 }>(), { active: true, selectedObjectId: null, selectedOrbitId: null, searchLocatorObjectId: null, workspacePresentation: false })
 
 const emit = defineEmits<{
@@ -420,6 +426,7 @@ const routeMarks = computed(() => routeDescriptors.value.map(route => ({
   id: route.id,
   jumpLevel: route.jumpLevel,
   accessibleLabel: route.accessibleLabel,
+  newlyVisible: props.reviewHighlights?.routes.has(route.id),
   unresolved: route.unresolved,
   ...(route.destinationCaption ? { destinationCaption: route.destinationCaption } : {}),
 })))
@@ -482,7 +489,7 @@ const objectCaptionLayout = computed(() => {
     for (const object of system.geometry.objects) {
       objects.push({
         id: continuousMapObjectCaptionId(system.id, object.id),
-        point: toViewport(object.scenePosition), radius: isReviewAddition(system.id, object.id) ? 23 * routeUnit : objectHitRadius.value * k,
+        point: toViewport(object.scenePosition), radius: isReviewAddition(system.id, object.id) ? 32 * routeUnit : objectHitRadius.value * k,
         unit: systemUnit, name: objectPresentation(system, object.id).label,
         selected: isObjectSelected(system.id, object.id), preferRight: true,
       })
@@ -495,7 +502,7 @@ const objectCaptionLayout = computed(() => {
       if (object.placement.kind !== 'branch-root' && !showBranchDetail && !selected) continue
       objects.push({
         id: continuousMapObjectCaptionId(branchId, object.id), point: toViewport(point),
-        radius: (isReviewAddition(branchId, object.id) ? 23 : 13) * routeUnit, unit: routeUnit,
+        radius: (isReviewAddition(branchId, object.id) ? 32 : 13) * routeUnit, unit: routeUnit,
         name: showBranchDetail ? object.label : undefined, selected,
       })
     }
@@ -598,11 +605,14 @@ function isObjectSelected(systemId: string, objectId: string): boolean {
 }
 
 function isReviewAddition(ownerId: string, objectId: string): boolean {
-  return props.reviewAddedObjects?.get(ownerId)?.has(objectId) ?? false
+  return props.reviewHighlights?.objects.get(ownerId)?.has(objectId) ?? false
 }
 
-function hasReviewAdditionsInOverview(systemId: string): boolean {
-  return !detailSystemIds.value.has(systemId) && (props.reviewAddedObjects?.has(systemId) ?? false)
+function reviewZoneDescription(systemId: string): string | undefined {
+  if (props.reviewHighlights?.zones.has(systemId)) return 'Newly visible or revealed in this comparison.'
+  if (!detailSystemIds.value.has(systemId) && props.reviewHighlights?.objects.has(systemId)) {
+    return 'Contains newly visible or revealed objects in this comparison.'
+  }
 }
 
 function isOrbitSelected(systemId: string, orbitId: string): boolean {
@@ -949,9 +959,8 @@ defineExpose({ captureImageViewport, centerBranch, centerRoute: centerRouteForDo
   border: 1px solid var(--line-soft);
   border-radius: .35rem;
   padding: .3rem;
-  background: color-mix(in srgb, var(--panel-bg) 96%, transparent);
+  background: var(--panel-bg);
   box-shadow: 0 .35rem 1.2rem color-mix(in srgb, var(--map-bg) 45%, transparent);
-  backdrop-filter: blur(12px);
 }
 
 .player-continuous-map-scene {
