@@ -783,7 +783,10 @@
           :point="annotationMenuPoint"
           :shared="annotations.selectedPublication.value"
           :selection-count="annotations.selectedIds.value.length"
+          :paste-available="annotationMenuPoint !== null && annotationMenuOpener === undefined"
           @edit="editSelectedAnnotation"
+          @copy="copyFromAnnotationMenu"
+          @paste="pasteFromAnnotationMenu"
           @move="activateAnnotationMove"
           @visibility="annotations.setSelectedPublication"
           @remove="annotations.removeSelected"
@@ -3180,7 +3183,7 @@ publicationFocusRestoreAllowed = request => !(
 
 const mapClipboard = useMapClipboard({
   workspace: () => workspace.value,
-  mapKey: () => activeMapKey.value,
+  mapKey: () => activeMapKey.value === null ? null : `${activeMapKey.value}:${annotationMode.value}`,
   routeGeometry: () => clusterMapRef.value?.mapCopyRouteGeometries?.(),
   pasteBlockReason: () => !workspaceOverlayAvailable.value || replacementState.value !== 'idle' || searchOpen.value
     ? 'Finish the current workspace operation before pasting.'
@@ -3221,11 +3224,29 @@ function pasteFromMapMenu(): void {
   publicationControls.closeMenu()
 }
 
+function copyFromAnnotationMenu(): void {
+  if (annotations.selectedIds.value.length) mapClipboard.copy({ kind: 'annotations', ids: annotations.selectedIds.value })
+  annotationMenuPoint.value = null
+}
+
+function pasteFromAnnotationMenu(): void {
+  const point = annotationMenuPoint.value
+  const destination = point && clusterMapRef.value?.mapPasteDestinationAt?.(point)
+  if (destination) void mapClipboard.paste(destination)
+  annotationMenuPoint.value = null
+}
+
 function handleMapClipboard(event: ClipboardEvent, focused: MapCopySelection | null): void {
   if (mapKeyboardOverlayOpen.value || !workspaceOverlayAvailable.value || mapToolShortcuts.isMapInputActive()) return
   if (event.type === 'paste') {
     const destination = clusterMapRef.value?.mapPasteDestinationAt?.()
     if (destination) void mapClipboard.paste(destination, event)
+    return
+  }
+  if (annotationMode.value) {
+    const ids = annotations.selectedIds.value
+    const selection = ids.length ? { kind: 'annotations', ids } as const : focused
+    if (selection?.kind === 'annotations') mapClipboard.copy(selection, event)
     return
   }
   const target = editorUi.inspectedTarget

@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test'
+import type { MapAnnotation } from '../domain/map-annotations'
 import { addStarSystem, createLocalWorkspace, createSystemObject, restoreLocalWorkspace, setWorkspaceSystemFrame, type SystemObject } from '../domain/workspace'
 import { buildContinuousWardenRouteGeometries } from '../utils/continuous-warden-routes'
 import { projectWardenSystem } from '../utils/continuous-map-projection'
@@ -180,4 +181,29 @@ test('copied native Field values use the retained spelling of equivalent destina
   expect(copied.objects[0]?.atmosphere).toBe('Thin Atmosphere')
   expect(copied.objects[1]?.portClass).toBe('Local Port')
   expect(result.fieldChanges).toEqual([])
+})
+
+test('pasting mixed-owner annotations preserves their positions and scale in the destination layer @pure', () => {
+  const workspace = createLocalWorkspace('Reach', 'Origin')
+  const zone = workspace.cluster.systems[0]!
+  const local: MapAnnotation = {
+    id: 'local', geometry: { kind: 'rectangle', corners: [{ x: 480, y: 280 }, { x: 580, y: 330 }] },
+    label: 'Danger', color: '#b45309', playerShared: true,
+  }
+  const cluster = { id: 'cluster-mark', geometry: { kind: 'text' as const, anchor: { x: 274.48, y: 234.8 } },
+    label: 'Signal', color: '#b45309', playerShared: false }
+  zone.annotations = [local]
+  workspace.cluster.annotations = [cluster]
+
+  const copy = captureMapCopy(workspace, { kind: 'annotations', ids: [local.id, cluster.id] })
+  const result = prepareMapPaste(workspace, readMapCopyText(writeMapCopyText(copy)), {
+    point: { x: 450, y: 250 }, annotationSystemId: null,
+  })
+  const [rectangle, signal] = result.workspace.cluster.annotations.slice(1)
+  expect(rectangle).toMatchObject({ label: 'Danger', playerShared: true,
+    geometry: { kind: 'rectangle', corners: [{ x: 450, y: 250 }, { x: 470, y: 260 }] } })
+  expect(signal?.geometry).toEqual({ kind: 'text', anchor: { x: 480, y: 260 } })
+  expect(rectangle?.id).not.toBe(local.id)
+  expect(signal?.id).not.toBe(cluster.id)
+  expect(result.workspace.cluster.systems[0]?.annotations).toEqual([local])
 })

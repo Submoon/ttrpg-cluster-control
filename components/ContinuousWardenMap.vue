@@ -3001,6 +3001,10 @@ function routeLandingAtPoint(point: Point, routeId: string | undefined, keyboard
 function mapPasteDestinationAt(client: Point, target?: EventTarget | null): MapPasteDestination | null {
   const point = cameraPoint({ clientX: client.x, clientY: client.y })
   if (!point) return null
+  if (annotationMode.value) {
+    const annotationSystemId = systemIdsAtDisplayPoint(point, true).find(id => detailSystemIds.value.has(id)) ?? null
+    return { point, annotationSystemId }
+  }
   const routeId = routeIdAtTarget(target ?? null) ?? routeObjectTargetAt(target ?? null)?.routeId
   const route = routeLandingAtPoint(point, routeId ?? nearbyRouteIdForPlacement(point), false)
   const [systemId] = systemIdsAtDisplayPoint(point, true)

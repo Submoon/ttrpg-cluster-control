@@ -438,11 +438,16 @@ function mapPasteDestinationAt(clientPoint?: Point, target?: EventTarget | null)
 
 function onMapClipboardEvent(event: ClipboardEvent): void {
   const target = event.target
-  if (event.defaultPrevented || isAnnotationMode(props.mode) || props.keyboardOwnedOverlayOpen
+  if (event.defaultPrevented || props.annotationDraft || props.keyboardOwnedOverlayOpen
     || !continuousWardenMapRef.value || !(target instanceof Element)
     || !target.closest('svg.continuous-warden-map-svg')
     || target.closest('input, textarea, select, [contenteditable]:not([contenteditable="false"]), [role="slider"], .orbit-edit-control')
     || !target.ownerDocument.getSelection()?.isCollapsed) return
+  if (isAnnotationMode(props.mode)) {
+    const id = target.closest('[data-annotation-id]')?.getAttribute('data-annotation-id')
+    emit('map-clipboard', event, id ? { kind: 'annotations', ids: [id] } : null)
+    return
+  }
   const item = publicationTargetAt(target)?.target
   const routeObjectId = target.closest('[data-route-object-id]')?.getAttribute('data-route-object-id')
   const objectId = routeObjectId ?? (item?.kind === 'object' ? item.id : null)
@@ -1848,12 +1853,12 @@ function openPublicationMenu(target: EventTarget | null, point: { x: number; y: 
   }
   const candidate = publicationTargetAt(target)
   if (!candidate) {
-    if (isAnnotationMode(props.mode) || props.keyboardOwnedOverlayOpen || props.annotationDraft || hasMapAddIntent() || props.moveTargeting
+    if (props.keyboardOwnedOverlayOpen || props.annotationDraft || hasMapAddIntent() || props.moveTargeting
       || props.clusterMoveTargeting || props.systemObjectTransferMapLease || !(target instanceof Element)) return false
     const svg = target.closest<SVGSVGElement>('svg.continuous-warden-map-svg')
     const destination = svg && mapPasteDestinationAt(point, target)
     if (!svg || !destination) return false
-    const mark = target.closest<SVGElement>('[data-route-object-id]')
+    const mark = !isAnnotationMode(props.mode) ? target.closest<SVGElement>('[data-route-object-id]') : null
     const id = mark?.getAttribute('data-route-object-id')
     const lease = commands.publication.openMenu({
       target: null, source: 'map', clientPoint: point, opener: mark ?? svg,
