@@ -35,6 +35,7 @@ const props = defineProps<{
   clipboardRequest?: Pick<PublicationMenuView, 'clientPoint' | 'restoreFocus'> | null
   copyAvailable?: boolean
   pasteAvailable?: boolean
+  deleteLabel?: string
   currentMode: PublicationMode | null
   routeShared?: boolean
   emptyOrbit?: boolean
@@ -168,20 +169,20 @@ const publicationItems = computed(() => [
       })).reverse(),
     ],
   }] : []),
-  {
-    label: 'Delete',
-    description: props.lastSystem ? 'A Jump Cluster must keep at least one Zone.' : undefined,
-    icon: 'i-lucide-trash-2',
-    color: 'error' as const,
-    disabled: props.busy || props.lastSystem || props.saving,
-    onSelect: () => emit('delete'),
-  },
 ])
 
 const items = computed(() => [
   ...(props.request ? publicationItems.value : []),
   ...(props.copyAvailable ? [{ label: 'Copy', icon: 'i-lucide-copy', onSelect: () => emit('copy') }] : []),
   ...(props.pasteAvailable ? [{ label: 'Paste', icon: 'i-lucide-clipboard-paste', onSelect: () => emit('paste') }] : []),
+  ...(props.deleteLabel ? [{
+    label: props.deleteLabel,
+    description: props.lastSystem ? 'A Jump Cluster must keep at least one Zone.' : undefined,
+    icon: 'i-lucide-trash-2',
+    color: 'error' as const,
+    disabled: props.busy || props.lastSystem || props.saving,
+    onSelect: () => emit('delete'),
+  }] : []),
 ])
 
 function onOpenChange(open: boolean): void {
