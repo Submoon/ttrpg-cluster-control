@@ -26,7 +26,7 @@ import { usePublicationWorkflows } from './editor-workflows/usePublicationWorkfl
 import { useSelectedObjectDrag } from './editor-workflows/selected-object-drag'
 import { searchWorkspace } from '../utils/workspace-search'
 import { usePublicationMenu } from './usePublicationMenu'
-import type { PublicationMenuRequest } from './editor-workflows/publication-types'
+import type { MapContextMenuRequest } from './editor-workflows/publication-types'
 import type { SearchResult } from '../utils/workspace-search'
 import { useWardenFilterCriteria } from './useWardenFilterCriteria'
 import { useSystemObjectTransferWorkflow } from './editor-workflows/useSystemObjectTransferWorkflow'
@@ -37,7 +37,7 @@ import type { SystemObjectTransferIntent } from './editor-workflows/system-objec
 type EditorWorkflowsOptions = EditorWorkflowOptions & {
   /** Rechecks page-owned modal and keyboard focus owners before restoring a menu opener. */
   annotations?: Parameters<typeof useEditorTransitions>[0]['annotation']
-  canRestorePublicationFocus?: (request: PublicationMenuRequest) => boolean
+  canRestorePublicationFocus?: (request: MapContextMenuRequest) => boolean
   /** Announces that Search removed criteria invalidated by a Field or choice change. */
   onSearchFiltersInvalidated?: () => void
   /** Announces that the map removed criteria invalidated by a Field or choice change. */
@@ -647,6 +647,7 @@ export function useEditorWorkflows(options: EditorWorkflowsOptions) {
       setRouteSharing: publicationCommands.setRouteSharing,
       busy: publicationCommands.busy,
       menuRequest: publicationMenu.request,
+      clipboardMenuRequest: publicationMenu.clipboardRequest,
       openMenu: publicationMenu.openMenu,
       closeMenu: publicationMenu.close,
     },

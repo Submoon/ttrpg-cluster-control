@@ -20,6 +20,8 @@ import type {
 } from '../../domain/workspace'
 import type { MapImageExporter } from '../../utils/map-image-export'
 import type { MapImageContextSnapshot } from '../../utils/map-image-scope'
+import type { ContinuousMapRouteGeometry } from '../../utils/continuous-map-route-geometry'
+import type { MapPasteDestination } from '../../utils/workspace-map-copy'
 import type { MapViewport, SvgViewportRect } from '../../utils/map-zoom'
 import type { SearchTarget } from '../../utils/workspace-search'
 import type { InspectedMapTarget } from '../../stores/editor-ui'
@@ -323,6 +325,8 @@ export interface CommittedOrbitCenterPosition {
 
 /** Shared SVG-coordinate view controls exposed by both map wrappers. */
 export interface MapNavigationHandle extends MapImageExporter {
+  mapPasteDestinationAt?(client?: Point, target?: EventTarget | null): MapPasteDestination | null
+  mapCopyRouteGeometries?(): ReadonlyMap<string, ContinuousMapRouteGeometry> | undefined
   getMapImageContextSnapshot?(): MapImageContextSnapshot | undefined
   /** Focuses the current SVG so a map-based placement can use keyboard targeting. */
   focusMap?(): void

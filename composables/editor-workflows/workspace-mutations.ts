@@ -23,6 +23,7 @@ export type WorkspaceMutationKind =
   | 'delete'
   | 'rename'
   | 'import'
+  | 'paste'
   | 'transfer'
 
 export type WorkspaceMutationTarget =
@@ -62,7 +63,7 @@ export interface WorkspaceMutationExecutorOptions {
 }
 
 const mutationKinds: readonly WorkspaceMutationKind[] = [
-  'create', 'update', 'move', 'resize', 'rotate', 'place', 'detach', 'delete', 'rename', 'import', 'transfer',
+  'create', 'update', 'move', 'resize', 'rotate', 'place', 'detach', 'delete', 'rename', 'import', 'paste', 'transfer',
 ]
 
 function errorText(error: unknown): string {
@@ -651,10 +652,10 @@ export function createWorkspaceHistoryCoordinator(
         return Promise.resolve(rejected('stale', 'The workspace changed outside the shared history. Start a fresh editing session before applying this action.'))
       }
       if (plan.status === 'fits') return Promise.resolve(publishAction(preparation, plan.timeline))
-      if (preparation.action.kind === 'transfer') {
+      if (preparation.action.kind === 'transfer' || preparation.action.kind === 'paste') {
         return Promise.resolve(rejected(
           'unavailable',
-          'This transfer is too large to retain as one undoable action. No changes were applied.',
+          `This ${preparation.action.kind} is too large to retain as one undoable action. No changes were applied.`,
         ))
       }
 

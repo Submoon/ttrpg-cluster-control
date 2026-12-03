@@ -365,8 +365,8 @@ export function useClusterWorkflows({
   function deletionShortcutTarget(): MapDeletionTarget | null {
     if (continuousMap?.value) {
       const target = store.inspectedTarget
-      if (target?.kind === 'route' || target?.kind === 'orbit' || target?.kind === 'route-object') return target
-      if (target?.kind === 'object' && store.selectedObjectIds.length === 1
+      if (target?.kind === 'route' || target?.kind === 'orbit') return target
+      if ((target?.kind === 'object' || target?.kind === 'route-object') && store.selectedObjectIds.length === 1
         && store.selectedObjectIds[0] === target.objectId) return target
       return null
     }
@@ -397,6 +397,7 @@ export function useClusterWorkflows({
       || event.altKey
       || event.ctrlKey
       || event.metaKey
+      || (target instanceof Element && target.closest('[role="dialog"], [role="alertdialog"], [role="menu"]'))
       || (target instanceof HTMLElement && (
         target.isContentEditable
         || target.closest('input, textarea, select, [contenteditable="true"]')

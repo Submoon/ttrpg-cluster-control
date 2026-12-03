@@ -161,6 +161,11 @@ export function useSelectedObjectDrag(options: SelectedObjectDragOptions) {
     if (!currentWorkspace || store.mapMode !== expectedMode || selectedIds.length < 2 || !selectedIds.includes(anchorId)) return null
     const ownerSystemId = currentWorkspace.cluster.systems.find(system => system.objects.some(object => object.id === anchorId))?.id
     if (!ownerSystemId) return null
+    if (Object.values(currentWorkspace.cluster.routeContents).some(contents =>
+      contents.objects.some(object => selectedIds.includes(object.id)))) {
+      moveError.value = 'Move Route Objects individually. You can copy this selection together.'
+      return null
+    }
     const continuous = store.activeView === 'cluster'
     if ((!continuous && (store.activeView !== 'system' || store.selectedSystemId !== ownerSystemId))
       || (continuous && !continuousSystemScales)) return null

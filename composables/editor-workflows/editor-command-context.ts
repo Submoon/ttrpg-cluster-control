@@ -1,7 +1,7 @@
 import { inject, provide, type InjectionKey } from 'vue'
 import type { JumpRoute, Point } from '../../domain/workspace'
 import type { MapInteractionMode, OrbitDragOwner, SystemCreationCandidate } from './types'
-import type { PublicationMenuLease, PublicationMenuOptions, PublicationMenuRequest, PublicationRequest } from './publication-types'
+import type { MapContextMenuRequest, PublicationMenuLease, PublicationMenuOptions, PublicationRequest } from './publication-types'
 import type { WorkspaceMutationResult } from './workspace-mutations'
 import type { SelectedObjectDrag } from './selected-object-drag'
 import type { InspectedMapTarget } from '../../stores/editor-ui'
@@ -60,7 +60,7 @@ export interface EditorCommandContext {
   }
   publication: {
     set(request: PublicationRequest): Promise<WorkspaceMutationResult>
-    openMenu(request: PublicationMenuRequest, options?: PublicationMenuOptions): PublicationMenuLease | null
+    openMenu(request: MapContextMenuRequest, options?: PublicationMenuOptions): PublicationMenuLease | null
   }
 }
 

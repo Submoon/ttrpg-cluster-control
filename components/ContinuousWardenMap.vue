@@ -23,7 +23,7 @@
     >
       <title>{{ sceneCluster.name }} continuous Warden map</title>
       <desc id="continuous-warden-map-keyboard-help">
-        Zoom continuously to reveal each Zone independently. In Move, drag an object to move it within its owning Zone or drop it inside another Zone’s frame to transfer it. Select a Zone, then drag its name to move it. Select a Zone or Orbit to reveal its editing handles.
+        Zoom continuously to reveal each Zone independently. In Move, drag an object to move it within its owning Zone or drop it inside another Zone’s frame to transfer it. Select a Zone, then drag its name to move it. Select a Zone or Orbit to reveal its editing handles. Use your platform’s Copy and Paste shortcuts on the map.
       </desc>
       <defs>
         <radialGradient :id="`${haloGradientId}-fill`" cx="50%" cy="50%" r="55%">
@@ -335,6 +335,7 @@
         :viewport-rect="svgViewport"
         :svg-pixel-scale="svgPixelScale"
         :selected-object-id="inspectedTarget?.kind === 'route-object' ? inspectedTarget.objectId : undefined"
+        :selected-object-ids="selectedObjectIdSet"
         :dimmed-object-ids="dimmedObjectIds"
         :search-locator-object-id="searchLocatorTarget?.ownerId === id ? searchLocatorTarget.objectId : undefined"
         :hidden-branch="routeDragPreviewRouteId === id ? routeDragPreviewBranch : undefined"
@@ -702,6 +703,7 @@ import { pointOnRoute, projectRouteObjects, routeObjectMarkerRadiusPixels, warde
 import { continuousMapDestinationCaptionId, continuousMapObjectCaptionId, layoutContinuousMapObjectCaptions, type ContinuousMapObjectCaption } from '../utils/continuous-map-caption-layout'
 import { routeObjectTargetAt } from './maps/route-object-target'
 import { nearestContinuousMapRouteHit, projectPointOntoRoute } from '../utils/continuous-map-route-hit'
+import type { MapPasteDestination } from '../utils/workspace-map-copy'
 import type { SystemObjectBranch } from '../domain/workspace-object-branch'
 import type { CatalogueObjectTransferRequest, CatalogueObjectTransferReview, RouteContents, RouteLanding, RouteObject } from '../domain/workspace'
 import type { RouteObjectPlacementRequest } from '../composables/editor-workflows/useRouteObjectPlacement'
@@ -2116,7 +2118,7 @@ function getRenderedSystemProjections(): readonly ContinuousWardenSystemProjecti
 function getObjectIdsWithinClientRect(rect: Pick<DOMRect, 'left' | 'top' | 'right' | 'bottom'>): string[] {
   const element = svgElement.value
   if (!element) return []
-  return [...element.querySelectorAll<SVGGElement>('.continuous-warden-object[data-object-id]')]
+  return [...element.querySelectorAll<SVGGElement>('.continuous-warden-object[data-object-id], .warden-route-object[data-route-object-id]')]
     .filter(mark => {
       const matrix = mark.getScreenCTM()
       if (!matrix) return false
@@ -2124,7 +2126,7 @@ function getObjectIdsWithinClientRect(rect: Pick<DOMRect, 'left' | 'top' | 'righ
       return anchor.x >= rect.left && anchor.x <= rect.right
         && anchor.y >= rect.top && anchor.y <= rect.bottom
     })
-    .map(mark => mark.getAttribute('data-object-id'))
+    .map(mark => mark.getAttribute('data-object-id') ?? mark.getAttribute('data-route-object-id'))
     .filter((id): id is string => id !== null)
 }
 
@@ -2994,6 +2996,21 @@ function routeLandingAtPoint(point: Point, routeId: string | undefined, keyboard
   const geometry = routeId ? displayedRouteGeometry(routeId) : undefined
   const progression = geometry ? keyboard ? 0.5 : projectPointOntoRoute(point, geometry) : null
   return routeId && progression !== null ? { routeId, progression } : null
+}
+
+function mapPasteDestinationAt(client: Point, target?: EventTarget | null): MapPasteDestination | null {
+  const point = cameraPoint({ clientX: client.x, clientY: client.y })
+  if (!point) return null
+  const routeId = routeIdAtTarget(target ?? null) ?? routeObjectTargetAt(target ?? null)?.routeId
+  const route = routeLandingAtPoint(point, routeId ?? nearbyRouteIdForPlacement(point), false)
+  const [systemId] = systemIdsAtDisplayPoint(point, true)
+  return route ? { point, route: { id: route.routeId, progression: route.progression } } : { point, systemId }
+}
+
+function mapCopyRouteGeometries(): ReadonlyMap<string, ContinuousMapRouteGeometry> {
+  const geometries = new Map(routeGeometries.value)
+  for (const mark of routeLayer.value?.displayedMarks ?? []) geometries.set(mark.id, mark.geometry)
+  return geometries
 }
 
 function offerObjectAdd(point: Point, event: MouseEvent | KeyboardEvent): void {
@@ -4026,6 +4043,7 @@ function canDragRouteObject(target: RouteDragSource): boolean {
 function hasRouteObjectDragContext(target: RouteDragSource): boolean {
   if (props.presentation || props.standaloneImportPlacementEnabled || props.moveTargeting || props.clusterMoveTargeting
     || props.clusterAddType || props.creationType || props.clusterChooserOpen
+    || (props.selectedObjectIds.length > 1 && selectedObjectIdSet.value.has(target.objectId))
     || props.routeObjectEditingId === target.objectId) return false
   const inspected = props.inspectedTarget
   const ownsSelection = props.mode === 'move' || (props.mode === 'select' && inspected?.kind === 'route-object'
@@ -5309,6 +5327,8 @@ defineExpose({
   getImageContextKey,
   getMapImageContextSnapshot,
   getRenderedSystemProjections,
+  mapPasteDestinationAt,
+  mapCopyRouteGeometries,
   getObjectIdsWithinClientRect,
   getAnnotationIdsWithinClientRect,
   getAnnotationScales,

@@ -523,6 +523,7 @@
                     @annotation-remove-vertex="annotations.removeVertex"
                     @finish-annotation="annotations.finish"
                     @annotation-context="openAnnotationMenu"
+                    @map-clipboard="handleMapClipboard"
                     @select-cluster-system="selectClusterSystem"
                     @move-select-cluster-system="selectClusterSystem($event, false)"
                     @select-continuous-object="(systemId: string, objectId: string, openInspector?: boolean) => inspectContinuousTarget({ kind: 'object', systemId, objectId }, openInspector)"
@@ -757,6 +758,9 @@
         <PublicationContextMenu
           ref="publicationContextMenu"
           :request="publicationMenuRequest"
+          :clipboard-request="clipboardMenuRequest"
+          :copy-available="clipboardMenuSelection !== null"
+          :paste-available="clipboardMenuRequest !== null || publicationMenuRequest?.source === 'map'"
           :current-mode="publicationMenuMode"
           :route-shared="publicationMenuRouteShared"
           :empty-orbit="publicationMenuOrbitObjects?.length === 0"
@@ -771,6 +775,8 @@
           @edit="editEntityFromMenu"
           @move-selection="moveEntityFromMenu"
           @delete="deleteEntityFromMenu"
+          @copy="copyFromMapMenu"
+          @paste="pasteFromMapMenu"
           @dismiss="publicationControls.closeMenu()"
         />
         <AnnotationContextMenu
@@ -786,6 +792,13 @@
         />
       </section>
     </main>
+
+    <MapPasteReview
+      :review="mapClipboard.review.value"
+      @cancel="mapClipboard.cancel"
+      @confirm="mapClipboard.confirm"
+      @return-focus="restorePasteReviewFocus"
+    />
 
     <CatalogueTransferDialog
       v-if="workspace"
@@ -899,7 +912,7 @@ import {
 } from '../utils/continuous-map-editing'
 import type { WorkspaceHistoryTraversalContext } from '../composables/editor-workflows/workspace-mutations'
 import { provideEditorCommands } from '../composables/editor-workflows/editor-command-context'
-import type { DiscoveryMenuDestination, EntityContextTarget, PreparedDiscoveriesEntry, PublicationMenuRequest } from '../composables/editor-workflows/publication-types'
+import type { DiscoveryMenuDestination, EntityContextTarget, MapContextMenuRequest, PreparedDiscoveriesEntry } from '../composables/editor-workflows/publication-types'
 import { orbitBranchObjects } from '../utils/map-hierarchy'
 import { useEditorWorkflows } from '../composables/useEditorWorkflows'
 import { useMapAnnotations } from '../composables/editor-workflows/useMapAnnotations'
@@ -920,6 +933,8 @@ import { usePlayerFileExports } from '../composables/usePlayerFileExports'
 import { useWorkspaceHistory } from '../composables/useWorkspaceHistory'
 import { useWorkspaceHistoryShortcuts } from '../composables/useWorkspaceHistoryShortcuts'
 import { useMapToolShortcuts } from '../composables/useMapToolShortcuts'
+import { useMapClipboard } from '../composables/useMapClipboard'
+import type { MapCopySelection } from '../utils/workspace-map-copy'
 import { useEditorUiStore } from '../stores/editor-ui'
 import { useWardenMapFilters } from '../composables/useWardenMapFilters'
 import { createDialogFocusTarget, restoreDialogFocus } from '../utils/dialog-focus'
@@ -1003,7 +1018,7 @@ const settingsTab = ref<'display' | 'fields'>('display')
 let readEditorHistoryBlockReason: () => string | null = () => 'The editor is opening.'
 let endCleanHistorySessions: () => void = () => undefined
 let revealHistoryContext: (context: WorkspaceHistoryTraversalContext) => void = () => undefined
-let publicationFocusRestoreAllowed: (request: PublicationMenuRequest) => boolean = () => false
+let publicationFocusRestoreAllowed: (request: MapContextMenuRequest) => boolean = () => false
 const historyOpen = ref(false)
 const helpOpen = ref(false)
 const mobileMenuOpen = ref(false)
@@ -1354,6 +1369,7 @@ watch(
 )
 const publicationControls = workflows.publication
 const publicationMenuRequest = publicationControls.menuRequest
+const clipboardMenuRequest = publicationControls.clipboardMenuRequest
 const publicationContextMenu = ref<{ whenClosingFocusSettled: () => Promise<void> } | null>(null)
 let publicationMenuRevision = 0
 watch(publicationMenuRequest, () => { publicationMenuRevision += 1 }, { flush: 'sync' })
@@ -3137,6 +3153,7 @@ watch(
 
 publicationFocusRestoreAllowed = request => !(
   historyOpen.value
+  || mapClipboard.review.value !== null
   || helpOpen.value
   || mobileMenuOpen.value
   || chartNamesDialogOpen.value
@@ -3161,7 +3178,75 @@ publicationFocusRestoreAllowed = request => !(
   || importReview.value.confirming
 )
 
+const mapClipboard = useMapClipboard({
+  workspace: () => workspace.value,
+  mapKey: () => activeMapKey.value,
+  routeGeometry: () => clusterMapRef.value?.mapCopyRouteGeometries?.(),
+  pasteBlockReason: () => !workspaceOverlayAvailable.value || replacementState.value !== 'idle' || searchOpen.value
+    ? 'Finish the current workspace operation before pasting.'
+    : annotations.draft.value ? 'Save or cancel the annotation before pasting.'
+      : standaloneImportPlacement.value ? 'Finish or cancel Zone placement before pasting.'
+        : workflows.historyGuards.blockReason.value,
+  mutations,
+  reportError: message => { toast.add({ title: message, color: 'error' }) },
+})
+
+const clipboardMenuSelection = computed<MapCopySelection | null>(() => {
+  const request = publicationMenuRequest.value
+  if (request?.source !== 'map') {
+    const selection = clipboardMenuRequest.value?.clipboard.selection
+    return selection?.kind === 'objects' && selection.ids[0] ? clipboardSelectionForObject(selection.ids[0]) : selection ?? null
+  }
+  if (request.target.kind === 'system') return { kind: 'zone', id: request.target.id }
+  if (request.target.kind !== 'object') return null
+  return clipboardSelectionForObject(request.target.id)
+})
+
+function clipboardSelectionForObject(id: string): MapCopySelection {
+  const ids = currentSelectedObjectIds()
+  return { kind: 'objects', ids: ids.includes(id) ? ids : [id] }
+}
+
+function copyFromMapMenu(): void {
+  const selection = clipboardMenuSelection.value
+  if (selection) mapClipboard.copy(selection)
+  publicationControls.closeMenu()
+}
+
+function pasteFromMapMenu(): void {
+  const request = publicationMenuRequest.value
+  const destination = clipboardMenuRequest.value?.clipboard.destination
+    ?? (request?.source === 'map' ? clusterMapRef.value?.mapPasteDestinationAt?.(request.clientPoint, request.opener) : null)
+  if (destination) void mapClipboard.paste(destination)
+  publicationControls.closeMenu()
+}
+
+function handleMapClipboard(event: ClipboardEvent, focused: MapCopySelection | null): void {
+  if (mapKeyboardOverlayOpen.value || !workspaceOverlayAvailable.value || mapToolShortcuts.isMapInputActive()) return
+  if (event.type === 'paste') {
+    const destination = clusterMapRef.value?.mapPasteDestinationAt?.()
+    if (destination) void mapClipboard.paste(destination, event)
+    return
+  }
+  const target = editorUi.inspectedTarget
+  const ids = currentSelectedObjectIds()
+  const selection = ids.length > 1 ? { kind: 'objects', ids } as const
+    : focused ?? (ids.length ? { kind: 'objects', ids } as const
+      : target?.kind === 'system' ? { kind: 'zone', id: target.systemId } as const
+        : target?.kind === 'route-object' ? { kind: 'objects', ids: [target.objectId] } as const : null)
+  if (selection) mapClipboard.copy(selection, event)
+}
+
+async function restorePasteReviewFocus(content: Element | null): Promise<void> {
+  const map = clusterMapRef.value
+  await nextTick()
+  if (!map || map !== clusterMapRef.value || mapKeyboardOverlayOpen.value) return
+  const focused = document.activeElement
+  if (!focused || focused === document.body || content?.contains(focused)) map.focusMap?.()
+}
+
 const workspaceSurfaceAvailable = computed(() => workspace.value !== null
+  && mapClipboard.review.value === null
   && !historyOpen.value
   && !helpOpen.value
   && !mobileMenuOpen.value
@@ -3190,6 +3275,7 @@ const mapKeyboardOverlayOpen = computed(() => !workspaceSurfaceAvailable.value
   || searchOpen.value
   || annotationMenuPoint.value !== null
   || publicationMenuRequest.value !== null
+  || clipboardMenuRequest.value !== null
   || googleDriveBackupDialogOpen.value)
 
 function openPreparedDiscoveries(focusMapFiles: () => void): void {
@@ -3207,6 +3293,7 @@ function openPlayerPreview(focusMapFiles: () => void): void {
 }
 
 readEditorHistoryBlockReason = () => {
+  if (mapClipboard.review.value) return 'Finish or cancel the paste review before using Undo or Redo.'
   if (annotations.draft.value) return 'Save or cancel the annotation before using Undo or Redo.'
   if (standaloneImportPlacement.value) return 'Finish or cancel standalone system placement before using Undo or Redo.'
   if (historyOpen.value) return 'Close History before using Undo or Redo.'

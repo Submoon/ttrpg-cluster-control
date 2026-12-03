@@ -2,6 +2,8 @@ import { computed, nextTick, onBeforeUnmount, onMounted, shallowRef, watch, type
 import type { LocalWorkspace } from '../domain/workspace'
 import type { useEditorUiStore } from '../stores/editor-ui'
 import type {
+  ClipboardMapMenuView,
+  MapContextMenuRequest,
   PublicationMenuLease,
   PublicationMenuOptions,
   PublicationMenuRequest,
@@ -11,7 +13,7 @@ import type {
 
 type PublicationUiStore = ReturnType<typeof useEditorUiStore>
 
-interface OwnedMenu extends PublicationMenuView {
+type OwnedMenu = (PublicationMenuView | ClipboardMapMenuView) & {
   id: number
   workspaceId: string
   clusterId: string
@@ -81,7 +83,7 @@ export function usePublicationMenu(options: {
   workspace: Ref<LocalWorkspace | null>
   store: PublicationUiStore
   continuousMap?: Readonly<Ref<boolean>>
-  canRestoreFocus?: (request: PublicationMenuRequest) => boolean
+  canRestoreFocus?: (request: MapContextMenuRequest) => boolean
   prepareContextObjectSelection?: (objectId: string, isCurrent: () => boolean) => Promise<boolean>
 }) {
   const {
@@ -109,7 +111,8 @@ export function usePublicationMenu(options: {
     ])
   }
 
-  function targetExists(current: LocalWorkspace, target: EntityContextTarget): boolean {
+  function targetExists(current: LocalWorkspace, target: EntityContextTarget | null): boolean {
+    if (!target) return true
     if (target.kind === 'system') return target.systemId === target.id
       && current.cluster.systems.some(system => system.id === target.id)
     if (target.kind === 'route') return current.cluster.routes.some(route => route.id === target.id)
@@ -148,12 +151,14 @@ export function usePublicationMenu(options: {
         && canvas?.getAttribute('data-workspace-id') === menu.workspaceId
         && canvas?.getAttribute('data-cluster-id') === menu.clusterId
     }
+    if (!menu.target) return false
     if (menu.target.kind === 'system' || menu.target.kind === 'route') return store.activeView === 'cluster'
     return store.activeView === 'system' && store.selectedSystemId === menu.target.systemId
   }
 
   function markerMatchesTarget(menu: OwnedMenu, marker: Element): boolean {
     if (!isTargetInMapContext(menu)) return false
+    if (!menu.target) return marker === menu.opener
     if (menu.target.kind === 'system') {
       return marker.matches('.cluster-system-node[data-system-id]')
         && marker.getAttribute('data-system-id') === menu.target.id
@@ -191,7 +196,7 @@ export function usePublicationMenu(options: {
 
   function findMapMarker(menu: OwnedMenu): Element | null {
     const canvas = menu.mapCanvas
-    if (!canvas || !isVisible(canvas) || !isTargetInMapContext(menu)) return null
+    if (!menu.target || !canvas || !isVisible(canvas) || !isTargetInMapContext(menu)) return null
 
     const continuousMap = canvas.querySelector('.continuous-warden-map-svg') !== null
     const selector = menu.target.kind === 'system'
@@ -212,12 +217,13 @@ export function usePublicationMenu(options: {
 
   function focusTarget(menu: OwnedMenu): HTMLElement | SVGElement | null {
     const origin = menu.hierarchyOrigin
-    if (origin) {
+    if (origin && menu.target) {
+      const { target } = menu
       if (!isVisible(origin.container)) return null
       // Redraws can replace rows; recover only inside the originating tree or list.
       const row = [...origin.container.querySelectorAll<HTMLElement>(`[${origin.keyAttribute}]`)].find(candidate =>
         candidate.getAttribute(origin.keyAttribute) === origin.key
-        && hierarchyRowMatchesTarget(candidate, menu.target)
+        && hierarchyRowMatchesTarget(candidate, target)
         && (origin.inTree ? candidate.closest('[role="tree"]') === origin.container : true))
       if (!row || !isVisible(row)) return null
       return origin.inTree ? row.closest<HTMLElement>('[role="treeitem"]') ?? row : row
@@ -264,13 +270,13 @@ export function usePublicationMenu(options: {
   function isPendingContextCurrent(menu: OwnedMenu): boolean {
     return pending?.id === menu.id
       && menuContextIsCurrent(menu)
-      && menu.target.kind === 'object'
+      && menu.target?.kind === 'object'
       && (menu.source === 'map' || menu.source === 'hierarchy')
       && ((continuousMap?.value === true && store.activeView === 'cluster')
         || (store.activeView === 'system' && store.selectedSystemId === menu.target.systemId))
   }
 
-  const currentRequest = computed<PublicationMenuView | null>(() => {
+  const currentRequest = computed<OwnedMenu | null>(() => {
     const menu = active.value
     return menu && isActiveTargetValid(menu) ? menu : null
   })
@@ -292,7 +298,7 @@ export function usePublicationMenu(options: {
     menu: OwnedMenu,
   ): Promise<void> {
     const prepareSelection = prepareContextObjectSelection
-    const accepted = prepareSelection
+    const accepted = prepareSelection && menu.target
       ? await prepareSelection(menu.target.id, () => isPendingContextCurrent(menu))
       : false
     if (!accepted || !isPendingContextCurrent(menu)) {
@@ -314,19 +320,18 @@ export function usePublicationMenu(options: {
     active.value = menu
   }
 
-  function openMenu(request: PublicationMenuRequest, menuOptions?: PublicationMenuOptions): PublicationMenuLease | null {
+  function openMenu(request: MapContextMenuRequest, menuOptions?: PublicationMenuOptions): PublicationMenuLease | null {
     const current = workspace.value
     if (disposed || !current || !request?.opener?.isConnected || !Number.isFinite(request.clientPoint.x)
       || !Number.isFinite(request.clientPoint.y) || !targetExists(current, request.target)) return null
 
     const shouldPrepareSelection = !!menuOptions?.selectObjectForContext
-      && request.target.kind === 'object'
+      && request.target?.kind === 'object'
       && (request.source === 'map' || request.source === 'hierarchy')
       && (store.activeView === 'system' || (continuousMap?.value === true && store.activeView === 'cluster'))
     if (pending) pending.selectionPending = false
     const menu: OwnedMenu = {
-      ...request,
-      target: { ...request.target },
+      ...(request.target ? { ...request, target: { ...request.target } } : request),
       clientPoint: { ...request.clientPoint },
       id: ++sequence,
       workspaceId: current.id,
@@ -334,7 +339,7 @@ export function usePublicationMenu(options: {
       context: contextSignature(),
       openerBounds: request.opener.getBoundingClientRect(),
       mapCanvas: request.source === 'map' ? request.opener.closest('.workspace-map-canvas') : null,
-      hierarchyOrigin: request.source === 'hierarchy'
+      hierarchyOrigin: request.source === 'hierarchy' && request.target
         ? captureHierarchyOrigin(request)
         : null,
       selectionPending: shouldPrepareSelection,
@@ -343,7 +348,7 @@ export function usePublicationMenu(options: {
     const lease: PublicationMenuLease = {
       close: () => close(menu.id),
       isPreparingSelectionFor: objectId => menu.selectionPending
-        && menu.target.kind === 'object'
+        && menu.target?.kind === 'object'
         && objectId === menu.target.id,
     }
     if (shouldPrepareSelection) {
@@ -380,5 +385,10 @@ export function usePublicationMenu(options: {
     close()
   })
 
-  return { request: currentRequest, openMenu, close }
+  return {
+    request: computed(() => currentRequest.value?.target ? currentRequest.value : null),
+    clipboardRequest: computed(() => currentRequest.value?.target === null ? currentRequest.value : null),
+    openMenu,
+    close,
+  }
 }
