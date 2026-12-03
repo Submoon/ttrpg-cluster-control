@@ -21,20 +21,28 @@ import { importCampaignWorkspace } from './scenarios/campaign-workspace'
 test('reviewing a discovery lets the Warden click a new object beside an existing marker @preview-smoke', async ({ page }) => {
   const campaign = restoreJumpClusterBackup(campaignBaselineFixture)
   const zone = campaign.cluster.systems[0]!
+  const harrow = campaign.cluster.systems[1]!
   const primaryStar = zone.objects[0]!
   const iria = zone.objects[1]!
+  const nix = zone.objects[2]!
   zone.publication = 'revealed'
   primaryStar.publication = 'revealed'
   primaryStar.placement = { kind: 'system', x: .5, y: .45 }
   iria.publication = 'hidden'
   iria.placement = { kind: 'system', x: .5, y: .5 }
   iria.markerColor = '#A13B7C'
+  nix.publication = 'known-type'
+  harrow.publication = 'hidden'
   // The earlier-painted new object is close enough for the other object's old, zoom-scaled hit circle to cover it.
   zone.objects = [iria, primaryStar, ...zone.objects.slice(2)]
   campaign.cluster.preparedDiscoveries = [{
     id: 'check-nearby-objects',
     name: 'Survey update',
-    changes: [{ kind: 'object', id: iria.id, publication: 'revealed' }],
+    changes: [
+      { kind: 'object', id: iria.id, publication: 'revealed' },
+      { kind: 'object', id: nix.id, publication: 'revealed' },
+      { kind: 'zone', id: harrow.id, publication: 'revealed' },
+    ],
   }]
   await importCampaignWorkspace(page, exportJumpCluster(campaign), { width: 1440, height: 900 })
   const sharing = await openMapFilesSection(page, 'Share with players')
@@ -42,6 +50,30 @@ test('reviewing a discovery lets the Warden click a new object beside an existin
   await page.getByRole('button', { name: 'Survey update', exact: true }).click()
   await page.getByRole('button', { name: 'Review player result', exact: true }).click()
   const review = page.getByRole('dialog', { name: 'Review Survey update', exact: true })
+  await expect(review.getByText('Newly visible or revealed', { exact: true })).toBeVisible()
+  await expect(review.getByRole('button', { name: 'Inspect Harrow', exact: true }))
+    .toHaveAccessibleDescription('Newly visible or revealed in this comparison.')
+  const scene = review.getByRole('group', { name: /continuous player map/ })
+  const redraws = await scene.evaluate(async (svg) => {
+    const camera = svg.querySelector(':scope > g[transform]')!
+    const rect = svg.getBoundingClientRect()
+    let redraws = 0
+    const observer = new MutationObserver(records => { redraws += records.length })
+    observer.observe(camera, { attributeFilter: ['transform'] })
+    // Deliver several wheel events before the next paint, with a Vue flush between each event.
+    for (let step = 0; step < 12; step += 1) {
+      svg.dispatchEvent(new WheelEvent('wheel', {
+        bubbles: true, cancelable: true, deltaY: -35,
+        clientX: rect.x + rect.width / 2, clientY: rect.y + rect.height / 2,
+      }))
+      await Promise.resolve()
+    }
+    await new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve())))
+    observer.disconnect()
+    return redraws
+  })
+  expect(redraws).toBe(1)
+  await review.getByRole('button', { name: 'Fit player map', exact: true }).click()
   await review.getByRole('button', { name: 'Show Iria on map', exact: true }).click()
   const iriaMark = review.getByRole('button', { name: 'Inspect Iria', exact: true })
   const starMark = review.getByRole('button', { name: 'Inspect Primary Star', exact: true })
@@ -54,7 +86,9 @@ test('reviewing a discovery lets the Warden click a new object beside an existin
   await page.mouse.click(symbol.x + symbol.width / 2, symbol.y + symbol.height * .45)
   await expect(iriaMark).toHaveAttribute('aria-pressed', 'true')
   await expect(starMark).toHaveAttribute('aria-pressed', 'false')
-  await expect(iriaMark).toHaveAccessibleDescription('Newly visible in this comparison.')
+  await expect(iriaMark).toHaveAccessibleDescription('Newly visible or revealed in this comparison.')
+  await expect(review.getByRole('button', { name: 'Inspect Nix', exact: true }))
+    .toHaveAccessibleDescription('Newly visible or revealed in this comparison.')
   await expect(starMark).not.toHaveAttribute('aria-description')
   await expect(iriaGlyph).toHaveCSS('fill', 'rgb(161, 59, 124)')
   await clearInspection.click()
@@ -205,7 +239,9 @@ test('a mixed discovery changes newly generated player links while original link
   await expect(proposed.getByRole('button', { name: 'Fit player map', exact: true })).toBeInViewport({ ratio: 1 })
   await expect(proposed.getByRole('button', { name: 'Map files', exact: true })).toHaveCount(0)
   await expect(proposed.getByRole('button', { name: `Inspect ${root.name}`, exact: true }))
-    .toHaveAccessibleDescription('Newly visible in this comparison.')
+    .toHaveAccessibleDescription('Newly visible or revealed in this comparison.')
+  await expect(proposed.getByRole('button', { name: /Jump Level 1 from/ }))
+    .toHaveAccessibleDescription('Newly visible or revealed in this comparison.')
   const differences = review.getByRole('region', { name: 'Changes to the current player view', exact: true })
   for (const fact of ['Iria', publicText, 'Atmosphere', 'Breathable', 'Jump Level 1', root.name, 'Orbit around Unknown presence']) {
     await expect(differences).toContainText(fact)

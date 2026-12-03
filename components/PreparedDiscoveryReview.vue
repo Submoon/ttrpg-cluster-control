@@ -22,16 +22,16 @@
             <UButton size="sm" color="neutral" :variant="side === 'before' ? 'solid' : 'outline'" :aria-pressed="side === 'before'" @click="side = 'before'">{{ beforeLabel }}</UButton>
             <UButton size="sm" color="neutral" :variant="side === 'after' ? 'solid' : 'outline'" :aria-pressed="side === 'after'" @click="side = 'after'">After applying</UButton>
           </div>
-          <span v-if="addedObjects.size" class="inline-flex items-center gap-1.5 text-xs text-muted">
-            <UIcon name="i-lucide-plus-circle" class="text-success" aria-hidden="true" />
-            Newly visible objects
+          <span v-if="hasHighlights" class="inline-flex items-center gap-1.5 text-sm font-medium">
+            <UIcon name="i-lucide-plus-circle" class="size-5 text-success" aria-hidden="true" />
+            Newly visible or revealed
           </span>
         </div>
         <PlayerDocumentView
           ref="playerView"
           :document="shownDocument"
           :active="props.active"
-          :review-added-objects="addedObjects"
+          :review-highlights="side === 'after' ? highlights : undefined"
           :aria-label="side === 'after' ? 'Proposed player view' : 'Before player view'"
           heading-level="h2"
           discovery-review
@@ -105,6 +105,7 @@ import { computed, nextTick, ref, useTemplateRef, watch } from 'vue'
 import type { reviewPreparedDiscovery } from '../domain/player-discovery-review'
 import type { PlayerReviewMapTarget } from '../domain/player-projection-comparison'
 import type { PreparedDiscoveryChange } from '../domain/workspace-model'
+import { playerReviewHighlights } from '../utils/player-review-highlights'
 import PlayerDiscoveryDifferences from './PlayerDiscoveryDifferences.vue'
 import PlayerDocumentView from './PlayerDocumentView.vue'
 
@@ -128,20 +129,9 @@ const beforeDocument = computed(() => reference.value === 'last-link' && props.r
 const shownDocument = computed(() => side.value === 'before' ? beforeDocument.value : props.review.document)
 const differences = computed(() => reference.value === 'last-link' && props.review.sinceLastLink
   ? props.review.sinceLastLink : props.review.differences)
-const addedObjects = computed(() => {
-  const idsByOwner = new Map<string, Set<string>>()
-  if (side.value === 'after') {
-    for (const difference of differences.value) {
-      if (difference.status !== 'added' || difference.kind !== 'object') continue
-      const location = difference.after.location
-      if (!location || location.kind === 'route' || location.detail?.kind !== 'object') continue
-      const ids = idsByOwner.get(location.id) ?? new Set<string>()
-      ids.add(location.detail.id)
-      idsByOwner.set(location.id, ids)
-    }
-  }
-  return idsByOwner
-})
+const highlights = computed(() => playerReviewHighlights(differences.value))
+const hasHighlights = computed(() => side.value === 'after'
+  && (highlights.value.objects.size > 0 || highlights.value.zones.size > 0 || highlights.value.routes.size > 0))
 
 watch(() => props.review.lastLinkDocument, (document) => {
   if (!document) selectReference('current')

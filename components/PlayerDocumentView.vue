@@ -284,7 +284,7 @@
             :active="isActive"
             :preserve-viewport-on-document-change="props.discoveryReview"
             :hide-revealed-zone-markers="props.discoveryReview"
-            :review-added-objects="props.reviewAddedObjects"
+            :review-highlights="props.reviewHighlights"
             :class="{ 'player-review-canvas': props.discoveryReview }"
             @select-system="selectPublicSystem"
             @inspect-object="inspectContinuousObject"
@@ -391,6 +391,7 @@ import PlayerOrbitInspector from './PlayerOrbitInspector.vue'
 import MapEditorLayout from './MapEditorLayout.vue'
 import PlayerMapTools from './PlayerMapTools.vue'
 import type { PlayerReviewMapTarget } from '../domain/player-projection-comparison'
+import type { PlayerReviewHighlights } from '../utils/player-review-highlights'
 import PlayerJumpRouteInspector from './inspector/PlayerJumpRouteInspector.vue'
 import WorkspaceHeader from './WorkspaceHeader.vue'
 import { projectPlayerContinuousMap } from '../utils/player-continuous-map-projection'
@@ -406,7 +407,7 @@ const props = withDefaults(defineProps<{
   hideImageExports?: boolean
   workspacePresentation?: boolean
   discoveryReview?: boolean
-  reviewAddedObjects?: ReadonlyMap<string, ReadonlySet<string>>
+  reviewHighlights?: PlayerReviewHighlights
 }>(), {
   active: true,
   ariaLabel: 'Player document view',
@@ -1212,6 +1213,10 @@ async function closeActivePanel(): Promise<void> {
 .player-document-view--discovery-review { display: flex; min-height: 0; flex: 1; flex-direction: column; }
 .player-document-view--discovery-review .player-embedded-heading,
 .player-document-view--discovery-review .player-embedded-toolbar { flex-shrink: 0; }
+.player-document-view--discovery-review .player-embedded-toolbar {
+  background: var(--panel-bg);
+  backdrop-filter: none;
+}
 .player-document-view--discovery-review .player-inline-map-layout { min-height: 0; flex: 1; align-items: stretch; grid-template-rows: minmax(0, 1fr); }
 .player-document-view--discovery-review .player-inline-map-board { min-height: 0; }
 .player-document-view--discovery-review .player-inline-panels { overflow: auto; align-content: start; }
