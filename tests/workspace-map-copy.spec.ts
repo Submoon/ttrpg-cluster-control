@@ -64,6 +64,9 @@ test('a group copied across Zones preserves its scene offsets in one destination
 
 test('copying a route object can place its branch on another point of a route @pure', () => {
   const { workspace, root, route } = workspaceWithRouteObjects()
+  const encounterTable = [{ title: 'Boarding party', notes: 'Warden preparation' }]
+  const contentsWithTable = workspace.cluster.routeContents[route.id]!
+  contentsWithTable.objects = [{ ...root, encounterTable }, ...contentsWithTable.objects.slice(1)]
   const projections = workspace.cluster.systems.map(zone => projectWardenSystem(zone, workspace.layout.systemPositions[zone.id]!, workspace.layout))
   const routes = buildContinuousWardenRouteGeometries({ routes: [route], projections, detailSystemIds: new Set() })
   const copy = captureMapCopy(workspace, { kind: 'objects', ids: [root.id] }, routes)
@@ -72,6 +75,7 @@ test('copying a route object can place its branch on another point of a route @p
   const [copiedHost, copiedOccupant] = contents.objects.slice(2)
   const copiedOrbit = contents.orbits[1]!
   expect(copiedHost?.placement).toEqual({ kind: 'route', progression: 0.75 })
+  expect(copiedHost?.encounterTable).toEqual(encounterTable)
   expect(copiedOccupant?.placement).toEqual({ kind: 'orbit', orbitId: copiedOrbit.id })
   expect(copiedOrbit.hostId).toBe(copiedHost?.id)
   expect(result.keyChanges).toHaveLength(2)
@@ -100,6 +104,10 @@ test('a clipboard Zone reuses local annotations and frame geometry in a differen
     label: 'Keep out', color: '#b45309', playerShared: true }
   const frame = { top: 50, right: 80, bottom: 60, left: 80 }
   zone.annotations = [annotation]
+  zone.encounterTable = [{ title: 'Local patrol', notes: 'Call on approach' }]
+  const station = createSystemObject(zone, 'station')
+  station.encounterTable = [{ title: 'Inspection', notes: 'Use docking channel' }]
+  zone.objects = [station]
   const source = setWorkspaceSystemFrame(workspace, zone.id, frame)
   const target = createLocalWorkspace('Other Reach', 'Home')
   const text = writeMapCopyText(captureMapCopy(source, { kind: 'zone', id: zone.id }))
@@ -108,6 +116,9 @@ test('a clipboard Zone reuses local annotations and frame geometry in a differen
   expect(copy.id).not.toBe(zone.id)
   expect(copy.annotations[0]).toEqual({ ...annotation, id: expect.any(String) })
   expect(copy.annotations[0]?.id).not.toBe(annotation.id)
+  expect(copy.encounterTable).toEqual(zone.encounterTable)
+  expect(copy.objects[0]).toMatchObject({ encounterTable: station.encounterTable })
+  expect(copy.objects[0]?.id).not.toBe(station.id)
   expect(result.workspace.layout.systemFrames?.[copy.id]).toEqual(frame)
   expect(result.workspace.cluster.routes).toEqual([])
   expect(result.detached).toEqual([`Jump Route: Jump-${route.jumpLevel}`])
