@@ -898,6 +898,7 @@
       :fallback-focus-target="workspaceMain"
       :owner-name="encounters.ownerName.value"
       :table="encounters.table.value"
+      :can-roll="encounters.canRoll.value"
       :records="encounters.records.value"
       :draft="encounters.draft.value"
       :busy="encounters.busy.value"

@@ -1,4 +1,5 @@
 import type { EncounterEntry, LocalWorkspace } from './workspace-model'
+import { encounterRangeError } from './encounter-ranges'
 import { mapCatalogueObjects, routeContentsFor } from './workspace-route-objects'
 import { resolveCatalogueObjectHistoryTarget } from './workspace-transfer'
 import { validName } from './workspace-validation'
@@ -32,10 +33,14 @@ export function replaceEncounterTable(
 ): LocalWorkspace {
   const resolved = resolveEncounterOwner(workspace, target)
   if (!resolved) throw new Error('The encounter table’s map element is no longer available.')
-  const table = entries?.map(({ title, notes }, index) => ({
+  const table = entries?.map(({ title, notes, rangeStart, rangeEnd }, index) => ({
     title: validName(title, `Entry ${index + 1} title`),
     notes,
+    rangeStart,
+    rangeEnd,
   }))
+  const rangeError = table && encounterRangeError(table)
+  if (rangeError) throw new Error(rangeError)
   if (JSON.stringify(resolved.owner.encounterTable) === JSON.stringify(table)) return workspace
 
   function updateOwner<T extends { id: string; encounterTable?: EncounterEntry[] }>(owner: T): T {
