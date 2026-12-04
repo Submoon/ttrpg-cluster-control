@@ -1,5 +1,6 @@
-import type { EncounterEntry, LocalWorkspace } from './workspace-model'
+import type { EncounterTable, EncounterTableData, LocalWorkspace } from './workspace-model'
 import { encounterRangeError } from './encounter-ranges'
+import { encounterTablesFor } from './encounter-tables'
 import { mapCatalogueObjects, routeContentsFor } from './workspace-route-objects'
 import { resolveCatalogueObjectHistoryTarget } from './workspace-transfer'
 import { validName } from './workspace-validation'
@@ -25,29 +26,37 @@ export function resolveEncounterOwner(workspace: LocalWorkspace, target: Encount
   return owner ? { owner, target: location } : null
 }
 
-/** Updates one existing owner. Passing undefined removes its optional table. */
+/** Saves or removes one named table on an existing owner. */
 export function replaceEncounterTable(
   workspace: LocalWorkspace,
   target: EncounterTarget,
-  entries: readonly EncounterEntry[] | undefined,
+  tableId: string,
+  replacement: Pick<EncounterTable, 'name' | 'entries'> | undefined,
 ): LocalWorkspace {
   const resolved = resolveEncounterOwner(workspace, target)
   if (!resolved) throw new Error('The encounter table’s map element is no longer available.')
-  const table = entries?.map(({ title, notes, rangeStart, rangeEnd }, index) => ({
+  const tables = encounterTablesFor(resolved.owner)
+  const previous = tables.find(table => table.id === tableId)
+  const entries = replacement?.entries.map(({ title, notes, rangeStart, rangeEnd }, index) => ({
     title: validName(title, `Entry ${index + 1} title`),
     notes,
     rangeStart,
     rangeEnd,
   }))
-  const rangeError = table && encounterRangeError(table)
+  const rangeError = entries && encounterRangeError(entries)
   if (rangeError) throw new Error(rangeError)
-  if (JSON.stringify(resolved.owner.encounterTable) === JSON.stringify(table)) return workspace
+  const table = replacement && entries && { id: tableId, name: validName(replacement.name, 'Table name'), entries }
+  if (JSON.stringify(previous) === JSON.stringify(table)) return workspace
+  const updatedTables = previous
+    ? tables.flatMap(candidate => candidate.id === tableId ? (table ? [table] : []) : [candidate])
+    : table ? [...tables, table] : [...tables]
 
-  function updateOwner<T extends { id: string; encounterTable?: EncounterEntry[] }>(owner: T): T {
+  function updateOwner<T extends EncounterTableData & { id: string }>(owner: T): T {
     if (owner.id !== target.id) return owner
     const next = { ...owner }
-    if (table === undefined) delete next.encounterTable
-    else next.encounterTable = table
+    delete next.encounterTable
+    if (updatedTables.length) next.encounterTables = updatedTables
+    else delete next.encounterTables
     return next
   }
 

@@ -64,9 +64,12 @@ test('a group copied across Zones preserves its scene offsets in one destination
 
 test('copying a route object can place its branch on another point of a route @pure', () => {
   const { workspace, root, route } = workspaceWithRouteObjects()
-  const encounterTable = [{ title: 'Boarding party', notes: 'Warden preparation', rangeStart: 10, rangeEnd: 29 }]
+  const encounterTables = [
+    { id: 'boarding', name: 'Boarding', entries: [{ title: 'Boarding party', notes: 'Warden preparation', rangeStart: 10, rangeEnd: 29 }] },
+    { id: 'distress', name: 'Distress', entries: [{ title: 'Signal', notes: 'Relay channel', rangeStart: 0, rangeEnd: 99 }] },
+  ]
   const contentsWithTable = workspace.cluster.routeContents[route.id]!
-  contentsWithTable.objects = [{ ...root, encounterTable }, ...contentsWithTable.objects.slice(1)]
+  contentsWithTable.objects = [{ ...root, encounterTables }, ...contentsWithTable.objects.slice(1)]
   const projections = workspace.cluster.systems.map(zone => projectWardenSystem(zone, workspace.layout.systemPositions[zone.id]!, workspace.layout))
   const routes = buildContinuousWardenRouteGeometries({ routes: [route], projections, detailSystemIds: new Set() })
   const copy = captureMapCopy(workspace, { kind: 'objects', ids: [root.id] }, routes)
@@ -75,7 +78,7 @@ test('copying a route object can place its branch on another point of a route @p
   const [copiedHost, copiedOccupant] = contents.objects.slice(2)
   const copiedOrbit = contents.orbits[1]!
   expect(copiedHost?.placement).toEqual({ kind: 'route', progression: 0.75 })
-  expect(copiedHost?.encounterTable).toEqual(encounterTable)
+  expect(copiedHost?.encounterTables).toEqual(encounterTables)
   expect(copiedOccupant?.placement).toEqual({ kind: 'orbit', orbitId: copiedOrbit.id })
   expect(copiedOrbit.hostId).toBe(copiedHost?.id)
   expect(result.keyChanges).toHaveLength(2)

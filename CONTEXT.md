@@ -65,7 +65,7 @@ The Warden's choice of how a location is presented to players: Hidden, Unknown p
 A named set of pending visibility changes that the Warden can review and apply together at a moment in play.
 
 **Encounter table**:
-A Warden-only list of possible encounters attached to a Zone, a Jump Route, or a single catalogue object, including an object on a Jump Route. Each element can have one table, and each entry has a short title, space for the Warden's notes, and an inclusive d100 range from 00 to 99.
+A named Warden-only list of possible encounters for a context within a Zone, a Jump Route, or a single catalogue object, including an object on a Jump Route. Each element can have several tables. Each entry has a short title, space for the Warden's notes, and an inclusive d100 range from 00 to 99.
 
 **Encounter journal**:
 A Warden-only record of the encounters chosen manually or drawn at random during the current Jump Cluster session. It can be consulted from an encounter table or across the Jump Cluster.

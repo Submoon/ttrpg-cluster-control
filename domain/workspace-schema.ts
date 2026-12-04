@@ -13,7 +13,7 @@ import {
   isPoint,
   isPointRecord,
   isPublicationMode,
-  isOptionalEncounterTable,
+  hasValidEncounterTables,
   isRecord,
   isSystemObject,
   isRouteObject,
@@ -138,7 +138,7 @@ export function isStarSystem(value: unknown): value is StarSystem {
     || name !== name.trim()
     || name.length > maxNameLength
     || !isPublicationMode(publication)
-    || !isOptionalEncounterTable(value.encounterTable)
+    || !hasValidEncounterTables(value)
     || !isArrayOf(objects, isSystemObject)
     || !isArrayOf(orbits, isOrbit)
     || !isMapAnnotationCollection(value.annotations)

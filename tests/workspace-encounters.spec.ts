@@ -1,7 +1,9 @@
 import { expect, test } from '@playwright/test'
 import { encounterForRoll, withDefaultEncounterRanges } from '../domain/encounter-ranges'
+import { encounterTablesFor } from '../domain/encounter-tables'
+import { replaceEncounterTable } from '../domain/workspace-encounters'
 import { projectPlayerCluster } from '../domain/player-projection'
-import { exportJumpCluster, restoreJumpClusterBackup, updateJumpRoute } from '../domain/workspace'
+import { exportJumpCluster, restoreJumpClusterBackup, updateJumpRoute, type LocalWorkspace } from '../domain/workspace'
 import { workspaceWithRouteObjects } from './support/route-objects-fixture'
 
 test('complete backups reject malformed encounter tables on owners @pure', () => {
@@ -60,6 +62,34 @@ test('legacy encounter tables get balanced ranges spanning the whole die @pure',
   const table = withDefaultEncounterRanges(legacy)
   expect(table.map(entry => [entry.rangeStart, entry.rangeEnd])).toEqual([[0, 32], [33, 65], [66, 99]])
   expect(legacy[0]).toEqual({ title: 'Patrol', notes: '' })
+})
+
+test('adding a named table retains the legacy table through restore and keeps the two independently editable @pure', () => {
+  const { workspace, route, branch, root } = workspaceWithRouteObjects()
+  const legacy = [{ title: 'Patrol', notes: '', rangeStart: 0, rangeEnd: 99 }]
+  branch.objects = [{ ...root, encounterTable: legacy }, ...branch.objects.slice(1)]
+  const target = { kind: 'object', id: root.id } as const
+  const emergency = [{ title: 'Lockdown', notes: '', rangeStart: 0, rangeEnd: 99 }]
+  const saved = replaceEncounterTable(workspace, target, 'emergency', { name: 'Emergency', entries: emergency })
+  const roundTrip = restoreJumpClusterBackup(JSON.parse(JSON.stringify(exportJumpCluster(saved))))
+  const object = (candidate: LocalWorkspace) => candidate.cluster.routeContents[route.id]!.objects[0]!
+  const [original, added] = encounterTablesFor(object(roundTrip))
+  expect(original).toMatchObject({ name: 'Encounters', entries: legacy })
+  expect(added).toMatchObject({ name: 'Emergency', entries: emergency })
+
+  const renamed = replaceEncounterTable(roundTrip, target, original!.id, { name: 'Routine patrol', entries: legacy })
+  const removed = replaceEncounterTable(renamed, target, 'emergency', undefined)
+  expect(encounterTablesFor(object(removed))).toEqual([{ id: original!.id, name: 'Routine patrol', entries: legacy }])
+})
+
+test('complete backups reject duplicate table identities on an owner @pure', () => {
+  const { workspace, route } = workspaceWithRouteObjects()
+  const tables = [{ id: 'same-table', name: 'Arrival', entries: [] }, { id: 'same-table', name: 'Departure', entries: [] }]
+  const backup = exportJumpCluster(workspace)
+  expect(() => restoreJumpClusterBackup({
+    ...backup,
+    cluster: { ...backup.cluster, routes: [{ ...route, encounterTables: tables }] },
+  })).toThrow(/valid version/)
 })
 
 test('private tables survive a route edit and complete backup, including on published owners @pure', () => {
