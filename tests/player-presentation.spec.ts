@@ -10,6 +10,7 @@ import {
   openWorkspaceHierarchy,
   parseMapCameraTransform,
   resolveJumpClusterRestoreReview,
+  saveMapObject,
   selectDraftPublication,
   setJsonFile,
   wardenMap,
@@ -177,7 +178,7 @@ presentationTest('only explicit public cues frame the presentation and withdrawa
 })
 
 presentationTest('the second screen can consult published details and browse the public hierarchy', async ({ campaignWorkspacePage: page }, testInfo) => {
-  presentationTest.setTimeout(75_000)
+  presentationTest.setTimeout(90_000)
   const presentation = await openPresentation(page)
   await presentation.emulateMedia({ reducedMotion: 'reduce' })
   const map = presentation.getByRole('region', { name: 'Player-visible continuous map' })
@@ -226,6 +227,18 @@ presentationTest('the second screen can consult published details and browse the
   await presentation.screenshot({ path: testInfo.outputPath('compact-details.png') })
 
   await page.bringToFront()
+  const updatedText = 'Iria is now visible from the southern shipping lane.'
+  await editMapObject(page)
+  const objectInspector = page.getByRole('region', { name: 'Object inspector', exact: true })
+  await objectInspector.getByLabel('Player text', { exact: true }).fill(updatedText)
+  await saveMapObject(page)
+  await expect(panel.getByText(updatedText, { exact: true })).toBeVisible()
+  await editMapObject(page)
+  await selectDraftPublication(objectInspector, 'Known type')
+  await saveMapObject(page)
+  await expect(panel.getByText('Known type', { exact: true })).toBeVisible()
+  await expect(panel.getByText(updatedText, { exact: true })).toHaveCount(0)
+
   await zone.click()
   const chart = await openChartDetailsEditor(page)
   await selectDraftPublication(chart, 'Hidden')

@@ -71,13 +71,12 @@
                 @click="closePanel()"
               />
             </header>
-            <div :key="`${panel}:${selection?.kind}:${selection?.id}:${selectedTarget?.id}`" class="player-presentation-drawer-body">
+            <div :key="inspectionVisit" class="player-presentation-drawer-body">
               <template v-if="panel === 'hierarchy'">
                 <template v-if="selectedZone">
                   <UButton size="sm" color="neutral" variant="ghost" icon="i-lucide-arrow-left" @click="openLocations">All locations</UButton>
                   <h3 class="player-presentation-zone">{{ selectedZone.label }}</h3>
                   <PlayerSystemHierarchy
-                    :key="selectedZone.id"
                     :document="selectedZone.map"
                     :selected-object-id="selectedObject?.id ?? null"
                     :selected-orbit-id="selectedOrbit?.id"
@@ -150,6 +149,7 @@ import { samePlayerContent } from '../domain/player-projection-comparison'
 import { largestUnobstructedClientRect, type ClientRectBounds } from '../utils/map-usable-area'
 import type { PlayerInspectionTarget } from '../utils/player-inspection'
 import { readPresentationCue, readPresentationMessage, sendPresentationMessage } from '../utils/player-presentation-messages'
+import { continuePresentationSelection, type PresentationSelection } from '../utils/player-presentation-selection'
 
 useHead({ title: 'Player presentation · TTRPG Cluster Control' })
 
@@ -160,10 +160,6 @@ interface Screen {
 }
 
 type Panel = 'hierarchy' | 'details'
-type Selection =
-  | { kind: 'zone'; id: string; target?: PlayerInspectionTarget }
-  | { kind: 'branch'; id: string; target: PlayerInspectionTarget }
-  | { kind: 'route'; id: string }
 
 const surface = ref<HTMLElement | null>(null)
 const map = ref<InstanceType<typeof PlayerContinuousMap> | null>(null)
@@ -172,7 +168,8 @@ const hierarchyButton = ref<{ $el: HTMLElement } | null>(null)
 const drawer = ref<HTMLElement | null>(null)
 const drawerHeading = ref<HTMLElement | null>(null)
 const panel = ref<Panel | null>(null)
-const selection = shallowRef<Selection | null>(null)
+const inspectionVisit = ref(0)
+const selection = shallowRef<PresentationSelection | null>(null)
 const selectedZone = computed(() => {
   const current = selection.value
   if (current?.kind !== 'zone') return null
@@ -258,17 +255,14 @@ async function receive(event: MessageEvent<unknown>): Promise<void> {
   }
   displayError.value = ''
   const current = screen.value
-  if (current?.session !== message.session) freeNavigation.value = false
-  // A framing cue can repeat the current projection. Keep its identity so it leaves playback alone.
-  if (current?.session === message.session && samePlayerContent(current.document, publicDocument)) {
-    publicDocument = current.document
+  if (current?.session !== message.session) {
+    freeNavigation.value = false
+    closePanel(false)
   } else {
-    // Public IDs belong to one snapshot and can be reassigned after a withdrawal.
-    if (current?.session !== message.session || panel.value === 'details') closePanel(current?.session === message.session)
-    else {
-      selection.value = null
-      if (drawer.value?.contains(document.activeElement)) focusPanel()
-    }
+    // A framing cue can repeat the current projection. Keep its identity so it leaves playback alone.
+    const sameDocument = samePlayerContent(current.document, publicDocument)
+    if (sameDocument) publicDocument = current.document
+    if (!sameDocument || message.selectionChanges) reconcileInspection(publicDocument, message.selectionChanges)
   }
   const next = {
     session: message.session,
@@ -283,6 +277,21 @@ async function receive(event: MessageEvent<unknown>): Promise<void> {
   await nextTick()
   if (screen.value !== next || !map.value) return
   map.value.framePresentation(target, publicDocument)
+}
+
+function reconcileInspection(publicDocument: PlayerClusterDocument, changes: unknown): void {
+  const previous = selection.value
+  if (!previous) return
+  const continued = continuePresentationSelection(previous, changes, publicDocument)
+  if (continued !== previous) returnFocus = null
+  if (continued) selection.value = continued
+  else if (panel.value === 'details') closePanel()
+  else {
+    selection.value = previous.kind === 'zone'
+      ? continuePresentationSelection({ kind: 'zone', id: previous.id }, changes, publicDocument)
+      : null
+    if (drawer.value?.contains(document.activeElement)) focusPanel()
+  }
 }
 
 function readMapRect(bounds: ClientRectBounds): ClientRectBounds | null {
@@ -312,7 +321,7 @@ function selectInCurrentMap(target: PlayerInspectionTarget): void {
   inspect({ ...current, target })
 }
 
-function inspect(target: Selection): void {
+function inspect(target: PresentationSelection): void {
   selection.value = target
   showPanel('details')
 }
@@ -326,6 +335,7 @@ function showPanel(view: Panel): void {
   const focused = document.activeElement
   if ((focused instanceof HTMLElement || focused instanceof SVGElement)
     && surface.value?.contains(focused) && !drawer.value?.contains(focused)) returnFocus = focused
+  inspectionVisit.value += 1
   panel.value = view
   focusPanel()
 }

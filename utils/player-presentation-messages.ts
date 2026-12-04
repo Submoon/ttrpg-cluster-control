@@ -1,5 +1,6 @@
 import type { PlayerClusterDocument } from '../domain/player-projection'
 import { normalizeSvgViewportRect, type SvgViewportRect } from './map-zoom'
+import type { PresentationSelectionChanges } from './player-presentation-selection'
 
 export type PresentationTarget =
   | { kind: 'zone' | 'route'; id: string }
@@ -16,6 +17,7 @@ type PresentationMessage =
     highlightedRouteId: string | null
     target: PresentationCue | null
     cancelElementFrame: boolean
+    selectionChanges: PresentationSelectionChanges | null
   }
 
 const CHANNEL = 'ttrpg-cluster-control:player-presentation:1'
