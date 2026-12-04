@@ -36,8 +36,11 @@ function prepareOrbitTrack({ radii }: OrbitalTrack) {
     distances.push(distances[index]! + tangent * angleStep)
   }
   const length = distances[segments]!
-  const size = Math.sqrt(radius)
-  const periodMs = 24_000 + 56_000 * (size / (size + 25))
+  // Use the full path length, scaled against a 100-unit circle. Soften the extremes so
+  // tiny Orbits do not rush and giant Orbits still move at the reference speed.
+  const relativeLength = (radius / 100) * (length / turn)
+  const size = relativeLength / Math.hypot(1, relativeLength / 3)
+  const periodMs = Math.hypot(75_000, 220_000 * size ** 1.75)
 
   function advanceFrom(angle: number) {
     const index = ((angle % turn + turn) % turn) / angleStep

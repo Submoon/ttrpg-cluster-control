@@ -104,15 +104,18 @@ const emit = defineEmits<{
 const mapBoard = ref<HTMLElement | null>(null)
 const mapChromeRegion = ref<HTMLElement | null>(null)
 const bottomControlsRegion = ref<HTMLElement | null>(null)
+let canvasBottomControls: HTMLElement | null = null
 let clearanceObserver: ResizeObserver | undefined
 
 onMounted(async () => {
   await nextTick()
+  canvasBottomControls = mapBoard.value?.querySelector<HTMLElement>('[data-workspace-bottom-controls]') ?? null
   updateMeasuredClearances()
   if (typeof ResizeObserver === 'undefined') return
   clearanceObserver = new ResizeObserver(updateMeasuredClearances)
   if (mapChromeRegion.value) clearanceObserver.observe(mapChromeRegion.value)
   if (bottomControlsRegion.value) clearanceObserver.observe(bottomControlsRegion.value)
+  if (canvasBottomControls) clearanceObserver.observe(canvasBottomControls)
 })
 
 onBeforeUnmount(() => {
@@ -137,8 +140,11 @@ function updateMeasuredClearances(): void {
   const dashboardBounds = dashboard.getBoundingClientRect()
   const chromeBounds = mapChromeRegion.value?.getBoundingClientRect()
   const controlsBounds = bottomControlsRegion.value?.getBoundingClientRect()
+  const canvasControlsBounds = canvasBottomControls?.getBoundingClientRect()
   const chromeClearance = chromeBounds ? Math.max(0, chromeBounds.bottom - dashboardBounds.top + 12) : 12
-  const controlsClearance = controlsBounds ? Math.max(0, dashboardBounds.bottom - controlsBounds.top + 12) : 12
+  const controlsTop = Math.min(controlsBounds?.top ?? dashboardBounds.bottom,
+    canvasControlsBounds?.top ?? dashboardBounds.bottom)
+  const controlsClearance = Math.max(0, dashboardBounds.bottom - controlsTop + 12)
   dashboard.style.setProperty('--workspace-map-chrome-clearance', `${chromeClearance}px`)
   dashboard.style.setProperty('--workspace-bottom-controls-clearance', `${controlsClearance}px`)
 }

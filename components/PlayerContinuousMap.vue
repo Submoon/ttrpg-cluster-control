@@ -5,7 +5,11 @@
     aria-label="Player-visible continuous map"
     data-player-continuous-map
   >
-    <div class="player-continuous-map-navigation" data-player-map-obstruction>
+    <div
+      class="player-continuous-map-navigation"
+      data-player-map-obstruction
+      :data-workspace-bottom-controls="props.workspacePresentation || undefined"
+    >
       <div class="player-continuous-map-control-group" role="group" aria-label="Player map navigation">
         <UButton color="neutral" variant="outline" size="xs" icon="i-lucide-arrow-left" aria-label="Pan left" @click="panBy(40, 0)" />
         <UButton color="neutral" variant="outline" size="xs" icon="i-lucide-arrow-up" aria-label="Pan up" @click="panBy(0, 40)" />

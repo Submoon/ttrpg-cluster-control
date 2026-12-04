@@ -11,7 +11,7 @@ export function useOrbitalPlayback(
   options: { mapReducesMotion?: () => boolean; pauseWhenHidden?: boolean } = {},
 ) {
   const elapsedMs = ref(0)
-  const speed = ref<OrbitalPlaybackSpeed>(0.5)
+  const speed = ref<OrbitalPlaybackSpeed>(1)
   const playing = ref(false)
   const prefersReducedMotion = ref(false)
   const ready = ref(false)
