@@ -61,7 +61,14 @@ test('a Warden prepares a Zone encounter and consults a session-only journal', a
   await expect(latest).toContainText('No encounter')
   await table.getByRole('button', { name: 'Close', exact: true }).click()
 
-  await page.getByRole('button', { name: 'Encounter journal', exact: true }).click()
+  const encounterJournalAction = page.getByRole('button', { name: 'Encounter journal', exact: true })
+  const historyAction = page.getByRole('button', { name: 'History', exact: true })
+  const buttonFrame = (button: HTMLElement) => {
+    const { width, height, borderWidth, borderRadius } = getComputedStyle(button)
+    return { width, height, borderWidth, borderRadius }
+  }
+  expect(await encounterJournalAction.evaluate(buttonFrame)).toEqual(await historyAction.evaluate(buttonFrame))
+  await encounterJournalAction.click()
   const journal = page.getByRole('dialog', { name: 'Encounter journal', exact: true })
   await expect(journal).toContainText('Quiet arrival')
   await expect(journal).toContainText('Random draw')
