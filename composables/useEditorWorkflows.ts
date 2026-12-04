@@ -239,7 +239,7 @@ export function useEditorWorkflows(options: EditorWorkflowsOptions) {
     viewport,
     entity: { ...entity, isEntityCommandBlocked },
     route,
-    isRouteObjectEditing: () => routeObject.session.value !== null,
+    hasActiveMapEdit: () => routeObject.session.value !== null || orbitAdjustments.hasPendingPreview.value,
     editorError,
     beforeWorkspaceOperation,
   })
