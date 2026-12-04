@@ -203,12 +203,17 @@
               <template #history>
                 <UTooltip text="Encounter journal">
                   <UButton
-                    aria-label="Encounter journal"
-                    icon="i-lucide-book-open"
+                    class="workspace-control workspace-map-icon-control"
                     color="neutral"
-                    variant="ghost"
+                    variant="outline"
+                    size="sm"
+                    aria-label="Encounter journal"
+                    aria-haspopup="dialog"
+                    :aria-expanded="encounterDialog?.kind === 'journal'"
                     @click="encounters.open({ kind: 'journal' }, $event.currentTarget)"
-                  />
+                  >
+                    <UIcon name="i-lucide-book-open" aria-hidden="true" />
+                  </UButton>
                 </UTooltip>
                 <WorkspaceHistoryControls
                   v-model:open="historyOpen"
