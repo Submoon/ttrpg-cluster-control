@@ -66,6 +66,8 @@ export {
 export {
   createLocalWorkspace,
   addStarSystem,
+  defaultZonePublication,
+  defaultJumpRoutePlayerShared,
   replaceWorkspaceSystem,
   jumpPointsInCluster,
   createJumpRoute,

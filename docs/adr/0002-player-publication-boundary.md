@@ -45,6 +45,8 @@ Earlier accepted files could use those newly reserved native identities for cust
 
 ## Public route relationships
 
+New Zones start Revealed, including the first Zone of a new Jump Cluster. New Jump Routes start shared, with the creation form offering a private route when needed. Object creation starts at Known type and Field creation starts private. Imports and restoration use stored publication settings and version-specific migration rules.
+
 Player routes refer to public system markers, independently of the logical Jump Point objects that source routes require. Share only explicitly permitted routes with at least one retained system. If its other system is Hidden, orient the public representation from the retained side and copy the Hidden system's exact position into a generic unknown destination. This geometry disclosure is deliberate; the private source direction, resolution, names and endpoint identities remain unchanged.
 
 For an authored unresolved exit, resolve its complete committed source geometry before filtering and copy only the endpoint coordinates. Public paths, bends, labels, counts and bounds are then derived from the public graph; they do not receive the source route order or unresolved label. Physical Station links appear only between two Revealed objects and never promote a secret Station into the projection.

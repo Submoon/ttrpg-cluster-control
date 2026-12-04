@@ -11,6 +11,7 @@ import type {
   ChartDetailsChanges,
   LocalWorkspace,
   Point,
+  PublicationMode,
   StarSystem,
 } from './workspace-model'
 import {
@@ -24,6 +25,9 @@ import {
 type DistributiveOmit<T, K extends PropertyKey> = T extends unknown ? Omit<T, K> : never
 type JumpRouteDetails = DistributiveOmit<JumpRoute, 'id' | 'name' | 'playerShared'>
 
+export const defaultZonePublication: PublicationMode = 'revealed'
+export const defaultJumpRoutePlayerShared = true
+
 /**
  * Builds an empty Zone with its generated identity.
  * @param name Name to validate for the new Zone.
@@ -34,7 +38,7 @@ function initialZone(name: string): StarSystem {
   return {
     id: crypto.randomUUID(),
     name: validName(name, 'Zone name'),
-    publication: 'known-type',
+    publication: defaultZonePublication,
     objects: [],
     orbits: [],
     annotations: [],
@@ -189,12 +193,12 @@ export function createJumpRoute(
   oldFromPointId?: string,
   oldToPointId?: string | null,
   oldUnresolvedExit = 'Uncharted exit',
-  oldPlayerShared = false,
+  oldPlayerShared?: boolean,
 ): JumpRoute {
   const input = typeof inputOrLevel === 'number'
     ? legacyJumpRouteInput(cluster, inputOrLevel, oldFromPointId, oldToPointId, oldUnresolvedExit, oldPlayerShared)
     : inputOrLevel
-  const playerShared = input.playerShared ?? false
+  const playerShared = input.playerShared === undefined ? defaultJumpRoutePlayerShared : input.playerShared
   if (typeof playerShared !== 'boolean') {
     throw new Error('Choose whether this Jump Route is shared with players.')
   }

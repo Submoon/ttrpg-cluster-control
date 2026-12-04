@@ -1,6 +1,7 @@
 import { computed, ref, shallowRef, watch, type ComputedRef } from 'vue'
 import {
   createLocalWorkspace,
+  defaultZonePublication,
   updateChartDetails,
   type LocalWorkspace,
   type PublicationMode,
@@ -36,7 +37,7 @@ export function useChartNamesSession(options: Pick<EditorWorkflowOptions, 'works
   const clusterName = ref('New Jump Cluster')
   const systemName = ref('First System')
   const playerTitle = ref('Player Jump Cluster')
-  const publication = ref<PublicationMode>('known-type')
+  const publication = ref<PublicationMode>(defaultZonePublication)
   const editing = ref(false)
   const formError = ref('')
   const session = shallowRef<ChartNamesSession | null>(null)

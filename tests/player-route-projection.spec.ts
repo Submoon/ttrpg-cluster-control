@@ -72,7 +72,7 @@ test('shared routes between retained systems use safe public references and filt
   workspace = setSystemPublication(workspace, secondId, 'known-type')
 
   const privateRoute = {
-    ...createJumpRoute(workspace.cluster, 7, firstPair.points[0].id, secondPair.points[0].id),
+    ...createJumpRoute(workspace.cluster, 7, firstPair.points[0].id, secondPair.points[0].id, undefined, false),
     id: 'PRIVATE_ROUTE_ID',
     name: 'PRIVATE_ROUTE_NAME',
   }
@@ -312,7 +312,7 @@ test('shared unresolved routes keep source geometry but receive public-only ordi
   workspace = setSystemPublication(workspace, hiddenId, 'hidden')
 
   const privateBefore = {
-    ...createJumpRoute(workspace.cluster, 1, visiblePair.points[0].id, null, 'PRIVATE EARLY EXIT'),
+    ...createJumpRoute(workspace.cluster, 1, visiblePair.points[0].id, null, 'PRIVATE EARLY EXIT', false),
     id: 'PRIVATE_EARLY_ROUTE_ID',
     name: 'PRIVATE EARLY ROUTE NAME',
   }
@@ -324,7 +324,7 @@ test('shared unresolved routes keep source geometry but receive public-only ordi
   }
   const withSavedShared = { ...workspace.cluster, routes: [privateBefore, savedShared] }
   const privateAfter = {
-    ...createJumpRoute(withSavedShared, 5, visiblePair.points[0].id, null, 'PRIVATE LATE EXIT'),
+    ...createJumpRoute(withSavedShared, 5, visiblePair.points[0].id, null, 'PRIVATE LATE EXIT', false),
     id: 'PRIVATE_LATE_ROUTE_ID',
     name: 'PRIVATE LATE ROUTE NAME',
   }
