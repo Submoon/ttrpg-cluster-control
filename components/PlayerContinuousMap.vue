@@ -6,11 +6,12 @@
     data-player-continuous-map
   >
     <div
+      v-if="props.navigationEnabled || props.orbitalPlaybackEnabled"
       class="player-continuous-map-navigation"
       data-player-map-obstruction
       :data-workspace-bottom-controls="props.workspacePresentation || undefined"
     >
-      <div class="player-continuous-map-control-group" role="group" aria-label="Player map navigation">
+      <div v-if="props.navigationEnabled" class="player-continuous-map-control-group" role="group" aria-label="Player map navigation">
         <UButton color="neutral" variant="outline" size="xs" icon="i-lucide-arrow-left" aria-label="Pan left" @click="panBy(40, 0)" />
         <UButton color="neutral" variant="outline" size="xs" icon="i-lucide-arrow-up" aria-label="Pan up" @click="panBy(0, 40)" />
         <UButton color="neutral" variant="outline" size="xs" icon="i-lucide-arrow-down" aria-label="Pan down" @click="panBy(0, -40)" />
@@ -18,6 +19,7 @@
         <UButton color="neutral" variant="outline" size="xs" icon="i-lucide-minus" aria-label="Zoom out" :disabled="!canZoomOut" @click="zoomBy(1 / 1.2)" />
         <UButton color="neutral" variant="outline" size="xs" icon="i-lucide-plus" aria-label="Zoom in" :disabled="!canZoomIn" @click="zoomBy(1.2)" />
         <UButton
+          v-if="props.inspectionEnabled"
           color="neutral"
           variant="outline"
           size="xs"
@@ -45,13 +47,14 @@
     <svg
       ref="mapElement"
       class="player-continuous-map-scene"
+      :class="{ 'player-continuous-map-scene--fixed': !props.navigationEnabled }"
       :data-camera-transform="sceneTransform"
       role="group"
       :aria-label="`${props.document.title} continuous player map`"
-      aria-keyshortcuts="ArrowUp ArrowDown ArrowLeft ArrowRight + - 0"
+      :aria-keyshortcuts="props.navigationEnabled ? 'ArrowUp ArrowDown ArrowLeft ArrowRight + - 0' : undefined"
       viewBox="0 0 960 560"
       preserveAspectRatio="xMidYMid meet"
-      tabindex="0"
+      :tabindex="props.navigationEnabled ? 0 : undefined"
       @click.capture="inspectMapFromClick"
       @keydown.capture="inspectRouteFromKeyboard"
       @keydown="handleMapKeydown"
@@ -66,6 +69,7 @@
         :geometries="routeGeometries"
         :detail-system-ids="detailSystemIds"
         :selected-route-id="props.selectedRouteId ?? null"
+        :read-only="!props.inspectionEnabled"
         :viewport="camera"
         :viewport-rect="nameViewport"
         :svg-pixel-scale="svgPixelScale"
@@ -120,12 +124,12 @@
                 :key="`hit-${orbit.id}`"
                 class="player-continuous-orbit-hit-target"
                 v-bind="viewportOrbit(orbit)"
-                :aria-label="`Inspect ${orbitLabel(system, orbit.id)}`"
-                :aria-pressed="isOrbitSelected(system.id, orbit.id)"
+                :aria-label="entityLabel(orbitLabel(system, orbit.id))"
+                :aria-pressed="props.inspectionEnabled ? isOrbitSelected(system.id, orbit.id) : undefined"
                 :data-player-system-id="system.id"
                 :data-player-orbit-id="orbit.id"
-                role="button"
-                tabindex="0"
+                :role="props.inspectionEnabled ? 'button' : 'img'"
+                :tabindex="props.inspectionEnabled ? 0 : undefined"
                 @click.stop="inspectOrbit(system.id, orbit.id)"
                 @keydown="event => inspectOrbitFromKeyboard(event, system.id, orbit.id)"
               />
@@ -141,13 +145,13 @@
                   { 'player-continuous-object--dimmed': isDimmed(system.id, object.id) },
                 ]"
                 :transform="viewportTranslation(object.scenePosition)"
-                :aria-label="`Inspect ${objectPresentation(system, object.id).label}`"
+                :aria-label="entityLabel(objectPresentation(system, object.id).label)"
                 :aria-description="isReviewAddition(system.id, object.id) ? 'Newly visible or revealed in this comparison.' : undefined"
-                :aria-pressed="isObjectSelected(system.id, object.id)"
+                :aria-pressed="props.inspectionEnabled ? isObjectSelected(system.id, object.id) : undefined"
                 :data-player-system-id="system.id"
                 :data-player-object-id="object.id"
-                role="button"
-                tabindex="0"
+                :role="props.inspectionEnabled ? 'button' : 'img'"
+                :tabindex="props.inspectionEnabled ? 0 : undefined"
                 @click.stop="inspectObject(system.id, object.id)"
                 @keydown="event => inspectObjectFromKeyboard(event, system.id, object.id)"
               >
@@ -218,12 +222,12 @@
             :transform="screenMarkTransform(system.anchor)"
             :data-player-system-id="system.id"
             :data-player-disclosure="system.disclosure"
-            :aria-label="`Inspect ${system.label}`"
+            :aria-label="entityLabel(system.label)"
             :aria-description="system.disclosure === 'unknown' && props.reviewHighlights?.zones.has(system.id) ? 'Newly visible or revealed in this comparison.' : undefined"
-            :aria-pressed="props.selectedSystemId === system.id"
-            role="button"
-            tabindex="0"
-            @click.stop="emit('select-system', system.id)"
+            :aria-pressed="props.inspectionEnabled ? props.selectedSystemId === system.id : undefined"
+            :role="props.inspectionEnabled ? 'button' : 'img'"
+            :tabindex="props.inspectionEnabled ? 0 : undefined"
+            @click.stop="selectSystem(system.id)"
             @keydown="event => selectSystemFromKeyboard(event, system.id)"
           >
             <circle v-if="system.disclosure === 'unknown'" class="player-continuous-system-unknown" r="18" aria-hidden="true" />
@@ -250,12 +254,12 @@
           :class="{ 'is-selected': props.selectedSystemId === label.systemId }"
           :transform="`translate(${label.x} ${label.y})`"
           :data-player-system-id="label.systemId"
-          :aria-label="`Inspect ${label.name}`"
+          :aria-label="entityLabel(label.name)"
           :aria-description="reviewZoneDescription(label.systemId)"
-          :aria-pressed="props.selectedSystemId === label.systemId"
-          role="button"
-          tabindex="0"
-          @click.stop="emit('select-system', label.systemId)"
+          :aria-pressed="props.inspectionEnabled ? props.selectedSystemId === label.systemId : undefined"
+          :role="props.inspectionEnabled ? 'button' : 'img'"
+          :tabindex="props.inspectionEnabled ? 0 : undefined"
+          @click.stop="selectSystem(label.systemId)"
           @keydown="event => selectSystemFromKeyboard(event, label.systemId)"
         >
           <line
@@ -314,6 +318,7 @@
         :selection="branchSelection"
         :dimmed-objects="props.dimmedBranchObjects"
         :review-added-objects="props.reviewHighlights?.objects"
+        :read-only="!props.inspectionEnabled"
         @inspect="(branchId, target) => emit('inspect-branch', branchId, target)"
       />
     </svg>
@@ -359,11 +364,13 @@ import PlayerRouteBranchLayer from './maps/PlayerRouteBranchLayer.vue'
 import PlayerDiscoveryAdditionBadge from './maps/PlayerDiscoveryAdditionBadge.vue'
 import type { PlayerReviewHighlights } from '../utils/player-review-highlights'
 import { playerRouteBranchBounds, playerRouteBranchTargetBounds, projectPlayerRouteBranch } from '../utils/player-route-branch-geometry'
-import { routeBranchShowsDetail } from '../utils/route-object-geometry'
+import { routeBranchDetailScale, routeBranchShowsDetail } from '../utils/route-object-geometry'
 
 const props = withDefaults(defineProps<{
   document: PlayerClusterDocument
   active?: boolean
+  navigationEnabled?: boolean
+  inspectionEnabled?: boolean
   orbitalPlaybackEnabled?: boolean
   selectedSystemId: string | null
   selectedRouteId?: string | null
@@ -378,7 +385,7 @@ const props = withDefaults(defineProps<{
   preserveViewportOnDocumentChange?: boolean
   hideRevealedZoneMarkers?: boolean
   reviewHighlights?: PlayerReviewHighlights
-}>(), { active: true, orbitalPlaybackEnabled: true, selectedObjectId: null, selectedOrbitId: null, searchLocatorObjectId: null, workspacePresentation: false })
+}>(), { active: true, navigationEnabled: true, inspectionEnabled: true, orbitalPlaybackEnabled: true, selectedObjectId: null, selectedOrbitId: null, searchLocatorObjectId: null, workspacePresentation: false })
 
 const emit = defineEmits<{
   'select-system': [publicSystemId: string]
@@ -413,6 +420,7 @@ const mapViewport = usePlayerContinuousMapViewport({
   element: mapElement,
   contentBounds,
   active: computed(() => props.active !== false),
+  navigationEnabled: computed(() => props.navigationEnabled),
   getUsableClientRect: usableRectReader,
   onCameraChange: updateDetailReveal,
   onManualCameraInteraction: () => emit('map-interaction'),
@@ -731,28 +739,36 @@ function unoccupiedOrbits(system: PlayerContinuousSystemProjection) {
 }
 
 function selectSystemFromKeyboard(event: KeyboardEvent, systemId: string): void {
-  if (event.key !== 'Enter' && event.key !== ' ') return
+  if (!props.inspectionEnabled || (event.key !== 'Enter' && event.key !== ' ')) return
   event.preventDefault()
   event.stopPropagation()
-  emit('select-system', systemId)
+  selectSystem(systemId)
+}
+
+function entityLabel(label: string): string {
+  return props.inspectionEnabled ? `Inspect ${label}` : label
+}
+
+function selectSystem(systemId: string): void {
+  if (props.inspectionEnabled) emit('select-system', systemId)
 }
 
 function inspectObjectFromKeyboard(event: KeyboardEvent, systemId: string, objectId: string): void {
-  if (event.key !== 'Enter' && event.key !== ' ') return
+  if (!props.inspectionEnabled || (event.key !== 'Enter' && event.key !== ' ')) return
   event.preventDefault()
   event.stopPropagation()
   inspectObject(systemId, objectId)
 }
 
 function inspectOrbitFromKeyboard(event: KeyboardEvent, systemId: string, orbitId: string): void {
-  if (event.key !== 'Enter' && event.key !== ' ') return
+  if (!props.inspectionEnabled || (event.key !== 'Enter' && event.key !== ' ')) return
   event.preventDefault()
   event.stopPropagation()
   inspectOrbit(systemId, orbitId)
 }
 
 function inspectMapFromClick(event: MouseEvent): void {
-  if (!props.active) return
+  if (!props.active || !props.inspectionEnabled) return
   if (event.detail > 0 && resolveOverlappingObjectHit(event)) return
   const destinationId = event.target instanceof Element
     ? event.target.closest('[data-player-destination-route-id]')?.getAttribute('data-player-destination-route-id')
@@ -799,7 +815,7 @@ function resolveOverlappingObjectHit(event: MouseEvent): boolean {
 }
 
 function inspectRouteFromKeyboard(event: KeyboardEvent): void {
-  if (event.key !== 'Enter' && event.key !== ' ') return
+  if (!props.inspectionEnabled || (event.key !== 'Enter' && event.key !== ' ')) return
   const routeId = routeIdAtTarget(event.target)
   if (!routeId || !routeDescriptors.value.some(route => route.id === routeId)) return
   event.preventDefault()
@@ -814,12 +830,12 @@ function routeIdAtTarget(target: EventTarget | null): string | null {
 }
 
 function inspectObject(systemId: string, objectId: string): void {
-  if (!props.active) return
+  if (!props.active || !props.inspectionEnabled) return
   emit('inspect-object', systemId, objectId)
 }
 
 function inspectOrbit(systemId: string, orbitId: string): void {
-  if (!props.active) return
+  if (!props.active || !props.inspectionEnabled) return
   emit('inspect-orbit', systemId, orbitId)
 }
 
@@ -879,7 +895,11 @@ function centerBranch(branchId: string, expectedDocument: PlayerClusterDocument,
   const geometry = projectPlayerRouteBranch(branch, displayedRouteCurves.value, frameFor(branchId))
   if (!geometry) return false
   const bounds = target ? playerRouteBranchTargetBounds(geometry, target) : playerRouteBranchBounds(geometry)
-  return bounds ? frameBounds(bounds, camera.value.k) : false
+  if (!bounds) return false
+  const needsDetail = target && (target.kind === 'orbit' || geometry.objects.some(({ object }) =>
+    object.id === target.id && object.placement.kind !== 'branch-root'))
+  if (needsDetail) measureSvg()
+  return frameBounds(bounds, camera.value.k, needsDetail ? routeBranchDetailScale(svgPixelScale.value) : undefined)
 }
 
 function routeGeometryAt(routeId: string, scale: number): ContinuousMapRouteGeometry | undefined {
@@ -951,6 +971,11 @@ function centerSystemForDocument(systemId: string, expectedClusterDocument: Play
   return centerSystem(systemId)
 }
 
+function centerObject(systemId: string, objectId: string, expectedDocument: PlayerClusterDocument): boolean {
+  if (props.document !== expectedDocument) return false
+  return centerTarget({ kind: 'object', id: objectId }, systemId)
+}
+
 function centerRouteForDocument(routeId: string, expectedClusterDocument: PlayerClusterDocument): boolean {
   if (props.document !== expectedClusterDocument) return false
   return centerRoute(routeId)
@@ -998,7 +1023,7 @@ function captureImageViewport(expectedDocument: PlayerClusterDocument): PlayerIm
   }
 }
 
-defineExpose({ captureImageViewport, centerBranch, centerRoute: centerRouteForDocument, centerSystem: centerSystemForDocument, fitPlayerMap, revealTarget })
+defineExpose({ captureImageViewport, centerBranch, centerObject, centerRoute: centerRouteForDocument, centerSystem: centerSystemForDocument, fitPlayerMap, revealTarget })
 </script>
 
 <style scoped>
@@ -1072,6 +1097,9 @@ defineExpose({ captureImageViewport, centerBranch, centerRoute: centerRouteForDo
   outline: 2px solid var(--focus, var(--accent-hover));
   outline-offset: 2px;
 }
+
+.player-continuous-map-scene--fixed { cursor: default; }
+.player-continuous-map-scene [role='img'] { cursor: inherit; }
 
 .player-continuous-system-envelope {
   fill: color-mix(in srgb, var(--map-orbit) 5%, transparent);

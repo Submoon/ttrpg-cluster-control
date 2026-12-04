@@ -357,15 +357,15 @@ export function parsePlayerJson(text: string): PlayerClusterDocument {
 }
 
 /** Validates unknown player data and rebuilds a detached document without extension properties. */
-export function restorePlayerDocument(input: unknown): PlayerClusterDocument {
-  const document = reconstructPlayerDocument(input)
+export function restorePlayerDocument(input: unknown, options?: { allowEmpty?: boolean }): PlayerClusterDocument {
+  const document = reconstructPlayerDocument(input, options?.allowEmpty)
   return isRecord(input) && input.version === LEGACY_PLAYER_VERSION
     ? { ...document, routes: document.routes.filter(route => !isResolvedSameSystemLoop(route)) }
     : document
 }
 
 /** Reconstructs and validates the complete schema before any legacy admission cleanup. */
-function reconstructPlayerDocument(input: unknown): PlayerClusterDocument {
+function reconstructPlayerDocument(input: unknown, allowEmpty = false): PlayerClusterDocument {
   if (!isRecord(input)) return invalidDocument()
   if (input.format !== PLAYER_FORMAT) return fail('unsupported-format')
   if (input.version !== LEGACY_PLAYER_VERSION && input.version !== ROUTE_ATTACHMENT_VERSION
@@ -383,7 +383,7 @@ function reconstructPlayerDocument(input: unknown): PlayerClusterDocument {
   if (!Array.isArray(annotationInput)) return invalidDocument()
 
   if (!Array.isArray(input.systems)) return invalidDocument()
-  if (!input.systems.length && !routeBranchInput.length && !annotationInput.length) return fail('empty-document')
+  if (!allowEmpty && !input.systems.length && !routeBranchInput.length && !annotationInput.length) return fail('empty-document')
   if (input.systems.length > MAX_SYSTEMS) return tooLarge()
   if (!Array.isArray(input.routes)) return invalidDocument()
   if (input.routes.length > MAX_ROUTES) return tooLarge()

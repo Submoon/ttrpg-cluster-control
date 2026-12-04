@@ -19,6 +19,7 @@ interface PlayerContinuousMapViewportOptions {
   element: Readonly<Ref<SVGSVGElement | null>>
   contentBounds: Readonly<Ref<CameraBounds>>
   active: Readonly<Ref<boolean>>
+  navigationEnabled: Readonly<Ref<boolean>>
   getUsableClientRect: Readonly<Ref<PlayerUsableRectReader | undefined>>
   onCameraChange?: (camera: MapViewport) => void
   onManualCameraInteraction?: () => void
@@ -44,8 +45,9 @@ export function usePlayerContinuousMapViewport(options: PlayerContinuousMapViewp
   const minimumScale = ref(MAP_ZOOM_MIN_SCALE)
   const svgPixelScale = ref(1)
   const cameraInitialized = ref(false)
-  const canZoomIn = computed(() => options.active.value && camera.value.k < MAP_ZOOM_MAX_SCALE - 0.001)
-  const canZoomOut = computed(() => options.active.value && camera.value.k > minimumScale.value + 0.001)
+  const acceptsInput = computed(() => options.active.value && options.navigationEnabled.value)
+  const canZoomIn = computed(() => acceptsInput.value && camera.value.k < MAP_ZOOM_MAX_SCALE - 0.001)
+  const canZoomOut = computed(() => acceptsInput.value && camera.value.k > minimumScale.value + 0.001)
   const sceneTransform = computed(() => `translate(${camera.value.x} ${camera.value.y}) scale(${camera.value.k})`)
   let zoomBehavior: ZoomBehavior<SVGSVGElement, unknown> | undefined
   let resizeObserver: ResizeObserver | undefined
@@ -75,9 +77,10 @@ export function usePlayerContinuousMapViewport(options: PlayerContinuousMapViewp
     detachInput()
   })
 
-  watch(options.active, active => {
+  watch([options.active, options.navigationEnabled], ([active, navigationEnabled]) => {
     if (active) {
-      attachZoom()
+      if (navigationEnabled) attachZoom()
+      else detachInput()
       measureSvg()
       if (!cameraInitialized.value) fitPlayerMap()
     } else {
@@ -87,10 +90,10 @@ export function usePlayerContinuousMapViewport(options: PlayerContinuousMapViewp
 
   function attachZoom(): void {
     const element = options.element.value
-    if (disposed || !element || !options.active.value) return
+    if (disposed || !element || !acceptsInput.value) return
     if (!zoomBehavior) {
       zoomBehavior = zoom<SVGSVGElement, unknown>()
-        .filter(event => !disposed && options.active.value
+        .filter(event => !disposed && acceptsInput.value
           // D3's native mouse gesture installs window listeners that outlive a hidden SVG.
           && event.type !== 'mousedown'
           && (!event.ctrlKey || event.type === 'wheel')
@@ -98,7 +101,7 @@ export function usePlayerContinuousMapViewport(options: PlayerContinuousMapViewp
         .scaleExtent([minimumScale.value, MAP_ZOOM_MAX_SCALE])
         .touchable(() => true)
         .on('zoom.player', function (event) {
-          if (disposed || !options.active.value || options.element.value !== this || !this.isConnected) return
+          if (disposed || !acceptsInput.value || options.element.value !== this || !this.isConnected) return
           const next = { x: event.transform.x, y: event.transform.y, k: event.transform.k }
           if (event.sourceEvent?.type === 'wheel') {
             pendingWheelCamera = next
@@ -107,7 +110,7 @@ export function usePlayerContinuousMapViewport(options: PlayerContinuousMapViewp
               const next = pendingWheelCamera
               wheelFrame = undefined
               pendingWheelCamera = undefined
-              if (next && options.active.value && options.element.value === this && this.isConnected) {
+              if (next && acceptsInput.value && options.element.value === this && this.isConnected) {
                 publishCamera(next)
               }
             })
@@ -122,6 +125,7 @@ export function usePlayerContinuousMapViewport(options: PlayerContinuousMapViewp
     select(element).call(zoomBehavior)
       .on('pointerdown.player-camera', startMousePan)
       .on('lostpointercapture.player-camera', cancelMousePan)
+      .call(zoomBehavior.transform, zoomIdentity.translate(camera.value.x, camera.value.y).scale(camera.value.k))
   }
 
   function detachInput(): void {
@@ -145,7 +149,7 @@ export function usePlayerContinuousMapViewport(options: PlayerContinuousMapViewp
 
   function startMousePan(event: PointerEvent): void {
     clearDraggedClick()
-    if (disposed || !options.active.value || !event.isPrimary || event.pointerType === 'touch'
+    if (disposed || !acceptsInput.value || !event.isPrimary || event.pointerType === 'touch'
       || event.button !== 0 || event.ctrlKey) return
     cancelMousePan()
     const element = options.element.value
@@ -298,7 +302,7 @@ export function usePlayerContinuousMapViewport(options: PlayerContinuousMapViewp
     const element = options.element.value
     const bounded = clampMapViewport(next, minimumScale.value)
     if (!element || !bounded) return
-    if (zoomBehavior && options.active.value) {
+    if (zoomBehavior && acceptsInput.value) {
       select(element).call(zoomBehavior.transform, zoomIdentity.translate(bounded.x, bounded.y).scale(bounded.k))
     } else {
       publishCamera(bounded)
@@ -345,7 +349,7 @@ export function usePlayerContinuousMapViewport(options: PlayerContinuousMapViewp
   }
 
   function zoomBy(factor: number): void {
-    if (disposed || !options.active.value || !Number.isFinite(factor) || factor <= 0) return
+    if (disposed || !acceptsInput.value || !Number.isFinite(factor) || factor <= 0) return
     const element = options.element.value
     if (!element || !zoomBehavior) return
     options.onManualCameraInteraction?.()
@@ -353,7 +357,7 @@ export function usePlayerContinuousMapViewport(options: PlayerContinuousMapViewp
   }
 
   function panBy(horizontal: number, vertical: number): void {
-    if (disposed || !options.active.value || !Number.isFinite(horizontal) || !Number.isFinite(vertical)) return
+    if (disposed || !acceptsInput.value || !Number.isFinite(horizontal) || !Number.isFinite(vertical)) return
     options.onManualCameraInteraction?.()
     applyCamera({
       x: camera.value.x + horizontal,
@@ -363,7 +367,7 @@ export function usePlayerContinuousMapViewport(options: PlayerContinuousMapViewp
   }
 
   function handleMapKeydown(event: KeyboardEvent): void {
-    if (disposed || !options.active.value) return
+    if (disposed || !acceptsInput.value) return
     switch (event.key) {
       case 'ArrowLeft': panBy(40, 0); break
       case 'ArrowRight': panBy(-40, 0); break

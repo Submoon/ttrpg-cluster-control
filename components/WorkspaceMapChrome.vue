@@ -69,6 +69,7 @@
         {{ activeView === 'cluster' ? 'Jump Cluster' : 'Zone' }}
       </span>
       <slot name="history" />
+      <slot name="presentation" />
       <MapTypeFilters
         v-if="(activeView === 'system' && selectedSystem) || props.continuousMap"
         :icon-only="true"

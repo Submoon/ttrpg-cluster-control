@@ -70,6 +70,9 @@ A player-facing chart title chosen independently of the Warden's Jump Cluster na
 **Player preview**:
 A Warden-side consultation of the information selected for players. The Warden's surrounding workspace retains its private preparation.
 
+**Player presentation**:
+A live view of the Jump Cluster's published chart for the players at the table. The Warden can direct attention to a published location or route while preparing privately.
+
 **Player document**:
 A detached snapshot of the published Jump Cluster and its permitted details and relationships, shared independently of the Warden's complete preparation.
 
