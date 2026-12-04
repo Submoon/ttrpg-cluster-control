@@ -56,6 +56,7 @@ export function usePlayerContinuousMapViewport(options: PlayerContinuousMapViewp
   let draggedClick: { view: Window; pointerId: number; timeout: number } | undefined
   let wheelFrame: number | undefined
   let pendingWheelCamera: MapViewport | undefined
+  let applyingCamera = false
 
   onMounted(() => {
     attachZoom()
@@ -103,7 +104,7 @@ export function usePlayerContinuousMapViewport(options: PlayerContinuousMapViewp
         .on('zoom.player', function (event) {
           if (disposed || !acceptsInput.value || options.element.value !== this || !this.isConnected) return
           const next = { x: event.transform.x, y: event.transform.y, k: event.transform.k }
-          if (event.sourceEvent?.type === 'wheel') {
+          if (!applyingCamera && event.sourceEvent?.type === 'wheel') {
             pendingWheelCamera = next
             // A wheel burst can deliver several transforms before the SVG has a chance to paint.
             wheelFrame ??= requestAnimationFrame(() => {
@@ -125,7 +126,7 @@ export function usePlayerContinuousMapViewport(options: PlayerContinuousMapViewp
     select(element).call(zoomBehavior)
       .on('pointerdown.player-camera', startMousePan)
       .on('lostpointercapture.player-camera', cancelMousePan)
-      .call(zoomBehavior.transform, zoomIdentity.translate(camera.value.x, camera.value.y).scale(camera.value.k))
+    applyCamera(camera.value)
   }
 
   function detachInput(): void {
@@ -303,7 +304,14 @@ export function usePlayerContinuousMapViewport(options: PlayerContinuousMapViewp
     const bounded = clampMapViewport(next, minimumScale.value)
     if (!element || !bounded) return
     if (zoomBehavior && acceptsInput.value) {
-      select(element).call(zoomBehavior.transform, zoomIdentity.translate(bounded.x, bounded.y).scale(bounded.k))
+      // D3 can retain the source event from an in-flight wheel gesture. Programmatic framing
+      // still needs to publish synchronously so callers can remeasure the resulting geometry.
+      applyingCamera = true
+      try {
+        select(element).call(zoomBehavior.transform, zoomIdentity.translate(bounded.x, bounded.y).scale(bounded.k))
+      } finally {
+        applyingCamera = false
+      }
     } else {
       publishCamera(bounded)
     }
