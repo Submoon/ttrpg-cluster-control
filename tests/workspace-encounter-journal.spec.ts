@@ -13,7 +13,8 @@ test('a Warden prepares a Zone encounter and consults a session-only journal', a
 
   await table.getByRole('button', { name: 'Create table', exact: true }).click()
   await table.getByRole('button', { name: 'Add entry', exact: true }).click()
-  await table.getByRole('textbox', { name: 'Entry 1 title', exact: true }).fill('Quiet arrival')
+  const entryTitle = table.getByRole('textbox', { name: /^Entry 1 title\*?$/ })
+  await entryTitle.fill('Quiet arrival')
   await table.getByRole('textbox', { name: 'Entry 1 notes', exact: true }).fill('The beacon is silent.')
   await table.getByRole('button', { name: 'Save table', exact: true }).click()
   await table.getByRole('button', { name: 'Draw at random', exact: true }).click()
@@ -22,7 +23,7 @@ test('a Warden prepares a Zone encounter and consults a session-only journal', a
   await table.getByRole('button', { name: 'Choose Quiet arrival', exact: true }).click()
   await expect(tableJournal.getByRole('listitem')).toHaveCount(2)
   await table.getByRole('button', { name: 'Edit table', exact: true }).click()
-  await table.getByRole('textbox', { name: 'Entry 1 title', exact: true }).fill('Quiet departure')
+  await entryTitle.fill('Quiet departure')
   await table.getByRole('button', { name: 'Save table', exact: true }).click()
   await expect(tableJournal).toContainText('Quiet arrival')
   await expect(tableJournal).not.toContainText('Quiet departure')
