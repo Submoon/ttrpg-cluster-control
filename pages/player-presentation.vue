@@ -50,7 +50,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef } from 'vue'
 import PlayerContinuousMap from '../components/PlayerContinuousMap.vue'
-import { PlayerDocumentError, restorePlayerDocument } from '../domain/player-codec'
+import { PlayerDocumentError, restoreLivePlayerDocument } from '../domain/player-codec'
 import type { PlayerClusterDocument } from '../domain/player-projection'
 import { readPresentationMessage, readPresentationTarget, sendPresentationMessage } from '../utils/player-presentation-messages'
 
@@ -118,7 +118,7 @@ async function receive(event: MessageEvent<unknown>): Promise<void> {
 
   let publicDocument: PlayerClusterDocument
   try {
-    publicDocument = restorePlayerDocument(message.document, { allowEmpty: true })
+    publicDocument = restoreLivePlayerDocument(message.document)
   } catch (error) {
     if (!(error instanceof PlayerDocumentError)) throw error
     clearScreen()

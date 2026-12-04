@@ -1,5 +1,5 @@
 import { createLocalWorkspace, exportJumpCluster, restoreJumpClusterBackup } from '../domain/workspace'
-import { expect, test, type Page } from './fixtures'
+import { expect, preparedCampaignTest, test, type Page } from './fixtures'
 import campaignBaseline from './fixtures/workspace-data-campaign-baseline.json' with { type: 'json' }
 import {
   createSingleSystemWorkspace,
@@ -11,7 +11,23 @@ import {
   selectDraftPublication,
   setJsonFile,
 } from './helpers'
-import { importCampaignWorkspace } from './scenarios/campaign-workspace'
+
+function campaignForPresentation() {
+  const workspace = restoreJumpClusterBackup(campaignBaseline)
+  const [vesper, harrow] = workspace.cluster.systems
+  vesper!.publication = 'revealed'
+  harrow!.publication = 'revealed'
+  vesper!.objects[1]!.publication = 'revealed'
+  vesper!.objects[1]!.description = 'Private Warden notes for the presentation test'
+  vesper!.objects[2]!.publication = 'hidden'
+  workspace.cluster.routes[0]!.playerShared = true
+  return exportJumpCluster(workspace)
+}
+
+const presentationTest = preparedCampaignTest.extend({
+  campaignInput: [campaignForPresentation(), { scope: 'worker', option: true }],
+  campaignViewport: { width: 1440, height: 900 },
+})
 
 function presentationMenu(editor: Page) {
   return editor.getByRole('button', { name: 'Player presentation', exact: true })
@@ -35,23 +51,12 @@ test('the Warden opens a separate window with the published map', async ({ page 
   await expect(presentation.getByRole('button', { name: 'Pan left' })).toHaveCount(0)
 })
 
-test('only explicit public cues frame the presentation and withdrawals keep its camera', async ({ page }) => {
-  test.setTimeout(90_000)
-  const workspace = restoreJumpClusterBackup(campaignBaseline)
-  const [vesper, harrow] = workspace.cluster.systems
-  vesper!.publication = 'revealed'
-  harrow!.publication = 'revealed'
-  vesper!.objects[1]!.publication = 'revealed'
-  vesper!.objects[1]!.description = 'Private Warden notes for the presentation test'
-  vesper!.objects[2]!.publication = 'hidden'
-  workspace.cluster.routes[0]!.playerShared = true
-  await importCampaignWorkspace(page, exportJumpCluster(workspace), { width: 1440, height: 900 })
-
+presentationTest('only explicit public cues frame the presentation and withdrawals keep its camera', async ({ campaignWorkspacePage: page }) => {
   const presentation = await openPresentation(page)
   const map = presentation.getByRole('region', { name: 'Player-visible continuous map' })
   const camera = map.locator('svg[data-camera-transform]')
   await expect(map.getByText('Vesper Prime', { exact: true })).toBeVisible()
-  await expect(map.getByText(harrow!.name, { exact: true })).toBeVisible()
+  await expect(map.getByText('Harrow', { exact: true })).toBeVisible()
   const overview = (await camera.getAttribute('data-camera-transform'))!
 
   await page.bringToFront()
@@ -132,7 +137,7 @@ test('a relaunched presentation starts with fresh controls and clears when the e
 
   await presentationMenu(page).click()
   await page.getByRole('menuitem', { name: 'Start presentation', exact: true }).click()
-  await expect(reopened.getByText('Other Zone', { exact: true })).toBeVisible()
+  await expect(reopened.getByRole('img', { name: 'Other Zone', exact: true }).first()).toBeVisible()
   await page.close()
   await expect(reopened.getByRole('status')).toContainText('Waiting for the Warden')
   await expect(reopened.getByRole('region', { name: 'Player-visible continuous map' })).toHaveCount(0)

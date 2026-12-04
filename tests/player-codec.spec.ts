@@ -14,7 +14,24 @@ import type {
   PlayerObjectMarker,
   PlayerOrbit,
 } from '../domain/workspace'
-import { MAX_PLAYER_JSON_BYTES } from '../domain/player-codec'
+import { MAX_PLAYER_JSON_BYTES, restoreLivePlayerDocument } from '../domain/player-codec'
+
+test('live presentation accepts an empty chart and charts beyond the portable file limit @pure', () => {
+  const document = validPlayerDocument()
+  document.systems = Array.from({ length: 257 }, (_, index) => ({
+    id: `system-${index + 1}`,
+    position: { x: index * 100, y: 120 },
+    disclosure: 'unknown',
+    label: 'Unknown presence',
+  }))
+  document.routes = []
+  expect(() => restorePlayerDocument(document)).toThrow('exceeds the supported size')
+  expect(restoreLivePlayerDocument(document).systems.at(-1)).toMatchObject({ id: 'system-257' })
+  expect(restoreLivePlayerDocument({ ...document, systems: [] }).systems).toEqual([])
+  expect(() => restoreLivePlayerDocument({
+    ...document, systems: [{ ...document.systems[0], position: { x: Number.NaN, y: 120 } }],
+  })).toThrow('The player document is invalid')
+})
 
 function validPlayerDocument(): PlayerClusterDocument {
   const fields: PlayerFieldValue[] = [

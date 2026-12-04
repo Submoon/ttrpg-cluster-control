@@ -892,14 +892,23 @@ function centerBranch(branchId: string, expectedDocument: PlayerClusterDocument,
   if (!props.active || props.document !== expectedDocument) return false
   const branch = props.document.routeBranches.find(branch => branch.id === branchId)
   if (!branch) return false
-  const geometry = projectPlayerRouteBranch(branch, displayedRouteCurves.value, frameFor(branchId))
+  const projectBranch = () => projectPlayerRouteBranch(branch, displayedRouteCurves.value, frameFor(branchId))
+  const geometry = projectBranch()
   if (!geometry) return false
   const bounds = target ? playerRouteBranchTargetBounds(geometry, target) : playerRouteBranchBounds(geometry)
   if (!bounds) return false
   const needsDetail = target && (target.kind === 'orbit' || geometry.objects.some(({ object }) =>
     object.id === target.id && object.placement.kind !== 'branch-root'))
-  if (needsDetail) measureSvg()
-  return frameBounds(bounds, camera.value.k, needsDetail ? routeBranchDetailScale(svgPixelScale.value) : undefined)
+  measureSvg()
+  const detailScale = needsDetail ? routeBranchDetailScale(svgPixelScale.value) : undefined
+  const framed = frameBounds(bounds, camera.value.k, detailScale)
+  if (!framed || branch.anchor.kind !== 'route') return framed
+
+  // Semantic zoom can move the route endpoints and the branch anchored between them.
+  const updatedGeometry = projectBranch()
+  if (!updatedGeometry) return false
+  const updatedBounds = target ? playerRouteBranchTargetBounds(updatedGeometry, target) : playerRouteBranchBounds(updatedGeometry)
+  return updatedBounds ? frameBounds(updatedBounds, camera.value.k, detailScale) : false
 }
 
 function routeGeometryAt(routeId: string, scale: number): ContinuousMapRouteGeometry | undefined {
