@@ -1,6 +1,6 @@
 <template>
   <div
-    class="app-shell flex min-h-screen flex-col px-[clamp(1rem,3.5vw,3.5rem)] max-[760px]:px-3"
+    class="app-shell flex min-h-screen flex-col"
     :class="{ 'map-workspace-shell': workspace && (activeView === 'cluster' || selectedSystem) }"
   >
     <WorkspaceHeader v-if="!workspace" :workspace="workspace" show-privacy-link />
@@ -8,7 +8,7 @@
       <span v-if="toastAnnouncement" :key="toastAnnouncement.id">{{ toastAnnouncement.text }}</span>
     </div>
 
-    <main id="workspace-main" ref="workspaceMain" tabindex="-1" class="main-content mx-auto flex w-full max-w-[1720px] flex-1 flex-col self-center pb-8 pt-[clamp(1rem,2.1vw,1.75rem)]">
+    <main id="workspace-main" ref="workspaceMain" tabindex="-1" class="main-content mx-auto flex w-full max-w-[1720px] flex-1 flex-col self-center px-[clamp(1rem,3.5vw,3.5rem)] pb-8 pt-[clamp(1rem,2.1vw,1.75rem)] max-[760px]:px-3">
       <p v-if="cloudBackupMessage && !googleDriveBackupDialogOpen" class="feedback m-0 break-words" role="status">
         {{ cloudBackupMessage }}
       </p>
@@ -987,6 +987,7 @@ import { useDropboxBackup } from '../composables/useDropboxBackup'
 import { useDropboxRestore } from '../composables/useDropboxRestore'
 import { useDropboxSignIn } from '../composables/useDropboxSignIn'
 import { useGoogleDriveRestore } from '../composables/useGoogleDriveRestore'
+import { workspaceRestoreLabels } from '../utils/workspace-restore-labels'
 import { useGoogleDriveSignIn } from '../composables/useGoogleDriveSignIn'
 import type { ContinuousPlayerImageScope } from '../utils/continuous-player-image-export'
 import type { MapImageFormat, MapImagePalette } from '../utils/map-image-export'
@@ -3038,7 +3039,7 @@ const cloudRestoreItems = computed<DropdownMenuItem[]>(() => {
     || (googleDriveRestore.state.value === 'authorizing' ? 'Signing in to Google Drive…' : '')
     || (googleDriveRestore.busy.value ? 'Loading Google Drive backups…' : '')
   const items: DropdownMenuItem[] = [{
-    label: 'Restore Jump Cluster from Google Drive',
+    label: workspaceRestoreLabels.googleDrive,
     description: restoreStatus || undefined,
     icon: 'i-lucide-cloud-download',
     googleDrive: true,
@@ -3047,7 +3048,7 @@ const cloudRestoreItems = computed<DropdownMenuItem[]>(() => {
       workspaceMapChrome.value?.mapFilesTriggerElement() ?? null,
     ),
   }, {
-    label: 'Restore Jump Cluster from Dropbox',
+    label: workspaceRestoreLabels.dropbox,
     description: dropboxRestore.message.value || dropboxSignIn.message.value || undefined,
     icon: 'i-lucide-cloud-download',
     disabled: dropboxRestoreBlocked.value || dropboxRestore.busy.value

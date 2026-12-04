@@ -97,6 +97,7 @@ import { useDialogCloseFocusBarrier } from '../../composables/useDialogCloseFocu
 import type { PlayerLinkGenerationResult } from '../../composables/usePlayerFileExports'
 import type { MapImageFormat } from '../../utils/map-image-export'
 import { effectiveWardenMapImageScope, type MapImageScope } from '../../utils/map-image-scope'
+import { workspaceRestoreLabels } from '../../utils/workspace-restore-labels'
 import MapFilesItemHint from './MapFilesItemHint.vue'
 import WorkspaceMapFilesObstructionMarker from './WorkspaceMapFilesObstructionMarker.vue'
 import MapFilesTriggerHint from './MapFilesTriggerHint.vue'
@@ -305,7 +306,7 @@ const items = computed<MenuItem[][]>(() => {
       },
       {
         menuValue: 'restore-cluster',
-        label: 'Restore Jump Cluster from JSON',
+        label: workspaceRestoreLabels.json,
         icon: 'i-lucide-history',
         hint: 'Replace the active Jump Cluster after review of a complete JSON backup.',
         disabled: props.restoreLoading,
