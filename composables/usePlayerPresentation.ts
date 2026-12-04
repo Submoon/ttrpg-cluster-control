@@ -22,14 +22,16 @@ export function usePlayerPresentation(
   let connectionCheck: number | undefined
   let startTimeout: number | undefined
   let highlightedSourceRoute: string | null = null
+  let framedSource: InspectedMapTarget | null = null
   let displayedDocument: PlayerClusterDocument | null = null
   let displayedRouteId: string | null = null
 
   const projection = computed(() => (starting.value || active.value) && workspace.value
     ? projectComparablePlayerCluster(workspace.value)
     : null)
-  const target = computed<PresentationTarget | null>(() => {
-    const source = inspectedTarget.value
+  const target = computed(() => resolveTarget(inspectedTarget.value))
+
+  function resolveTarget(source: InspectedMapTarget | null): PresentationTarget | null {
     const current = workspace.value
     const result = projection.value
     if (!current || !source || !result) return null
@@ -58,7 +60,7 @@ export function usePlayerPresentation(
       }
     }
     return null
-  })
+  }
 
   watch(workspace, (current, previous) => {
     if (current?.id !== previous?.id || current?.cluster.id !== previous?.cluster.id) {
@@ -127,6 +129,7 @@ export function usePlayerPresentation(
     active.value = true
     starting.value = false
     highlightedSourceRoute = null
+    framedSource = null
     display(null, true)
   }
 
@@ -137,6 +140,7 @@ export function usePlayerPresentation(
     starting.value = false
     active.value = false
     highlightedSourceRoute = null
+    framedSource = null
     displayedDocument = null
     displayedRouteId = null
   }
@@ -145,6 +149,7 @@ export function usePlayerPresentation(
     const next = target.value
     if (!active.value || !next) return
     const source = inspectedTarget.value
+    framedSource = source
     highlightedSourceRoute = source?.kind === 'route' ? source.routeId : null
     display(next)
   }
@@ -152,6 +157,7 @@ export function usePlayerPresentation(
   function showView(bounds: SvgViewportRect): void {
     if (!active.value) return
     highlightedSourceRoute = null
+    framedSource = null
     display({ kind: 'view', bounds })
   }
 
@@ -161,12 +167,14 @@ export function usePlayerPresentation(
     const { document, correspondence } = result
     const routeId = highlightedSourceRoute ? publicId(correspondence.routes, highlightedSourceRoute) ?? null : null
     if (!routeId) highlightedSourceRoute = null
-    if (!force && !next && routeId === displayedRouteId && samePlayerContent(displayedDocument, document)) return
+    const cancelElementFrame = framedSource !== null && resolveTarget(framedSource) === null
+    if (cancelElementFrame) framedSource = null
+    if (!force && !next && !cancelElementFrame && routeId === displayedRouteId && samePlayerContent(displayedDocument, document)) return
 
     displayedDocument = document
     displayedRouteId = routeId
     sendPresentationMessage(peer, {
-      type: 'display', session, document, highlightedRouteId: routeId, target: next,
+      type: 'display', session, document, highlightedRouteId: routeId, target: next, cancelElementFrame,
     })
   }
 

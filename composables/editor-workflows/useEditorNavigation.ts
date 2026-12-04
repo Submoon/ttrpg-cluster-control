@@ -39,7 +39,7 @@ export function useEditorNavigation(options: {
   viewport: ReturnType<typeof useEditorViewport>
   entity: EntityController
   route: RouteController
-  isRouteObjectEditing?: () => boolean
+  hasActiveMapEdit?: () => boolean
   editorError: Ref<string>
   beforeWorkspaceOperation?: () => Promise<boolean>
 }) {
@@ -596,8 +596,8 @@ export function useEditorNavigation(options: {
 
   /** Dismisses consultation from empty space without leaving a live editor or asking to discard a draft. */
   function clearMapSelection(): boolean {
-    if (!workspace.value || store.mapMode !== 'select' || chart.editing.value || route.routeSession.value
-      || entity.entitySession.value || options.isRouteObjectEditing?.()) return false
+    if (!workspace.value || store.mapMode !== 'select' || chart.session.value || route.routeSession.value
+      || entity.entitySession.value || options.hasActiveMapEdit?.()) return false
     const continuousSelection = continuousMap.value && store.activeView === 'cluster'
     if (!(store.selectedObjectId || store.selectedOrbitId || store.selectedRouteId || store.selectedObjectIds.length
       || continuousSelection && store.inspectedTarget && store.inspectedTarget.kind !== 'cluster')) return false

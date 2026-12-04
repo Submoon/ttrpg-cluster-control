@@ -8,6 +8,7 @@
     <div
       v-if="props.navigationEnabled || props.orbitalPlaybackEnabled"
       class="player-continuous-map-navigation"
+      :class="{ 'player-continuous-map-navigation--inline': props.inlineControls }"
       data-player-map-obstruction
       :data-workspace-bottom-controls="props.workspacePresentation || undefined"
     >
@@ -372,6 +373,7 @@ const props = withDefaults(defineProps<{
   active?: boolean
   navigationEnabled?: boolean
   inspectionEnabled?: boolean
+  inlineControls?: boolean
   orbitalPlaybackEnabled?: boolean
   selectedSystemId: string | null
   selectedRouteId?: string | null
@@ -597,7 +599,6 @@ let pendingDetailFocusHandoff: {
 } | null = null
 
 watch(() => props.document, () => {
-  cancelCameraFlight()
   suppressDetailFocusHandoff = true
   pendingDetailFocusHandoff = null
   detailSystemIds.value = new Set()
@@ -1050,7 +1051,7 @@ function captureImageViewport(expectedDocument: PlayerClusterDocument): PlayerIm
   }
 }
 
-defineExpose({ captureImageViewport, centerBranch, centerRoute: centerRouteForDocument, centerSystem: centerSystemForDocument, fitPlayerMap, framePresentation, revealTarget })
+defineExpose({ cancelCameraFlight, captureImageViewport, centerBranch, centerRoute: centerRouteForDocument, centerSystem: centerSystemForDocument, fitPlayerMap, framePresentation, revealTarget })
 </script>
 
 <style scoped>
@@ -1093,6 +1094,14 @@ defineExpose({ captureImageViewport, centerBranch, centerRoute: centerRouteForDo
   align-items: center;
   justify-content: center;
   gap: .25rem;
+}
+
+.player-continuous-map-navigation--inline {
+  position: static;
+  order: 1;
+  align-self: center;
+  transform: none;
+  margin: .25rem;
 }
 
 .player-continuous-map-scene {

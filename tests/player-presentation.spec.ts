@@ -8,6 +8,7 @@ import {
   openChartDetailsEditor,
   openJumpClusterRestorePicker,
   openWorkspaceHierarchy,
+  parseMapCameraTransform,
   resolveJumpClusterRestoreReview,
   selectDraftPublication,
   setJsonFile,
@@ -15,6 +16,7 @@ import {
   workspaceZoomControls,
 } from './helpers'
 import { workspaceWithRouteObjects } from './support/route-objects-fixture'
+import { largestUnobstructedClientRect } from '../utils/map-usable-area'
 
 function campaignForPresentation() {
   const workspace = restoreJumpClusterBackup(campaignBaseline)
@@ -67,6 +69,26 @@ async function clickEmptyMapSpace(page: Page, map: Locator): Promise<void> {
   })
   expect(point, 'a visible point on the unoccupied map canvas').not.toBeNull()
   await page.mouse.click(point!.x, point!.y)
+}
+
+async function measureMapSurface(map: Locator, measureObstructions = false) {
+  return map.evaluate((element, measureObstructions) => {
+    const svg = element as SVGSVGElement
+    const matrix = svg.getScreenCTM()
+    if (!matrix) throw new Error('The rendered map has no screen transform.')
+    const box = (node: Element) => {
+      const { left, top, right, bottom } = node.getBoundingClientRect()
+      return { left, top, right, bottom }
+    }
+    const dashboard = measureObstructions ? svg.closest('[data-workspace-dashboard]') : null
+    const obstructions = [...dashboard?.querySelectorAll('[data-map-obstruction]') ?? []]
+      .filter(node => node.getClientRects().length && !node.closest('[inert], [aria-hidden=true]'))
+      .filter(node => {
+        const style = getComputedStyle(node)
+        return style.visibility === 'visible' && Number(style.opacity) > 0
+      }).map(box)
+    return { rect: box(svg), obstructions, x: matrix.e, y: matrix.f, scale: matrix.a }
+  }, measureObstructions)
 }
 
 test('the Warden opens a separate window with the published map', async ({ page }) => {
@@ -152,6 +174,7 @@ presentationTest('only explicit public cues frame the presentation and withdrawa
 presentationTest('empty space clears consultation and the Warden can animate the view while playback runs', async ({ campaignWorkspacePage: page }) => {
   const presentation = await openPresentation(page)
   await presentation.emulateMedia({ reducedMotion: 'no-preference' })
+  await presentation.setViewportSize({ width: 920, height: 760 })
   const camera = presentation.locator('svg[data-camera-transform]')
   await expect(camera).toBeVisible()
   const map = wardenMap(page)
@@ -172,6 +195,22 @@ presentationTest('empty space clears consultation and the Warden can animate the
   await presentation.getByRole('button', { name: 'Play orbital animation', exact: true }).click()
   const playback = presentation.getByRole('button', { name: 'Pause orbital animation', exact: true })
   await expect(playback).toBeVisible()
+  await page.bringToFront()
+  const warden = await measureMapSurface(map, true)
+  const player = await measureMapSurface(camera)
+  const playbackControls = await presentation.getByRole('group', { name: 'Orbital animation' }).boundingBox()
+  expect(playbackControls?.y).toBeGreaterThanOrEqual(player.rect.bottom - 1)
+  const visible = largestUnobstructedClientRect(warden.rect, warden.obstructions)!
+  expect(visible).toBeDefined()
+  const wardenCamera = parseMapCameraTransform(await map.locator('.continuous-warden-system-overview').first().getAttribute('transform'))
+  const width = (visible.right - visible.left) / warden.scale / wardenCamera.k
+  const height = (visible.bottom - visible.top) / warden.scale / wardenCamera.k
+  const centerX = (((visible.left + visible.right) / 2 - warden.x) / warden.scale - wardenCamera.x) / wardenCamera.k
+  const centerY = (((visible.top + visible.bottom) / 2 - warden.y) / warden.scale - wardenCamera.y) / wardenCamera.k
+  const expectedScale = Math.min(
+    (player.rect.right - player.rect.left) / player.scale / width,
+    (player.rect.bottom - player.rect.top) / player.scale / height,
+  )
   // Observe the visible SVG transform through the entire cue, rather than assuming a duration.
   const frames = await camera.evaluateHandle(element => {
     const values = new Set([element.getAttribute('data-camera-transform')])
@@ -180,11 +219,16 @@ presentationTest('empty space clears consultation and the Warden can animate the
     return { values, observer }
   })
   try {
-    await page.bringToFront()
     await presentationMenu(page).click()
     await expect(page.getByRole('menuitem', { name: 'Frame on element' })).toBeDisabled()
     await page.getByRole('menuitem', { name: 'Frame on view' }).click()
     await expect.poll(() => frames.evaluate(({ values }) => values.size)).toBeGreaterThan(2)
+    await expect.poll(async () => {
+      const current = parseMapCameraTransform(await camera.getAttribute('data-camera-transform'))
+      const x = (((player.rect.left + player.rect.right) / 2 - player.x) / player.scale - current.x) / current.k
+      const y = (((player.rect.top + player.rect.bottom) / 2 - player.y) / player.scale - current.y) / current.k
+      return Math.max(Math.abs(x - centerX), Math.abs(y - centerY), Math.abs(current.k - expectedScale) * width)
+    }).toBeLessThan(1)
     await expect(presentationMenu(page)).toBeFocused()
     await expect(playback).toBeVisible()
   } finally {

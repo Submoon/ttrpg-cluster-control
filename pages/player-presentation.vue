@@ -36,6 +36,7 @@
       :navigation-enabled="freeNavigation"
       :inspection-enabled="false"
       hide-revealed-zone-markers
+      inline-controls
       workspace-presentation
       preserve-viewport-on-document-change
     />
@@ -138,6 +139,7 @@ async function receive(event: MessageEvent<unknown>): Promise<void> {
     highlightedRouteId: publicDocument.routes.find(route => route.id === message.highlightedRouteId)?.id ?? null,
   }
   screen.value = next
+  if (message.cancelElementFrame === true) map.value?.cancelCameraFlight()
   const target = readPresentationCue(message.target)
   if (!target) return
 

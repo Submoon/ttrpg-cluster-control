@@ -15,6 +15,7 @@ type PresentationMessage =
     document: PlayerClusterDocument
     highlightedRouteId: string | null
     target: PresentationCue | null
+    cancelElementFrame: boolean
   }
 
 const CHANNEL = 'ttrpg-cluster-control:player-presentation:1'
