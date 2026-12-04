@@ -145,6 +145,9 @@ export function planMapEntityDeletion(
   }
   const routeBranch = target.kind === 'route-object' ? routeContentsFor(workspace.cluster, target.routeId) : undefined
   const branch = system ?? routeBranch
+  const branches = target.kind === 'objects'
+    ? [...workspace.cluster.systems, ...Object.values(workspace.cluster.routeContents)]
+    : branch ? [branch] : []
 
   const removedSystemIds = new Set<string>()
   const removedAnnotationIds: string[] = []
@@ -173,18 +176,22 @@ export function planMapEntityDeletion(
   const objectsById = new Map<string, CatalogueObject>()
   const orbitsByHost = new Map<string, Orbit[]>()
   const objectsByOrbit = new Map<string, CatalogueObject[]>()
-  for (const object of branch?.objects ?? []) {
+  const orbitOwners = new Map<string, (typeof branches)[number]>()
+  for (const object of branches.flatMap<CatalogueObject>(owner => owner.objects)) {
     objectsById.set(object.id, object)
     if (object.placement.kind !== 'orbit') continue
     const children = objectsByOrbit.get(object.placement.orbitId) ?? []
     children.push(object)
     objectsByOrbit.set(object.placement.orbitId, children)
   }
-  for (const orbit of branch?.orbits ?? []) {
-    if (orbit.hostId === null) continue
-    const hosted = orbitsByHost.get(orbit.hostId) ?? []
-    hosted.push(orbit)
-    orbitsByHost.set(orbit.hostId, hosted)
+  for (const owner of branches) {
+    for (const orbit of owner.orbits) {
+      orbitOwners.set(orbit.id, owner)
+      if (orbit.hostId === null) continue
+      const hosted = orbitsByHost.get(orbit.hostId) ?? []
+      hosted.push(orbit)
+      orbitsByHost.set(orbit.hostId, hosted)
+    }
   }
 
   /**
@@ -207,7 +214,8 @@ export function planMapEntityDeletion(
   function collectOrbitBranch(orbit: Orbit, includeOrbit: boolean): void {
     if (removedOrbitIds.has(orbit.id)) return
     removedOrbitIds.add(orbit.id)
-    if (includeOrbit && branch) addEffect(orbitLabel(branch, orbit))
+    const owner = orbitOwners.get(orbit.id)
+    if (includeOrbit && owner) addEffect(orbitLabel(owner, orbit))
     for (const child of objectsByOrbit.get(orbit.id) ?? []) {
       collectObjectBranch(child.id, true)
     }
@@ -242,6 +250,13 @@ export function planMapEntityDeletion(
     if (!object) throw new Error('The selected map object no longer exists.')
     entityLabel = mapObjectLabel(object)
     collectObjectBranch(object.id, false)
+  } else if (target.kind === 'objects') {
+    const ids = [...new Set(target.objectIds)]
+    if (!ids.length || ids.some(id => !objectsById.has(id))) {
+      throw new Error('Part of the selection is no longer available.')
+    }
+    entityLabel = `${ids.length} selected objects`
+    for (const id of ids) collectObjectBranch(id, true)
   } else {
     const selectedSystem = requireSystem()
     const orbit = selectedSystem.orbits.find(candidate => candidate.id === target.orbitId)
@@ -250,13 +265,14 @@ export function planMapEntityDeletion(
     collectOrbitBranch(orbit, false)
   }
 
-  if (branch) {
-    const removedStations = new Set(branch.objects
+  if (branches.length) {
+    const objects = [...objectsById.values()]
+    const removedStations = new Set(objects
       .filter(object => removedObjectIds.has(object.id)
         && object.family === 'Installation'
         && object.subtype === 'station')
       .map(object => object.id))
-    for (const object of branch.objects) {
+    for (const object of objects) {
       if (
         !removedObjectIds.has(object.id)
         && object.jumpStationId
@@ -313,27 +329,26 @@ export function planMapEntityDeletion(
   const systems = workspace.cluster.systems
     .filter(candidate => !removedSystemIds.has(candidate.id))
     .map(candidate => {
-      if (candidate.id !== system?.id) return candidate
+      if (candidate.id !== system?.id && !candidate.objects.some(object => removedObjectIds.has(object.id))) return candidate
       return { ...candidate, objects: retainedObjects(candidate.objects), orbits: retainedOrbits(candidate.orbits) }
     })
 
   const routeContents = Object.fromEntries(Object.entries(workspace.cluster.routeContents)
     .filter(([routeId]) => !removedRouteIds.has(routeId)))
-  if (target.kind === 'route-object' && routeBranch) {
-    const objects = retainedObjects(routeBranch.objects)
-    const orbits = retainedOrbits(routeBranch.orbits)
-    if (objects.length) routeContents[target.routeId] = { objects, orbits }
-    else delete routeContents[target.routeId]
+  for (const [routeId, contents] of Object.entries(routeContents)) {
+    if (!contents.objects.some(object => removedObjectIds.has(object.id))) continue
+    const objects = retainedObjects(contents.objects)
+    if (objects.length) routeContents[routeId] = { objects, orbits: retainedOrbits(contents.orbits) }
+    else delete routeContents[routeId]
   }
-  const nextBranch = target.kind === 'route-object'
-    ? routeContentsFor({ routeContents }, target.routeId)
-    : systems.find(candidate => candidate.id === system?.id)
-  const reorderedOrbits = branch ? branch.orbits.flatMap(orbit => {
-    const nextOrbit = nextBranch?.orbits.find(remaining => remaining.id === orbit.id)
+  const nextOrbits = new Map([...systems, ...Object.values(routeContents)].flatMap(owner =>
+    owner.orbits.map(orbit => [orbit.id, orbit] as const)))
+  const reorderedOrbits = branches.flatMap(owner => owner.orbits.flatMap(orbit => {
+    const nextOrbit = nextOrbits.get(orbit.id)
     return nextOrbit && nextOrbit.order !== orbit.order
-      ? [{ orbitId: orbit.id, label: orbitLabel(branch, orbit), fromOrder: orbit.order, toOrder: nextOrbit.order }]
+      ? [{ orbitId: orbit.id, label: orbitLabel(owner, orbit), fromOrder: orbit.order, toOrder: nextOrbit.order }]
       : []
-  }) : []
+  }))
   for (const change of reorderedOrbits) {
     addEffect(`${change.label} changes order from ${change.fromOrder} to ${change.toOrder}`)
   }

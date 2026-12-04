@@ -15,9 +15,11 @@
 import { computed } from 'vue'
 import type { Point } from '../domain/workspace'
 
-const props = defineProps<{ point: Point | null, shared?: boolean, selectionCount: number }>()
+const props = defineProps<{ point: Point | null, shared?: boolean, selectionCount: number, pasteAvailable: boolean }>()
 const emit = defineEmits<{
   edit: []
+  copy: []
+  paste: []
   move: []
   visibility: [shared: boolean]
   remove: []
@@ -32,6 +34,8 @@ const reference = {
 }
 const items = computed(() => [
   ...(props.selectionCount === 1 ? [{ label: 'Edit', icon: 'i-lucide-pencil', onSelect: () => emit('edit') }] : []),
+  { label: 'Copy', icon: 'i-lucide-copy', onSelect: () => emit('copy') },
+  ...(props.pasteAvailable ? [{ label: 'Paste', icon: 'i-lucide-clipboard-paste', onSelect: () => emit('paste') }] : []),
   { label: props.selectionCount > 1 ? 'Move selection' : 'Move', icon: 'i-lucide-move', onSelect: () => emit('move') },
   {
     label: 'Change Visibility',
@@ -44,7 +48,10 @@ const items = computed(() => [
       onSelect: () => emit('visibility', shared),
     })),
   },
-  ...(props.selectionCount === 1 ? [{ label: 'Delete', icon: 'i-lucide-trash-2', color: 'error' as const, onSelect: () => emit('remove') }] : []),
+  ...(props.selectionCount ? [{
+    label: props.selectionCount > 1 ? 'Delete selection' : 'Delete',
+    icon: 'i-lucide-trash-2', color: 'error' as const, onSelect: () => emit('remove'),
+  }] : []),
 ])
 
 function onCloseAutoFocus(event: Event): void {

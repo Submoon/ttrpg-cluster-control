@@ -1,5 +1,6 @@
 import { getCurrentScope, nextTick, onScopeDispose, watch, type Ref } from 'vue'
 import { routeContentsFor, type LocalWorkspace } from '../../domain/workspace'
+import { clusterObjects } from '../../domain/workspace-location-keys'
 import type { EditorUiSelection, InspectedMapTarget, useEditorUiStore } from '../../stores/editor-ui'
 import type {
   MapInteractionMode,
@@ -327,7 +328,7 @@ export function useWardenSearchReveal(options: SearchRevealOptions) {
     if (!inspectedTargetSurvives) next.inspectedTarget = null
     const selectedSystem = currentWorkspace.cluster.systems.find(system => system.id === next.selectedSystemId)
     if (continuousMap.value && next.activeView === 'cluster') {
-      const availableObjectIds = new Set(currentWorkspace.cluster.systems.flatMap(system => system.objects.map(object => object.id)))
+      const availableObjectIds = new Set(clusterObjects(currentWorkspace.cluster).map(object => object.id))
       if (!selectedSystem) next.selectedSystemId = currentWorkspace.cluster.systems[0]?.id ?? null
       if (next.selectedObjectId && !availableObjectIds.has(next.selectedObjectId)) next.selectedObjectId = null
       next.selectedObjectIds = next.selectedObjectIds.filter(id => availableObjectIds.has(id))
