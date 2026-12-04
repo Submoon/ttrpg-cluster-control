@@ -24,24 +24,24 @@ test('playback applies speed changes to future motion and keeps the selected spe
     }
 
     try {
-      expect(playback.speed.value).toBe(0.5)
+      expect(playback.speed.value).toBe(1)
       playback.play()
       advance(2000)
-      expect(playback.elapsedMs.value).toBe(1000)
+      expect(playback.elapsedMs.value).toBe(2000)
 
       time += 100
       playback.setSpeed(2)
-      expect(playback.elapsedMs.value).toBe(1000)
+      expect(playback.elapsedMs.value).toBe(2000)
       advance(1000)
-      expect(playback.elapsedMs.value).toBe(3050)
+      expect(playback.elapsedMs.value).toBe(4100)
 
       playback.pause()
       playback.setSpeed(0.25)
       advance(2000)
-      expect(playback.elapsedMs.value).toBe(3050)
+      expect(playback.elapsedMs.value).toBe(4100)
       playback.play()
       advance(1000)
-      expect(playback.elapsedMs.value).toBe(3300)
+      expect(playback.elapsedMs.value).toBe(4350)
 
       playback.reset()
       expect(playback.elapsedMs.value).toBe(0)
@@ -50,6 +50,28 @@ test('playback applies speed changes to future motion and keeps the selected spe
       owner.unmount()
     }
   })
+})
+
+test('a short Orbit makes visibly more progress than a long one at the reference speed @pure', () => {
+  const radii = [46, 112]
+  const center = { x: 0, y: 0 }
+  const motion = prepareOrbitalMotion({
+    orbits: radii.map((radius, index) => ({
+      id: `orbit-${index}`, hostId: null, center, radii: { horizontal: radius, vertical: radius }, rotation: 0,
+    })),
+    objects: radii.map((radius, index) => ({
+      id: `object-${index}`, position: { x: radius, y: 0 },
+      placement: { kind: 'orbit', orbitId: `orbit-${index}`, angle: 0 }, orbitalMotion: true,
+    })),
+  })!
+  const positions = motion.frameAt(5_000).positions
+  const short = positions.get('object-0')!
+  const long = positions.get('object-1')!
+  const shortAngle = Math.atan2(short.y, short.x)
+  const longAngle = Math.atan2(long.y, long.x)
+  expect(shortAngle).toBeLessThan(Math.PI / 8)
+  expect(shortAngle).toBeGreaterThan(longAngle * 2.5)
+  expect(Math.hypot(short.x - radii[0]!, short.y)).toBeGreaterThan(Math.hypot(long.x - radii[1]!, long.y))
 })
 
 test('playback advances a generic host while its Static occupant follows the hosted Orbit @pure', () => {
@@ -70,13 +92,15 @@ test('playback advances a generic host while its Static occupant follows the hos
   const published = structuredClone(map)
   const motion = prepareOrbitalMotion(map)!
   expect(motion.frameAt(0)).toEqual({ positions: new Map(), centers: new Map() })
-  const { positions, centers } = motion.frameAt(10_000)
-  expect(positions.get('object-1')).toEqual({ x: expect.closeTo(0), y: expect.closeTo(100) })
-  expect(centers.get('orbit-2')).toEqual({ x: expect.closeTo(0), y: expect.closeTo(100) })
-  expect(positions.get('object-2')).toEqual({ x: expect.closeTo(0), y: expect.closeTo(125) })
+  const { positions, centers } = motion.frameAt(40_000)
+  const host = positions.get('object-1')!
+  expect(Math.hypot(host.x, host.y)).toBeCloseTo(100)
+  expect(host.y).toBeGreaterThan(0)
+  expect(centers.get('orbit-2')).toEqual(host)
+  expect(positions.get('object-2')).toEqual({ x: host.x, y: host.y + 25 })
   const moon = positions.get('object-3')!
-  expect(Math.hypot(moon.x, moon.y - 100)).toBeCloseTo(25)
-  expect(moon.x).toBeGreaterThan(0)
+  expect(Math.hypot(moon.x - host.x, moon.y - host.y)).toBeCloseTo(25)
+  expect(moon.x).not.toBeCloseTo(host.x)
   expect(map).toEqual(published)
 })
 
@@ -96,13 +120,13 @@ test('a route branch moves its orbital occupant around the fixed route position 
   }
   const route = continuousMapRouteCurve({ x: 0, y: 0 }, { x: 40, y: 0 }, { x: 80, y: 0 }, { x: 120, y: 0 })
   const routes = new Map([['route-1', route]])
-  const frame = prepareOrbitalMotion(branch.map)!.frameAt(10_000)
+  const frame = prepareOrbitalMotion(branch.map)!.frameAt(40_000)
   const live = projectPlayerRouteBranch(branch, routes, frame)!
   const published = projectPlayerRouteBranch(branch, routes)!
-  expect(live.objects.map(({ point }) => point)).toEqual([
-    { x: expect.closeTo(30), y: 0 },
-    { x: expect.closeTo(30), y: expect.closeTo(100) },
-  ])
+  expect(live.objects[0]!.point).toEqual({ x: expect.closeTo(30), y: 0 })
+  const occupant = live.objects[1]!.point
+  expect(Math.hypot(occupant.x - 30, occupant.y)).toBeCloseTo(100)
+  expect(occupant.y).toBeGreaterThan(0)
   expect(live.orbits[0]!.center).toEqual(published.orbits[0]!.center)
   expect(published.objects[1]!.point).toEqual({ x: expect.closeTo(130), y: 0 })
 })

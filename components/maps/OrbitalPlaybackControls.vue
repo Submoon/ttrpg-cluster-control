@@ -19,7 +19,6 @@
       size="xs"
       icon="i-lucide-gauge"
       :content="{ side: 'top' }"
-      :portal="false"
       aria-label="Orbital animation speed"
       title="Orbital animation speed"
       @update:model-value="emit('update:speed', $event)"
