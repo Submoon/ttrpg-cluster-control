@@ -1,0 +1,19 @@
+---
+status: accepted
+date: 2026-12-04
+---
+
+# Bind player presentation to the Warden session
+
+The Warden needs to direct the table's attention while continuing to prepare privately. Player presentation uses a dedicated window on the same device that can be moved to a second screen and used full screen. [Issue #82](https://github.com/Submoon/ttrpg-cluster-control/issues/82)
+
+The presentation is bound to the Warden session and the Jump Cluster for which it was started. It displays the latest applied public projection, so a change to publication reaches the table as soon as it is applied. Its inputs are the public document and explicit commands referring to targets in that document. This extends the [player publication boundary](0002-player-publication-boundary.md) to a live display. Warden selections, drafts, private notes, and source identifiers stay in the editor.
+
+## What the table sees
+
+- On each opening, the presentation starts at the Jump Cluster overview with no highlight. Publication updates preserve the camera. A withdrawn Zone disappears along with the details it previously exposed, and a route highlight clears if its route leaves the public document.
+- An explicit command from the Warden frames a published Zone or object, or frames and highlights a published Jump Route. The command keeps keyboard focus in the editor. A route highlight lasts until the next presentation command or until the route is withdrawn.
+- Free navigation is an optional control in the presentation window. It lets the person at that screen pan and zoom. A Warden command applies a one-time framing there, after which local navigation remains available.
+- Switching Jump Clusters or closing the Warden editor clears the presentation. The window shows a waiting screen until the Warden starts a presentation again. Closing or hiding the presentation leaves the Warden's editing session usable.
+
+Design baseline `origin/main` at `d4b8fe5397265ed29593bba9a4cf0e24301694fb`.

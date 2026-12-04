@@ -8,9 +8,9 @@
       :data-route-id="mark.id"
       :aria-label="mark.accessibleLabel"
       :aria-description="mark.newlyVisible ? 'Newly visible or revealed in this comparison.' : undefined"
-      :aria-pressed="mark.id === selectedRouteId"
-      role="button"
-      :tabindex="interactionDisabled ? -1 : 0"
+      :aria-pressed="readOnly ? undefined : mark.id === selectedRouteId"
+      :role="readOnly ? 'img' : 'button'"
+      :tabindex="readOnly ? undefined : interactionDisabled ? -1 : 0"
     >
       <g :transform="routeTransform">
         <path class="cluster-route-line" :d="mark.path" aria-hidden="true" />
@@ -97,6 +97,7 @@ const props = defineProps<{
   captionOffsets?: ReadonlyMap<string, Point>
   moveEnabled?: boolean
   interactionDisabled?: boolean
+  readOnly?: boolean
   moveSelectedExit?: boolean
   destinationsInForeground?: boolean
   projectPaths?: boolean

@@ -210,6 +210,15 @@
                   @redo="redoWorkspace"
                 />
               </template>
+              <template #presentation>
+                <WorkspacePlayerPresentationControls
+                  :active="playerPresentationActive"
+                  :starting="playerPresentationStarting"
+                  :target-kind="playerPresentationTarget?.kind ?? null"
+                  @start="startPlayerPresentation"
+                  @show="showPlayerPresentationTarget"
+                />
+              </template>
             </WorkspaceMapChrome>
             <UModal
               v-model:open="googleDriveBackupDialogOpen"
@@ -974,6 +983,8 @@ import WorkspaceFeedback from './WorkspaceFeedback.vue'
 import WorkspaceHeader from './WorkspaceHeader.vue'
 import PlayerViewPreviewDialog from './PlayerViewPreviewDialog.vue'
 import WorkspaceMapChrome from './WorkspaceMapChrome.vue'
+import WorkspacePlayerPresentationControls from './WorkspacePlayerPresentationControls.vue'
+import { usePlayerPresentation } from '../composables/usePlayerPresentation'
 import DropboxRestoreDialog from './DropboxRestoreDialog.vue'
 import GoogleDriveBackupButton from './GoogleDriveBackupButton.vue'
 import GoogleDriveRestoreButton from './GoogleDriveRestoreButton.vue'
@@ -1593,6 +1604,18 @@ const {
   inspectedTarget, routeEndpointSummary, showClusterMap, selectSystem,
   selectClusterSystem, inspectContinuousTarget, inspectRouteObject, selectObject, replaceObjectSelection, toggleObjectSelection, selectOrbit, selectRoute, showChartDetails,
 } = navigation
+const playerPresentationUrl = useRouter().resolve('/player-presentation').href
+const {
+  active: playerPresentationActive,
+  starting: playerPresentationStarting,
+  error: playerPresentationError,
+  target: playerPresentationTarget,
+  start: startPlayerPresentation,
+  showTarget: showPlayerPresentationTarget,
+} = usePlayerPresentation(workspace, inspectedTarget, () => playerPresentationUrl)
+watch(playerPresentationError, description => {
+  if (description) toast.add({ title: 'Unable to start player presentation', description, color: 'error' })
+})
 const continuousInspectorSystemId = computed(() => {
   const target = inspectedTarget.value
   return target?.kind === 'system' || target?.kind === 'object' || target?.kind === 'orbit'
