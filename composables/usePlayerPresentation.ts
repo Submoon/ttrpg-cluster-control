@@ -1,11 +1,12 @@
 import { computed, onMounted, onScopeDispose, ref, watch, type Ref } from 'vue'
-import type { PlayerSourceIds } from '../domain/player-correspondence'
-import { projectComparablePlayerCluster, type PlayerClusterDocument } from '../domain/player-projection'
+import type { ComparablePlayerProjection, PlayerSourceIds } from '../domain/player-correspondence'
+import { projectComparablePlayerCluster } from '../domain/player-projection'
 import { samePlayerContent } from '../domain/player-projection-comparison'
 import { routeContentsFor, type LocalWorkspace } from '../domain/workspace'
 import type { InspectedMapTarget } from '../stores/editor-ui'
 import type { SvgViewportRect } from '../utils/map-zoom'
 import { readPresentationMessage, sendPresentationMessage, type PresentationCue, type PresentationTarget } from '../utils/player-presentation-messages'
+import { presentationSelectionChanges } from '../utils/player-presentation-selection'
 
 /** Owns one transient presentation. Source identities are resolved here and stay in the editor. */
 export function usePlayerPresentation(
@@ -23,7 +24,7 @@ export function usePlayerPresentation(
   let startTimeout: number | undefined
   let highlightedSourceRoute: string | null = null
   let framedSource: InspectedMapTarget | null = null
-  let displayedDocument: PlayerClusterDocument | null = null
+  let displayedProjection: ComparablePlayerProjection | null = null
   let displayedRouteId: string | null = null
 
   const projection = computed(() => (starting.value || active.value) && workspace.value
@@ -141,7 +142,7 @@ export function usePlayerPresentation(
     active.value = false
     highlightedSourceRoute = null
     framedSource = null
-    displayedDocument = null
+    displayedProjection = null
     displayedRouteId = null
   }
 
@@ -169,12 +170,16 @@ export function usePlayerPresentation(
     if (!routeId) highlightedSourceRoute = null
     const cancelElementFrame = framedSource !== null && resolveTarget(framedSource) === null
     if (cancelElementFrame) framedSource = null
-    if (!force && !next && !cancelElementFrame && routeId === displayedRouteId && samePlayerContent(displayedDocument, document)) return
+    const previous = displayedProjection
+    const identitiesChanged = previous && !samePlayerContent(previous.correspondence, correspondence)
+    if (!force && !next && !cancelElementFrame && !identitiesChanged
+      && routeId === displayedRouteId && samePlayerContent(previous?.document, document)) return
 
-    displayedDocument = document
+    displayedProjection = result
     displayedRouteId = routeId
     sendPresentationMessage(peer, {
       type: 'display', session, document, highlightedRouteId: routeId, target: next, cancelElementFrame,
+      selectionChanges: identitiesChanged ? presentationSelectionChanges(previous.correspondence, correspondence) : null,
     })
   }
 
