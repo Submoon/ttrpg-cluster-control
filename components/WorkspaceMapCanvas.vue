@@ -6,11 +6,14 @@
     :data-workspace-id="props.workspace.id"
     :data-cluster-id="props.workspace.cluster.id"
     @pointerdown.capture="onPointerDownCapture"
+    @pointermove.capture="recordClipboardPointer"
     @mousedown.capture="onMouseDownCapture"
     @mouseup.capture="onMouseUpCapture"
     @lostpointercapture.capture="onLostPointerCapture"
     @wheel.capture="onWheelCapture"
     @contextmenu.capture="onContextMenuCapture"
+    @copy="onMapClipboardEvent"
+    @paste="onMapClipboardEvent"
     @click.capture="onClickCapture"
     @keydown.capture="onKeyDownCapture"
     @drop.capture="dismissSearchLocator"
@@ -243,6 +246,7 @@ import type { MapImageExportOptions, MapImageFormat, MapImagePalette } from '../
 import type { MapImageScope } from '../utils/map-image-scope'
 import { useEditorCommands } from '../composables/editor-workflows/editor-command-context'
 import type { EntityContextTarget, PublicationMenuLease } from '../composables/editor-workflows/publication-types'
+import type { MapCopySelection, MapPasteDestination } from '../utils/workspace-map-copy'
 import type { MapViewport } from '../utils/map-zoom'
 import type { WardenMapMotion } from '../composables/useWardenDisplayPreferences'
 import type { SearchTarget } from '../utils/workspace-search'
@@ -371,6 +375,8 @@ const emit = defineEmits<{
   'annotation-remove-vertex': []
   'finish-annotation': []
   'annotation-context': [id: string, point: Point]
+  'delete-annotations': []
+  'map-clipboard': [event: ClipboardEvent, selection: MapCopySelection | null]
   'move-nudge': [delta: Point]
   'cancel-map-move': []
   'cluster-target': [point: Point, systemIds: string[]]
@@ -408,6 +414,48 @@ const clusterMapRef = shallowRef<ClusterMapHandle | null>(null)
 const continuousWardenMapRef = shallowRef<ContinuousWardenMapHandle | null>(null)
 const systemMapRef = shallowRef<SystemMapInstance | null>(null)
 const canvasRoot = shallowRef<HTMLElement | null>(null)
+let lastClipboardPointer: Point | null = null
+
+function recordClipboardPointer(event: PointerEvent): void {
+  if (event.pointerType === 'mouse' && event.target instanceof Element && event.target.closest('svg.continuous-warden-map-svg')) {
+    lastClipboardPointer = { x: event.clientX, y: event.clientY }
+  }
+}
+
+function mapPasteDestinationAt(clientPoint?: Point, target?: EventTarget | null): MapPasteDestination | null {
+  const map = continuousWardenMapRef.value
+  if (!map) return null
+  let point = clientPoint ?? lastClipboardPointer
+  if (!clientPoint) {
+    const usable = measureUnobstructedClientRect()
+    if (!usable) return null
+    if (!point || point.x < usable.left || point.x > usable.right || point.y < usable.top || point.y > usable.bottom) {
+      point = { x: (usable.left + usable.right) / 2, y: (usable.top + usable.bottom) / 2 }
+    }
+  }
+  if (!point) return null
+  return map.mapPasteDestinationAt(point, target ?? canvasRoot.value?.ownerDocument.elementFromPoint(point.x, point.y))
+}
+
+function onMapClipboardEvent(event: ClipboardEvent): void {
+  const target = event.target
+  if (event.defaultPrevented || props.annotationDraft || props.keyboardOwnedOverlayOpen
+    || !continuousWardenMapRef.value || !(target instanceof Element)
+    || !target.closest('svg.continuous-warden-map-svg')
+    || target.closest('input, textarea, select, [contenteditable]:not([contenteditable="false"]), [role="slider"], .orbit-edit-control')
+    || !target.ownerDocument.getSelection()?.isCollapsed) return
+  if (isAnnotationMode(props.mode)) {
+    const id = target.closest('[data-annotation-id]')?.getAttribute('data-annotation-id')
+    emit('map-clipboard', event, id ? { kind: 'annotations', ids: [id] } : null)
+    return
+  }
+  const item = publicationTargetAt(target)?.target
+  const routeObjectId = target.closest('[data-route-object-id]')?.getAttribute('data-route-object-id')
+  const objectId = routeObjectId ?? (item?.kind === 'object' ? item.id : null)
+  const selection = item?.kind === 'system' ? { kind: 'zone', id: item.id } as const
+    : objectId ? { kind: 'objects', ids: [objectId] } as const : null
+  emit('map-clipboard', event, selection)
+}
 const currentClusterMap = () => props.continuousMap ? continuousWardenMapRef.value : clusterMapRef.value
 const currentMap = () => props.activeView === 'cluster' ? currentClusterMap() : systemMapRef.value
 
@@ -978,7 +1026,8 @@ function continuousObjectSelectionTarget(target: EventTarget | null): string | n
   if (!(target instanceof Element) || props.activeView !== 'cluster' || !props.continuousMap
     || props.mode !== 'select' || hasMapAddIntent() || props.moveTargeting || props.clusterMoveTargeting
     || props.standaloneImportPlacementEnabled) return null
-  return target.closest<SVGGElement>('.continuous-warden-object[data-object-id]')?.getAttribute('data-object-id') ?? null
+  return routeObjectTargetAt(target)?.objectId
+    ?? target.closest<SVGGElement>('.continuous-warden-object[data-object-id]')?.getAttribute('data-object-id') ?? null
 }
 
 function isSelectedContinuousObjectDrag(event: PointerEvent): boolean {
@@ -1365,6 +1414,15 @@ function onMouseUpCapture(event: MouseEvent): void {
 }
 
 function onKeyDownCapture(event: KeyboardEvent): void {
+  if (event.key === 'Delete' && !event.defaultPrevented && !event.repeat && !event.isComposing
+    && !event.ctrlKey && !event.metaKey && !event.altKey && isAnnotationMode(props.mode)
+    && !props.annotationDraft && !props.annotationBusy && !props.keyboardOwnedOverlayOpen
+    && props.selectedAnnotationIds?.length && event.target instanceof SVGElement) {
+    event.preventDefault()
+    event.stopPropagation()
+    emit('delete-annotations')
+    return
+  }
   if (!event.defaultPrevented && isStandaloneImportMapKeyEvent(event)) {
     if (event.key === 'Escape') {
       dismissSearchLocator()
@@ -1804,7 +1862,21 @@ function openPublicationMenu(target: EventTarget | null, point: { x: number; y: 
     }
   }
   const candidate = publicationTargetAt(target)
-  if (!candidate) return false
+  if (!candidate) {
+    if (props.keyboardOwnedOverlayOpen || props.annotationDraft || hasMapAddIntent() || props.moveTargeting
+      || props.clusterMoveTargeting || props.systemObjectTransferMapLease || !(target instanceof Element)) return false
+    const svg = target.closest<SVGSVGElement>('svg.continuous-warden-map-svg')
+    const destination = svg && mapPasteDestinationAt(point, target)
+    if (!svg || !destination) return false
+    const mark = !isAnnotationMode(props.mode) ? target.closest<SVGElement>('[data-route-object-id]') : null
+    const id = mark?.getAttribute('data-route-object-id')
+    const lease = commands.publication.openMenu({
+      target: null, source: 'map', clientPoint: point, opener: mark ?? svg,
+      clipboard: { destination, selection: id ? { kind: 'objects', ids: [id] } : null },
+    })
+    if (lease) publicationMenuLease = lease
+    return lease !== null
+  }
   const lease = commands.publication.openMenu({
     target: candidate.target,
     clientPoint: point,
@@ -2400,6 +2472,8 @@ defineExpose({
       ?? Promise.reject(new Error('The map is not ready to export.'))
   },
   getMapImageContextSnapshot: () => continuousWardenMapRef.value?.getMapImageContextSnapshot(),
+  mapPasteDestinationAt,
+  mapCopyRouteGeometries: () => continuousWardenMapRef.value?.mapCopyRouteGeometries(),
   getImageContextKey: (scope?: MapImageScope | null) => continuousWardenMapRef.value?.getImageContextKey(scope ?? null) ?? '',
   getViewport: () => currentMap()?.getViewport() ?? { x: 0, y: 0, k: 1 },
   getMinimumZoomScale: () => props.activeView === 'cluster'

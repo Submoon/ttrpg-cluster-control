@@ -699,7 +699,10 @@ function showAllHierarchyOwner(event: MouseEvent, ownerKey: string): void {
 function objectHierarchyKey(objectId: string): string {
   if (!props.continuousMap) return `object:${objectId}`
   const owner = ownerSystemForObject(objectId)
-  return owner ? `object:${owner.id}:${objectId}` : `object:${objectId}`
+  if (owner) return `object:${owner.id}:${objectId}`
+  const route = props.workspace.cluster.routes.find(candidate =>
+    routeContentsFor(props.workspace.cluster, candidate.id)?.objects.some(object => object.id === objectId))
+  return route ? `route-object:${route.id}:${objectId}` : `object:${objectId}`
 }
 
 function ownerSystemForObject(objectId: string): StarSystem | undefined {
@@ -854,9 +857,7 @@ function selectHierarchyItem(event: TreeItemSelectEvent<HierarchyTreeItem>, item
       void commands.navigation.inspectContinuousTarget({ kind: 'system', systemId: item.system.id })
     } else if (item.kind === 'route') {
       void commands.navigation.selectRoute(item.route.id)
-    } else if (item.kind === 'object' && item.ownerRouteId !== undefined) {
-      void commands.navigation.inspectRouteObject(item.ownerRouteId, item.row.object.id)
-    } else if (item.kind === 'object' && item.ownerSystemId !== undefined) {
+    } else if (item.kind === 'object') {
       const sourceEvent = event.detail.originalEvent
       const modified = sourceEvent instanceof MouseEvent
         && (sourceEvent.shiftKey || sourceEvent.ctrlKey || sourceEvent.metaKey)
@@ -864,11 +865,13 @@ function selectHierarchyItem(event: TreeItemSelectEvent<HierarchyTreeItem>, item
         void commands.navigation.toggleObjectSelection(item.row.object.id)
         return
       }
-      void commands.navigation.inspectContinuousTarget({
-        kind: 'object',
-        systemId: item.ownerSystemId,
-        objectId: item.row.object.id,
-      })
+      if (item.ownerRouteId !== undefined) {
+        void commands.navigation.inspectRouteObject(item.ownerRouteId, item.row.object.id)
+      } else if (item.ownerSystemId !== undefined) {
+        void commands.navigation.inspectContinuousTarget({
+          kind: 'object', systemId: item.ownerSystemId, objectId: item.row.object.id,
+        })
+      }
     } else if (item.kind === 'orbit' && item.ownerSystemId !== undefined) {
       void commands.navigation.inspectContinuousTarget({
         kind: 'orbit',

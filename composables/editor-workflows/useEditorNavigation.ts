@@ -6,6 +6,7 @@ import { routeContentsFor,
   type LocalWorkspace,
   type MapDeletionPlan,
 } from '../../domain/workspace'
+import { clusterObjects } from '../../domain/workspace-location-keys'
 import type { EditorUiSelection, InspectedMapTarget, useEditorUiStore } from '../../stores/editor-ui'
 import type { EntityCommand, MapHistoryTarget, MapInteractionMode, SearchPresentationSettlement, TransitionOptions } from './types'
 import { isAnnotationMode } from './types'
@@ -212,7 +213,7 @@ export function useEditorNavigation(options: {
               && !routeObjectTargetExists(currentWorkspace, inspectedTarget.routeId, inspectedTarget.objectId)) next.inspectedTarget = null
     if (continuousMap.value && store.activeView === 'cluster') {
       const systems = currentWorkspace.cluster.systems
-      const objectIds = new Set(systems.flatMap(system => system.objects.map(object => object.id)))
+      const objectIds = new Set(clusterObjects(currentWorkspace.cluster).map(object => object.id))
       const orbitIds = new Set(systems.flatMap(system => system.orbits.map(orbit => orbit.id)))
       if (store.selectedObjectId && !objectIds.has(store.selectedObjectId)) next.selectedObjectId = null
       if (store.selectedOrbitId && !orbitIds.has(store.selectedOrbitId)) next.selectedOrbitId = null
@@ -231,7 +232,7 @@ export function useEditorNavigation(options: {
     if (!currentSystem) {
       if (continuousMap.value && store.activeView === 'cluster') {
         const currentWorkspace = workspace.value
-        const availableObjectIds = new Set(currentWorkspace?.cluster.systems.flatMap(system => system.objects.map(object => object.id)) ?? [])
+        const availableObjectIds = new Set(currentWorkspace ? clusterObjects(currentWorkspace.cluster).map(object => object.id) : [])
         setSelection({
           selectedSystemId: currentWorkspace?.cluster.systems[0]?.id ?? null,
           selectedObjectId: null,
@@ -246,7 +247,7 @@ export function useEditorNavigation(options: {
       return
     }
     if (continuousMap.value && store.activeView === 'cluster') {
-      const objects = workspace.value?.cluster.systems.flatMap(system => system.objects) ?? []
+      const objects = workspace.value ? clusterObjects(workspace.value.cluster) : []
       const objectIds = new Set(objects.map(object => object.id))
       const orbits = workspace.value?.cluster.systems.flatMap(system => system.orbits) ?? []
       const orbitIds = new Set(orbits.map(orbit => orbit.id))
@@ -467,7 +468,7 @@ export function useEditorNavigation(options: {
       clusterSelectedSystemId: null,
       inspectedClusterSystemId: null,
       selectedObjectId: null,
-      selectedObjectIds: [],
+      selectedObjectIds: [objectId],
       selectedOrbitId: null,
       selectedRouteId: null,
     })
@@ -481,6 +482,7 @@ export function useEditorNavigation(options: {
     if (target?.kind === 'route-object' && target.routeId === routeId && target.objectId === objectId) {
       if (options.beforeWorkspaceOperation && !await options.beforeWorkspaceOperation()) return false
       if (store.inspectedTarget !== target) return false
+      setSelection({ selectedObjectIds: [objectId] })
       viewport.requestPanel('inspector')
       return true
     }
@@ -526,7 +528,7 @@ export function useEditorNavigation(options: {
       : undefined
     if (!continuousSelection && !entrySystem) return false
     const availableIds = new Set(continuousSelection
-      ? currentWorkspace.cluster.systems.flatMap(system => system.objects.map(object => object.id))
+      ? clusterObjects(currentWorkspace.cluster).map(object => object.id)
       : entrySystem!.objects.map(object => object.id))
     const nextIds = [...new Set(objectIds)].filter(id => availableIds.has(id))
     const currentIds = currentObjectSelection()
@@ -535,9 +537,8 @@ export function useEditorNavigation(options: {
 
     if (continuousSelection) {
       const latestWorkspace = workspace.value
-      if (!latestWorkspace || !isCurrent() || store.activeView !== 'cluster' || store.mapMode !== entryMode
-        || latestWorkspace.id !== currentWorkspace.id || latestWorkspace.cluster.id !== clusterId
-        || nextIds.some(id => !latestWorkspace.cluster.systems.some(system => system.objects.some(object => object.id === id)))) return false
+      if (!isCurrent() || latestWorkspace !== currentWorkspace || workspace.value !== currentWorkspace
+        || store.activeView !== 'cluster' || store.mapMode !== entryMode) return false
       // Continuous-map group membership is independent from Inspector focus and keeps its draft open.
       setSelection({ selectedObjectIds: nextIds })
       storeCurrentSelection()
@@ -770,7 +771,7 @@ export function useEditorNavigation(options: {
     if (continuousMap.value && store.activeView === 'cluster'
       && (survivingObjectIds.length !== store.selectedObjectIds.length
         || next.selectedObjectId !== undefined || next.selectedSystemId !== undefined)) {
-      const liveObjectIds = new Set(currentWorkspace.cluster.systems.flatMap(system => system.objects.map(object => object.id)))
+      const liveObjectIds = new Set(clusterObjects(currentWorkspace.cluster).map(object => object.id))
       next.selectedObjectIds = store.selectedObjectIds.filter(id => liveObjectIds.has(id) && !removedObjects.has(id))
     } else if (survivingObjectIds.length !== store.selectedObjectIds.length) {
       next.selectedObjectIds = survivingObjectIds.length > 1 ? survivingObjectIds : []

@@ -11,7 +11,7 @@ import {
   type MapAnnotation,
 } from '../../domain/map-annotations'
 import { isMarkerColor } from '../../domain/marker-color'
-import { annotationOwner, updateAnnotationsById, updateOwnerAnnotations, type AnnotationOwner } from '../../domain/map-annotation-owners'
+import { annotationOwner, removeAnnotationsById, updateAnnotationsById, updateOwnerAnnotations, type AnnotationOwner } from '../../domain/map-annotation-owners'
 import type { LocalWorkspace, Point } from '../../domain/workspace'
 import { isSafeClusterScenePoint } from '../../utils/cluster-map-geometry'
 import type { WorkspaceMutationExecutor, WorkspaceMutationRequest } from './workspace-mutations'
@@ -390,19 +390,21 @@ export function useMapAnnotations(
 
   async function removeSelected(): Promise<void> {
     const current = workspace.value
-    const id = selectedId.value
+    const selection = selectedIds.value
+    const id = selection[0]
     if (!isActive() || !current || !id || draft.value || busy.value) return
     const annotation = selectedAnnotation.value
-    const owner = annotationOwner(current, id)
-    if (!annotation || !owner) return
+    const owner = selection.length === 1 ? annotationOwner(current, id) : null
+    const ids = new Set(selection)
     await commit({
+      isCurrent: () => selectedIds.value === selection && workspace.value === current,
       action: {
         kind: 'delete',
-        label: `Delete ${annotation.geometry.kind} annotation`,
+        label: annotation ? `Delete ${annotation.geometry.kind} annotation` : `Delete ${selection.length} annotations`,
         target: { kind: 'annotation', id },
-        parent: owner.kind === 'system' ? owner : { kind: 'cluster', id: current.cluster.id },
+        parent: owner?.kind === 'system' ? owner : { kind: 'cluster', id: current.cluster.id },
       },
-      prepare: next => updateOwnerAnnotations(next, owner, annotations => annotations.filter(annotation => annotation.id !== id)),
+      prepare: next => removeAnnotationsById(next, ids),
     })
   }
 
