@@ -144,7 +144,7 @@ freshTest('a Warden edits an object and moves a group onto an Orbit in Select', 
   fixture.layout.orbitRadii[destinationOrbitId] = { horizontal: 55, vertical: 40 }
   const [picker] = await Promise.all([
     page.waitForEvent('filechooser'),
-    page.getByRole('button', { name: 'Open local Jump Cluster backup', exact: true }).click(),
+    page.getByRole('button', { name: 'Restore Jump Cluster from JSON', exact: true }).click(),
   ])
   await picker.setFiles({
     name: 'group-movement-fixture.json',

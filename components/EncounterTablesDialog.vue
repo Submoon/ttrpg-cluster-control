@@ -1,8 +1,8 @@
 <template>
   <UModal
     :open="props.mode !== null && !props.suspended"
-    :title="props.mode === 'journal' ? 'Encounter journal' : 'Encounter table'"
-    :description="props.mode === 'journal' ? 'Encounters recorded for this Jump Cluster during the current session.' : props.ownerName"
+    :title="title"
+    :description="description"
     :close="false"
     :dismissible="!props.draft && !props.busy"
     :content="{ onCloseAutoFocus: restoreFocus }"
@@ -35,6 +35,9 @@
               @remove-entry="emit('remove-entry', $event)"
             />
           </form>
+          <section v-else-if="journalOpen" aria-label="Table journal">
+            <EncounterJournalRecords :records="props.records" />
+          </section>
           <template v-else-if="props.tableId">
             <div class="sticky top-0 z-10 grid gap-2 rounded-lg bg-default pb-2">
               <div class="flex items-end gap-2">
@@ -51,47 +54,41 @@
               <div class="flex flex-wrap gap-2">
                 <UButton size="sm" icon="i-lucide-dices" :disabled="!props.canRoll" @click="emit('record')">Draw at random</UButton>
                 <UButton
+                  ref="journal-trigger"
                   size="sm"
                   color="neutral"
                   variant="ghost"
                   icon="i-lucide-book-open"
-                  :aria-expanded="journalOpen"
-                  :aria-controls="journalId"
-                  @click="journalOpen = !journalOpen"
-                >{{ journalOpen ? 'Hide table journal' : 'Show table journal' }}</UButton>
+                  @click="switchJournalView(true)"
+                >Show table journal</UButton>
               </div>
-              <section v-if="!journalOpen" aria-label="Latest result" aria-live="polite" class="max-h-40 overflow-y-auto">
+              <section aria-label="Latest result" aria-live="polite" class="max-h-40 overflow-y-auto">
                 <EncounterJournalRecords v-if="props.records.length" :records="props.records.slice(0, 1)" />
               </section>
             </div>
-            <section :id="journalId" v-show="journalOpen" aria-label="Table journal" aria-live="polite">
-              <EncounterJournalRecords v-if="journalOpen" :records="props.records" />
-            </section>
-            <template v-if="!journalOpen">
-              <p v-if="!props.table?.length" class="text-sm text-muted">Add entries to choose an encounter or roll a d100.</p>
-              <template v-else>
-                <p v-if="!props.canRoll" class="text-sm text-muted">Assign d100 ranges to enable random draws.</p>
-                <ol class="divide-y divide-default rounded-lg border border-default">
-                  <li
-                    v-for="(entry, index) in props.table"
-                    :key="index"
-                    class="grid grid-cols-[auto_minmax(0,1fr)_auto] items-start gap-2 p-2"
-                  >
-                    <span class="pt-1.5 font-mono text-xs tabular-nums text-muted">
-                      {{ entry.rangeStart !== undefined && entry.rangeEnd !== undefined ? `${formatD100(entry.rangeStart)}–${formatD100(entry.rangeEnd)}` : '––' }}
-                    </span>
-                    <details v-if="entry.notes" class="group min-w-0 pt-1 [overflow-wrap:anywhere]">
-                      <summary class="flex cursor-pointer list-none items-start gap-1 text-sm font-medium [&::-webkit-details-marker]:hidden">
-                        <UIcon name="i-lucide-chevron-right" class="mt-0.5 size-4 shrink-0 text-muted group-open:rotate-90" />
-                        {{ entry.title }}
-                      </summary>
-                      <p class="ml-5 mt-1 whitespace-pre-wrap text-sm text-muted">{{ entry.notes }}</p>
-                    </details>
-                    <p v-else class="min-w-0 pt-1 pl-5 text-sm font-medium [overflow-wrap:anywhere]">{{ entry.title }}</p>
-                    <UButton size="xs" color="neutral" variant="soft" :aria-label="choiceLabel(entry.title, index)" @click="emit('record', index)">Choose</UButton>
-                  </li>
-                </ol>
-              </template>
+            <p v-if="!props.table?.length" class="text-sm text-muted">Add entries to choose an encounter or roll a d100.</p>
+            <template v-else>
+              <p v-if="!props.canRoll" class="text-sm text-muted">Assign d100 ranges to enable random draws.</p>
+              <ol class="divide-y divide-default rounded-lg border border-default">
+                <li
+                  v-for="(entry, index) in props.table"
+                  :key="index"
+                  class="grid grid-cols-[auto_minmax(0,1fr)_auto] items-start gap-2 p-2"
+                >
+                  <span class="pt-1.5 font-mono text-xs tabular-nums text-muted">
+                    {{ entry.rangeStart !== undefined && entry.rangeEnd !== undefined ? `${formatD100(entry.rangeStart)}–${formatD100(entry.rangeEnd)}` : '––' }}
+                  </span>
+                  <details v-if="entry.notes" class="group min-w-0 pt-1 [overflow-wrap:anywhere]">
+                    <summary class="flex cursor-pointer list-none items-start gap-1 text-sm font-medium [&::-webkit-details-marker]:hidden">
+                      <UIcon name="i-lucide-chevron-right" class="mt-0.5 size-4 shrink-0 text-muted group-open:rotate-90" />
+                      {{ entry.title }}
+                    </summary>
+                    <p class="ml-5 mt-1 whitespace-pre-wrap text-sm text-muted">{{ entry.notes }}</p>
+                  </details>
+                  <p v-else class="min-w-0 pt-1 pl-5 text-sm font-medium [overflow-wrap:anywhere]">{{ entry.title }}</p>
+                  <UButton size="xs" color="neutral" variant="soft" :aria-label="choiceLabel(entry.title, index)" @click="emit('record', index)">Choose</UButton>
+                </li>
+              </ol>
             </template>
           </template>
           <p v-else class="text-sm text-muted">This element has no encounter tables.</p>
@@ -108,7 +105,8 @@
         <UButton v-else type="submit" :form="formId" :loading="props.busy">Save table</UButton>
       </template>
       <template v-else>
-        <template v-if="props.mode === 'table'">
+        <UButton v-if="journalOpen" color="neutral" variant="soft" icon="i-lucide-arrow-left" @click="switchJournalView(false)">Back to table</UButton>
+        <template v-else-if="props.mode === 'table'">
           <UButton v-if="props.tableId" color="error" variant="ghost" @click="emit('begin-removal')">Remove table</UButton>
           <UButton v-if="props.tableId" @click="emit('begin-edit')">Edit table</UButton>
           <UButton v-else @click="emit('begin-create')">Create table</UButton>
@@ -159,9 +157,19 @@ const emit = defineEmits<{
 }>()
 
 const formId = useId()
-const journalId = useId()
 const viewStart = useTemplateRef<HTMLElement>('view-start')
+const journalTrigger = useTemplateRef<{ $el: HTMLElement }>('journal-trigger')
 const journalOpen = ref(false)
+let tableScrollTop = 0
+const title = computed(() => {
+  if (props.mode === 'journal') return 'Encounter journal'
+  return journalOpen.value ? 'Table journal' : 'Encounter table'
+})
+const description = computed(() => {
+  if (props.mode === 'journal') return 'Encounters recorded for this Jump Cluster during the current session.'
+  const tableName = journalOpen.value ? props.tables.find(table => table.id === props.tableId)?.name : undefined
+  return tableName ? `${props.ownerName} · ${tableName}` : props.ownerName
+})
 const tableOptions = computed(() => props.tables.map(table => ({ label: table.name, value: table.id })))
 const repeatedTitles = computed(() => {
   const seen = new Set<string>()
@@ -175,6 +183,18 @@ const repeatedTitles = computed(() => {
 
 function choiceLabel(title: string, index: number): string {
   return repeatedTitles.value.has(title) ? `Choose ${title} (entry ${index + 1})` : `Choose ${title}`
+}
+
+function switchJournalView(open: boolean): void {
+  const scrollBody = viewStart.value?.parentElement
+  if (open) tableScrollTop = scrollBody?.scrollTop ?? 0
+  journalOpen.value = open
+  void nextTick(() => {
+    if (props.mode !== 'table' || journalOpen.value !== open) return
+    if (scrollBody) scrollBody.scrollTop = open ? 0 : tableScrollTop
+    const target = open ? viewStart.value : journalTrigger.value?.$el
+    target?.focus({ preventScroll: true })
+  })
 }
 
 function restoreFocus(event: Event): void {
