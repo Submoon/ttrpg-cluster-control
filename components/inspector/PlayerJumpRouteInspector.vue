@@ -14,7 +14,7 @@
         </div>
       </dl>
     </div>
-    <footer class="player-jump-route-inspector-footer" aria-label="Jump Route actions">
+    <footer v-if="props.showCenter" class="player-jump-route-inspector-footer" aria-label="Jump Route actions">
       <UButton block class="w-full justify-center" color="primary" aria-label="Center selected Jump Route" @click="emit('center')">
         Center route
       </UButton>
@@ -25,7 +25,7 @@
 <script setup lang="ts">
 import type { PlayerContinuousRouteDescriptor } from '../../utils/player-continuous-route-projection'
 
-const props = defineProps<{ route: PlayerContinuousRouteDescriptor }>()
+const props = withDefaults(defineProps<{ route: PlayerContinuousRouteDescriptor; showCenter?: boolean }>(), { showCenter: true })
 const emit = defineEmits<{ center: [] }>()
 </script>
 
