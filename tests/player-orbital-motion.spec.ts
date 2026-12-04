@@ -30,18 +30,18 @@ test('playback applies speed changes to future motion and keeps the selected spe
       expect(playback.elapsedMs.value).toBe(2000)
 
       time += 100
-      playback.setSpeed(2)
+      playback.setSpeed(4)
       expect(playback.elapsedMs.value).toBe(2000)
       advance(1000)
-      expect(playback.elapsedMs.value).toBe(4100)
+      expect(playback.elapsedMs.value).toBe(6100)
 
       playback.pause()
       playback.setSpeed(0.25)
       advance(2000)
-      expect(playback.elapsedMs.value).toBe(4100)
+      expect(playback.elapsedMs.value).toBe(6100)
       playback.play()
       advance(1000)
-      expect(playback.elapsedMs.value).toBe(4350)
+      expect(playback.elapsedMs.value).toBe(6350)
 
       playback.reset()
       expect(playback.elapsedMs.value).toBe(0)
