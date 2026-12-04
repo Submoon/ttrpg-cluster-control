@@ -3,15 +3,14 @@
     <header class="player-presentation-bar">
       <h1>{{ screen?.document.title ?? 'Player presentation' }}</h1>
       <div class="player-presentation-controls">
-        <UButton
+        <USwitch
           v-if="screen"
+          v-model="freeNavigation"
+          label="Free navigation"
+          color="primary"
           size="sm"
-          color="neutral"
-          :variant="freeNavigation ? 'soft' : 'ghost'"
-          :aria-pressed="freeNavigation"
-          icon="i-lucide-hand"
-          @click="freeNavigation = !freeNavigation"
-        >Free navigation</UButton>
+          checked-icon="i-lucide-check"
+        />
         <UButton
           v-if="fullscreenAvailable"
           size="sm"
@@ -34,9 +33,9 @@
       :selected-route-id="screen.highlightedRouteId"
       :dimmed-object-ids="noDimmedObjects"
       :dimmed-branch-objects="noDimmedBranches"
-      :orbital-playback-enabled="false"
       :navigation-enabled="freeNavigation"
       :inspection-enabled="false"
+      hide-revealed-zone-markers
       workspace-presentation
       preserve-viewport-on-document-change
     />
@@ -52,7 +51,8 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef } from 
 import PlayerContinuousMap from '../components/PlayerContinuousMap.vue'
 import { PlayerDocumentError, restoreLivePlayerDocument } from '../domain/player-codec'
 import type { PlayerClusterDocument } from '../domain/player-projection'
-import { readPresentationMessage, readPresentationTarget, sendPresentationMessage } from '../utils/player-presentation-messages'
+import { samePlayerContent } from '../domain/player-projection-comparison'
+import { readPresentationCue, readPresentationMessage, sendPresentationMessage } from '../utils/player-presentation-messages'
 
 useHead({ title: 'Player presentation · TTRPG Cluster Control' })
 
@@ -128,23 +128,22 @@ async function receive(event: MessageEvent<unknown>): Promise<void> {
   displayError.value = ''
   const current = screen.value
   if (current?.session !== message.session) freeNavigation.value = false
+  // A framing cue can repeat the current projection. Keep its identity so it leaves playback alone.
+  if (current?.session === message.session && samePlayerContent(current.document, publicDocument)) {
+    publicDocument = current.document
+  }
   const next = {
     session: message.session,
     document: publicDocument,
     highlightedRouteId: publicDocument.routes.find(route => route.id === message.highlightedRouteId)?.id ?? null,
   }
   screen.value = next
-  const target = readPresentationTarget(message.target)
+  const target = readPresentationCue(message.target)
   if (!target) return
 
   await nextTick()
   if (screen.value !== next || !map.value) return
-  if (target.kind === 'zone') map.value.centerSystem(target.id, publicDocument)
-  else if (target.kind === 'route') map.value.centerRoute(target.id, publicDocument)
-  else if (target.kind === 'zone-object') map.value.centerObject(target.id, target.objectId, publicDocument)
-  else if (target.kind === 'branch-object') {
-    map.value.centerBranch(target.id, publicDocument, { kind: 'object', id: target.objectId })
-  }
+  map.value.framePresentation(target, publicDocument)
 }
 
 function updateFullscreen(): void {
@@ -192,6 +191,7 @@ async function toggleFullscreen(): Promise<void> {
 
 .player-presentation-controls {
   display: flex;
+  align-items: center;
   flex-wrap: wrap;
   gap: .25rem;
 }

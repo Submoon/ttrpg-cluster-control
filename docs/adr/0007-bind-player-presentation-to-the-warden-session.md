@@ -12,8 +12,8 @@ The presentation is bound to the Warden session and the Jump Cluster for which i
 ## What the table sees
 
 - On each opening, the presentation starts at the Jump Cluster overview with no highlight. Publication updates preserve the camera. A withdrawn Zone disappears along with the details it previously exposed, and a route highlight clears if its route leaves the public document.
-- An explicit command from the Warden frames a published Zone or object, or frames and highlights a published Jump Route. The command keeps keyboard focus in the editor. A route highlight lasts until the next presentation command or until the route is withdrawn.
-- Free navigation is an optional control in the presentation window. It lets the person at that screen pan and zoom. A Warden command applies a one-time framing there, after which local navigation remains available.
+- Frame on view shares the Warden's visible world rectangle, including when nothing is selected. The presentation fits the entire rectangle when the screens have different proportions. Frame on element frames a published Zone or object, or frames and highlights a published Jump Route. Both commands keep keyboard focus in the editor and animate the camera unless the browser requests reduced motion. A route highlight lasts until the next presentation command or until the route is withdrawn.
+- Free navigation is a switch in the presentation window. It lets the person at that screen pan and zoom. A Warden command applies a one-time framing there, after which local navigation remains available. Orbital playback on the second screen uses the published map and continues through framing cues.
 - Switching Jump Clusters or closing the Warden editor clears the presentation. The window shows a waiting screen until the Warden starts a presentation again. Closing or hiding the presentation leaves the Warden's editing session usable.
 
 Design baseline `origin/main` at `d4b8fe5397265ed29593bba9a4cf0e24301694fb`.

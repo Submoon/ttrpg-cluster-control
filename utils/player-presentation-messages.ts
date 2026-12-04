@@ -1,8 +1,11 @@
 import type { PlayerClusterDocument } from '../domain/player-projection'
+import { normalizeSvgViewportRect, type SvgViewportRect } from './map-zoom'
 
 export type PresentationTarget =
   | { kind: 'zone' | 'route'; id: string }
   | { kind: 'zone-object' | 'branch-object'; id: string; objectId: string }
+
+export type PresentationCue = PresentationTarget | { kind: 'view'; bounds: SvgViewportRect }
 
 type PresentationMessage =
   | { type: 'ready' | 'waiting' }
@@ -11,7 +14,7 @@ type PresentationMessage =
     session: number
     document: PlayerClusterDocument
     highlightedRouteId: string | null
-    target: PresentationTarget | null
+    target: PresentationCue | null
   }
 
 const CHANNEL = 'ttrpg-cluster-control:player-presentation:1'
@@ -26,7 +29,13 @@ export function sendPresentationMessage(peer: Window, message: PresentationMessa
   peer.postMessage({ ...message, channel: CHANNEL }, window.location.origin)
 }
 
-export function readPresentationTarget(value: unknown): PresentationTarget | null {
+export function readPresentationCue(value: unknown): PresentationCue | null {
+  if (isRecord(value) && value.kind === 'view' && isRecord(value.bounds)) {
+    const { x, y, width, height } = value.bounds
+    if (typeof x !== 'number' || typeof y !== 'number' || typeof width !== 'number' || typeof height !== 'number') return null
+    const bounds = normalizeSvgViewportRect({ x, y, width, height })
+    return bounds ? { kind: 'view', bounds } : null
+  }
   if (!isRecord(value) || typeof value.id !== 'string') return null
   const { kind, id } = value
   if (kind === 'zone' || kind === 'route') return { kind, id }

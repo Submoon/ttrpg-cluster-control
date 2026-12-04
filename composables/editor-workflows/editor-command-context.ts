@@ -13,6 +13,7 @@ export interface EditorCommandContext {
     inspectRouteObject(routeId: string, objectId: string): Promise<boolean>
     selectObject(objectId: string, openInspector?: boolean): Promise<void>
     replaceObjectSelection(objectIds: readonly string[], isCurrent?: () => boolean): Promise<boolean>
+    clearMapSelection(): boolean
     toggleObjectSelection(objectId: string): Promise<void>
     clearObjectSelectionForMove(expectedObjectIds: readonly string[]): boolean
     selectOrbit(orbitId: string, openInspector?: boolean): Promise<void>

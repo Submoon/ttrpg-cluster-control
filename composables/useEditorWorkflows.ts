@@ -239,6 +239,7 @@ export function useEditorWorkflows(options: EditorWorkflowsOptions) {
     viewport,
     entity: { ...entity, isEntityCommandBlocked },
     route,
+    isRouteObjectEditing: () => routeObject.session.value !== null,
     editorError,
     beforeWorkspaceOperation,
   })
@@ -884,6 +885,7 @@ export function useEditorWorkflows(options: EditorWorkflowsOptions) {
       inspectRouteObject: navigation.inspectRouteObject,
       selectObject: navigation.selectObject,
       replaceObjectSelection: navigation.replaceObjectSelection,
+      clearMapSelection: navigation.clearMapSelection,
       toggleObjectSelection: navigation.toggleObjectSelection,
       clearObjectSelectionForMove: navigation.clearObjectSelectionForMove,
       selectOrbit: navigation.selectOrbit,

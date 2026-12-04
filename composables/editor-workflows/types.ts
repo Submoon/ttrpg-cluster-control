@@ -329,6 +329,8 @@ export interface MapNavigationHandle extends MapImageExporter {
   mapPasteDestinationAt?(client?: Point, target?: EventTarget | null): MapPasteDestination | null
   mapCopyRouteGeometries?(): ReadonlyMap<string, ContinuousMapRouteGeometry> | undefined
   getMapImageContextSnapshot?(): MapImageContextSnapshot | undefined
+  /** Reads the unobstructed Cluster view in world coordinates for an explicit presentation cue. */
+  getPresentationView?(): SvgViewportRect | undefined
   /** Focuses the current SVG so a map-based placement can use keyboard targeting. */
   focusMap?(): void
   getViewport(): MapViewport

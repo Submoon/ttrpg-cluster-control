@@ -1,6 +1,6 @@
 /** Owns one independent D3 camera for a continuous public player map. */
 import { computed, onBeforeUnmount, onMounted, ref, watch, type Ref } from 'vue'
-import { select, zoom, zoomIdentity, type ZoomBehavior } from 'd3'
+import { easeCubicInOut, interpolateZoom, select, zoom, zoomIdentity, type ZoomBehavior } from 'd3'
 import type { PlayerUsableRectReader } from '../utils/player-inspection'
 import { fitPlayerContinuousTarget } from '../utils/player-continuous-map-layout'
 import {
@@ -57,6 +57,7 @@ export function usePlayerContinuousMapViewport(options: PlayerContinuousMapViewp
   let wheelFrame: number | undefined
   let pendingWheelCamera: MapViewport | undefined
   let applyingCamera = false
+  let cameraFlight: number | undefined
 
   onMounted(() => {
     attachZoom()
@@ -74,6 +75,7 @@ export function usePlayerContinuousMapViewport(options: PlayerContinuousMapViewp
 
   onBeforeUnmount(() => {
     disposed = true
+    cancelCameraFlight()
     resizeObserver?.disconnect()
     detachInput()
   })
@@ -85,6 +87,7 @@ export function usePlayerContinuousMapViewport(options: PlayerContinuousMapViewp
       measureSvg()
       if (!cameraInitialized.value) fitPlayerMap()
     } else {
+      cancelCameraFlight()
       detachInput()
     }
   }, { flush: 'sync' })
@@ -103,6 +106,7 @@ export function usePlayerContinuousMapViewport(options: PlayerContinuousMapViewp
         .touchable(() => true)
         .on('zoom.player', function (event) {
           if (disposed || !acceptsInput.value || options.element.value !== this || !this.isConnected) return
+          if (!applyingCamera && event.sourceEvent) cancelCameraFlight()
           const next = { x: event.transform.x, y: event.transform.y, k: event.transform.k }
           if (!applyingCamera && event.sourceEvent?.type === 'wheel') {
             pendingWheelCamera = next
@@ -146,6 +150,11 @@ export function usePlayerContinuousMapViewport(options: PlayerContinuousMapViewp
     if (wheelFrame !== undefined) cancelAnimationFrame(wheelFrame)
     wheelFrame = undefined
     pendingWheelCamera = undefined
+  }
+
+  function cancelCameraFlight(): void {
+    if (cameraFlight !== undefined) cancelAnimationFrame(cameraFlight)
+    cameraFlight = undefined
   }
 
   function startMousePan(event: PointerEvent): void {
@@ -194,6 +203,7 @@ export function usePlayerContinuousMapViewport(options: PlayerContinuousMapViewp
         // The owned window listeners still finish a contact when capture is unavailable.
       }
     }
+    cancelCameraFlight()
     event.preventDefault()
     const matrix = pan.element.getScreenCTM()
     if (!matrix) {
@@ -321,26 +331,73 @@ export function usePlayerContinuousMapViewport(options: PlayerContinuousMapViewp
     bounds: SvgViewportRect,
     preferredScale?: number,
     requiredScale = minimumScale.value,
+    animated = false,
   ): boolean {
-    if (disposed || !options.active.value) return false
+    const fitted = resolveFrame(bounds, preferredScale, requiredScale)
+    return fitted ? setViewport(fitted, animated) : false
+  }
+
+  function resolveFrame(
+    bounds: SvgViewportRect,
+    preferredScale?: number,
+    requiredScale = minimumScale.value,
+  ): MapViewport | undefined {
+    if (disposed || !options.active.value) return undefined
     const viewport = usableViewportRect()
-    if (!viewport) return false
+    if (!viewport) return undefined
     updateMinimumScale(viewport)
-    const fitted = fitPlayerContinuousTarget(bounds, viewport, minimumScale.value, preferredScale, requiredScale)
-    if (!fitted) return false
-    applyCamera(fitted)
-    cameraInitialized.value = true
-    return true
+    return fitPlayerContinuousTarget(bounds, viewport, minimumScale.value, preferredScale, requiredScale)
   }
 
   /** Applies a camera calculated by a pure viewport solver through the mounted D3 camera. */
-  function setViewport(next: MapViewport): boolean {
+  function setViewport(next: MapViewport, animated = false): boolean {
     if (disposed || !options.active.value) return false
     updateMinimumScale()
     const bounded = clampMapViewport(next, minimumScale.value)
     if (!bounded) return false
-    applyCamera(bounded)
+    cancelCameraFlight()
+    if (!animated || !flyTo(bounded)) applyCamera(bounded)
     cameraInitialized.value = true
+    return true
+  }
+
+  function frameView(bounds: SvgViewportRect): boolean {
+    const viewport = usableViewportRect()
+    if (!viewport) return false
+    const fitted = fitMapViewport(bounds, viewport, Number.MIN_VALUE, 0)
+    if (!fitted) return false
+    // The Warden may deliberately share a wider scene than the public chart would fit on its own.
+    minimumScale.value = Math.min(minimumScale.value, fitted.k)
+    return setViewport(fitted, true)
+  }
+
+  function flyTo(destination: MapViewport): boolean {
+    const viewport = usableViewportRect()
+    const motionPreference = window.matchMedia('(prefers-reduced-motion: reduce)')
+    if (!viewport || motionPreference.matches || (
+      camera.value.x === destination.x && camera.value.y === destination.y && camera.value.k === destination.k
+    )) return false
+    const cx = viewport.x + viewport.width / 2
+    const cy = viewport.y + viewport.height / 2
+    const span = Math.max(viewport.width, viewport.height)
+    const view = ({ x, y, k }: MapViewport): [number, number, number] => [(cx - x) / k, (cy - y) / k, span / k]
+    const interpolate = interpolateZoom(view(camera.value), view(destination))
+    if (!Number.isFinite(interpolate.duration)) return false
+    const duration = Math.max(280, Math.min(850, Math.abs(interpolate.duration)))
+    const started = performance.now()
+    const advance = (time: number) => {
+      cameraFlight = undefined
+      const progress = Math.max(0, (time - started) / duration)
+      if (progress >= 1 || motionPreference.matches) {
+        applyCamera(destination)
+        return
+      }
+      const [x, y, width] = interpolate(easeCubicInOut(progress))
+      const k = Math.min(MAP_ZOOM_MAX_SCALE, Math.max(minimumScale.value, span / width))
+      applyCamera({ x: cx - x * k, y: cy - y * k, k })
+      cameraFlight = requestAnimationFrame(advance)
+    }
+    cameraFlight = requestAnimationFrame(advance)
     return true
   }
 
@@ -351,6 +408,7 @@ export function usePlayerContinuousMapViewport(options: PlayerContinuousMapViewp
     updateMinimumScale(viewport, true)
     const fitted = fitMapViewport(options.contentBounds.value, viewport, minimumScale.value)
     if (!fitted) return false
+    cancelCameraFlight()
     applyCamera(fitted)
     cameraInitialized.value = true
     return true
@@ -360,12 +418,14 @@ export function usePlayerContinuousMapViewport(options: PlayerContinuousMapViewp
     if (disposed || !acceptsInput.value || !Number.isFinite(factor) || factor <= 0) return
     const element = options.element.value
     if (!element || !zoomBehavior) return
+    cancelCameraFlight()
     options.onManualCameraInteraction?.()
     select(element).call(zoomBehavior.scaleBy, factor)
   }
 
   function panBy(horizontal: number, vertical: number): void {
     if (disposed || !acceptsInput.value || !Number.isFinite(horizontal) || !Number.isFinite(vertical)) return
+    cancelCameraFlight()
     options.onManualCameraInteraction?.()
     applyCamera({
       x: camera.value.x + horizontal,
@@ -402,14 +462,17 @@ export function usePlayerContinuousMapViewport(options: PlayerContinuousMapViewp
     camera,
     canZoomIn,
     canZoomOut,
+    cancelCameraFlight,
     fitPlayerMap,
     focusMap,
     frameBounds,
+    frameView,
     getUsableViewportRect: usableViewportRect,
     handleMapKeydown,
     measureSvg,
     minimumScale,
     panBy,
+    resolveFrame,
     sceneTransform,
     setViewport,
     svgPixelScale,
