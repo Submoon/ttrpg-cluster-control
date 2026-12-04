@@ -210,8 +210,10 @@ presentationTest('the second screen can consult published details and browse the
   await presentationMenu(page).click()
   await page.getByRole('menuitem', { name: 'Frame on element' }).click()
   const marker = map.getByRole('button', { name: 'Inspect Iria', exact: true })
-  await expect(marker).toBeInViewport()
-  await marker.click()
+  // The SVG group also bounds the offset caption. Click the marker's painted hit area.
+  const markerTarget = marker.locator('.player-continuous-object-hit-target')
+  await expect(markerTarget).toBeInViewport()
+  await markerTarget.click({ timeout: 5_000 })
   await expect(panel.getByRole('heading', { name: 'Iria', exact: true })).toBeVisible()
   await panel.getByRole('button', { name: 'Show hierarchy' }).click()
   const iria = panel.getByRole('treeitem', { name: /^Iria,/ })
