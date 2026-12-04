@@ -5,6 +5,7 @@ const turn = 2 * Math.PI
 const segments = 128
 const angleStep = turn / segments
 
+/** Only moving geometry is present. Renderers keep the saved pose for other IDs. */
 export interface OrbitalFrame {
   positions: ReadonlyMap<string, Point>
   centers: ReadonlyMap<string, Point>
@@ -81,12 +82,33 @@ export function prepareOrbitalMotion(map: { objects: readonly OrbitalObject[]; o
   }
   if (!advances.size) return undefined
 
+  // Resolve which hosted branches can shift once, before sampling playback frames.
+  const movingCenters = new Map<string, boolean>()
+  function centerMoves(orbit: OrbitalTrack): boolean {
+    const known = movingCenters.get(orbit.id)
+    if (known !== undefined) return known
+    const host = orbit.hostId === null ? undefined : objects.get(orbit.hostId)
+    const moves = !!host && objectMoves(host)
+    movingCenters.set(orbit.id, moves)
+    return moves
+  }
+
+  function objectMoves(object: OrbitalObject): boolean {
+    if (advances.has(object.id)) return true
+    const orbit = object.placement.kind === 'orbit' && orbits.get(object.placement.orbitId)
+    return !!orbit && centerMoves(orbit)
+  }
+
+  const animatedObjects = map.objects.filter(objectMoves)
+  const animatedOrbits = map.orbits.filter(centerMoves)
+
   function frameAt(elapsedMs: number): OrbitalFrame {
     const positions = new Map<string, Point>()
     const centers = new Map<string, Point>()
     if (!(elapsedMs > 0) || !Number.isFinite(elapsedMs)) return { positions, centers }
 
     function centerOf(orbit: OrbitalTrack): Point {
+      if (!movingCenters.get(orbit.id)) return orbit.center
       const cached = centers.get(orbit.id)
       if (cached) return cached
       const host = orbit.hostId === null ? undefined : objects.get(orbit.hostId)
@@ -116,8 +138,8 @@ export function prepareOrbitalMotion(map: { objects: readonly OrbitalObject[]; o
       return point
     }
 
-    for (const object of map.objects) positionOf(object)
-    for (const orbit of map.orbits) centerOf(orbit)
+    for (const object of animatedObjects) positionOf(object)
+    for (const orbit of animatedOrbits) centerOf(orbit)
     return { positions, centers }
   }
 
