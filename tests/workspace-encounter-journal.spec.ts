@@ -59,7 +59,22 @@ test('a Warden prepares a Zone encounter and consults a session-only journal', a
   await table.getByRole('button', { name: 'Draw at random', exact: true }).click()
   await expect(latest).toContainText('Rolled 99')
   await expect(latest).toContainText('No encounter')
+  // Sample the outgoing dialog on rendered frames so a short flash fails the test.
+  await table.evaluate(dialog => {
+    const root = document.documentElement
+    root.dataset.encounterJournalFlash = 'absent'
+    function sampleFrame(): void {
+      if (!dialog.isConnected) return
+      const sessionResults = dialog.querySelector('[aria-label="Session results"]')
+      if (sessionResults?.getClientRects().length) root.dataset.encounterJournalFlash = 'visible'
+      requestAnimationFrame(sampleFrame)
+    }
+    requestAnimationFrame(sampleFrame)
+  })
   await table.getByRole('button', { name: 'Close', exact: true }).click()
+  await expect(table).toBeHidden()
+  await expect(page.locator('html')).toHaveAttribute('data-encounter-journal-flash', 'absent')
+  await expect(encounterAction).toBeFocused()
 
   const encounterJournalAction = page.getByRole('button', { name: 'Encounter journal', exact: true })
   const historyAction = page.getByRole('button', { name: 'History', exact: true })

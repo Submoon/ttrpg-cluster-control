@@ -5,6 +5,7 @@
     :description="description"
     :close="false"
     :dismissible="!props.draft && !props.busy"
+    :transition="false"
     :content="{ onCloseAutoFocus: restoreFocus }"
     :ui="{ content: 'max-h-[calc(100dvh-1rem)]', body: 'min-h-0 overflow-y-auto', footer: 'shrink-0 flex-wrap justify-end' }"
     @update:open="!$event && emit('close')"
@@ -93,7 +94,7 @@
           </template>
           <p v-else class="text-sm text-muted">This element has no encounter tables.</p>
         </template>
-        <section v-else aria-label="Session results">
+        <section v-else-if="props.mode === 'journal'" aria-label="Session results">
           <EncounterJournalRecords :records="props.records" show-table />
         </section>
       </div>
