@@ -2187,7 +2187,7 @@ function handleSystemViewportChange(viewport: MapViewport): void {
   emitViewport(viewport)
 }
 
-function measureUnobstructedClientRect(): ClientRectBounds | undefined {
+function measureUnobstructedClientRect(includePaintedInertPanels = false): ClientRectBounds | undefined {
   const svg = canvasRoot.value?.querySelector<SVGSVGElement>('svg')
   if (!svg) return undefined
   const svgBounds = svg.getBoundingClientRect()
@@ -2213,7 +2213,7 @@ function measureUnobstructedClientRect(): ClientRectBounds | undefined {
   if (feedback && dashboard.contains(feedback) && !feedback.hasAttribute('data-map-obstruction')) markerNodes.add(feedback)
 
   const obstructions = [...markerNodes]
-    .filter(isVisibleObstruction)
+    .filter(element => isVisibleObstruction(element, includePaintedInertPanels))
     .map(element => element.getBoundingClientRect())
     .filter(isUsableClientRect)
     .map(rect => ({ left: rect.left, top: rect.top, right: rect.right, bottom: rect.bottom }))
@@ -2221,9 +2221,9 @@ function measureUnobstructedClientRect(): ClientRectBounds | undefined {
   return usableClientRect
 }
 
-function measureUnobstructedViewport(): SvgViewportRect | undefined {
+function measureUnobstructedViewport(includePaintedInertPanels = false): SvgViewportRect | undefined {
   const svg = canvasRoot.value?.querySelector<SVGSVGElement>('svg')
-  const usableClientRect = measureUnobstructedClientRect()
+  const usableClientRect = measureUnobstructedClientRect(includePaintedInertPanels)
   return svg && usableClientRect ? clientRectToSvgViewportRect(svg, usableClientRect) : undefined
 }
 
@@ -2332,8 +2332,9 @@ function isUsableClientRect(rect: Pick<DOMRect, 'left' | 'top' | 'right' | 'bott
     && rect.width > 0 && rect.height > 0
 }
 
-function isVisibleObstruction(element: Element): boolean {
-  if (!element.isConnected || element.closest('[inert]') || element.closest('[aria-hidden="true"]')) return false
+function isVisibleObstruction(element: Element, includePaintedInertPanels: boolean): boolean {
+  if (!element.isConnected) return false
+  if (!includePaintedInertPanels && element.closest('[inert], [aria-hidden="true"]')) return false
   if (element.matches('.workspace-map-files-content') && element.closest('[data-state="closed"]')) return false
   if (element.getClientRects().length === 0) return false
   const style = window.getComputedStyle(element)
@@ -2479,7 +2480,8 @@ defineExpose({
   getMapImageContextSnapshot: () => continuousWardenMapRef.value?.getMapImageContextSnapshot(),
   getPresentationView: () => {
     const map = continuousWardenMapRef.value
-    const viewport = map && measureUnobstructedViewport()
+    // The open presentation menu temporarily makes the still-painted editor panels inert.
+    const viewport = map && measureUnobstructedViewport(true)
     return map && viewport ? mapViewBounds(map.getViewport(), viewport) : undefined
   },
   mapPasteDestinationAt,

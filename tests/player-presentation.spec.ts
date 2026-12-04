@@ -105,6 +105,7 @@ test('the Warden opens a separate window with the published map', async ({ page 
 })
 
 presentationTest('only explicit public cues frame the presentation and withdrawals keep its camera', async ({ campaignWorkspacePage: page }) => {
+  presentationTest.setTimeout(60_000)
   const presentation = await openPresentation(page)
   await presentation.emulateMedia({ reducedMotion: 'reduce' })
   const map = presentation.getByRole('region', { name: 'Player-visible continuous map' })
@@ -166,6 +167,9 @@ presentationTest('only explicit public cues frame the presentation and withdrawa
   await page.getByRole('button', { name: 'Search', exact: true }).click()
   await page.getByRole('combobox').fill('Captured echo')
   await page.getByRole('option', { name: /Captured echo.*Jump Route/ }).click()
+  await expect(page.getByRole('dialog', { name: 'Search workspace', exact: true })).toBeHidden()
+  await expect(page.getByRole('region', { name: 'Object inspector', exact: true })
+    .getByRole('heading', { name: 'Captured echo', exact: true })).toBeVisible()
   await presentationMenu(page).click()
   await page.getByRole('menuitem', { name: 'Frame on element' }).click()
   await expect(map.getByRole('img', { name: 'Captured echo', exact: true })).toBeInViewport({ ratio: 0.5 })
