@@ -11,6 +11,7 @@ import {
   selectDraftPublication,
   setJsonFile,
 } from './helpers'
+import { workspaceWithRouteObjects } from './support/route-objects-fixture'
 
 function campaignForPresentation() {
   const workspace = restoreJumpClusterBackup(campaignBaseline)
@@ -20,12 +21,21 @@ function campaignForPresentation() {
   vesper!.objects[1]!.publication = 'revealed'
   vesper!.objects[1]!.description = 'Private Warden notes for the presentation test'
   vesper!.objects[2]!.publication = 'hidden'
-  workspace.cluster.routes[0]!.playerShared = true
+  const route = workspace.cluster.routes[0]!
+  route.playerShared = true
+  const { root, occupant, orbit } = workspaceWithRouteObjects()
+  workspace.cluster.routeContents[route.id] = {
+    objects: [
+      { ...root, publication: 'revealed', placement: { kind: 'route', progression: 0.9 } },
+      { ...occupant, publication: 'revealed' },
+    ],
+    orbits: [orbit],
+  }
   return exportJumpCluster(workspace)
 }
 
 const presentationTest = preparedCampaignTest.extend({
-  campaignInput: [campaignForPresentation(), { scope: 'worker', option: true }],
+  campaignInput: [campaignForPresentation(), { scope: 'worker' }],
   campaignViewport: { width: 1440, height: 900 },
 })
 
@@ -107,6 +117,13 @@ presentationTest('only explicit public cues frame the presentation and withdrawa
   await expect(map.locator('.cluster-route')).toHaveCount(1)
   await expect(map.locator('.cluster-route.is-selected')).toHaveCount(0)
   await expect(camera).toHaveAttribute('data-camera-transform', framedRoute)
+
+  await page.getByRole('button', { name: 'Search', exact: true }).click()
+  await page.getByRole('combobox').fill('Captured echo')
+  await page.getByRole('option', { name: /Captured echo.*Jump Route/ }).click()
+  await presentationMenu(page).click()
+  await page.getByRole('menuitem', { name: 'Frame for players' }).click()
+  await expect(map.getByRole('img', { name: 'Captured echo', exact: true })).toBeInViewport({ ratio: 0.5 })
 })
 
 test('a relaunched presentation starts with fresh controls and clears when the editor closes', async ({ page }) => {

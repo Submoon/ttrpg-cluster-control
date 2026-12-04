@@ -892,8 +892,8 @@ function centerBranch(branchId: string, expectedDocument: PlayerClusterDocument,
   if (!props.active || props.document !== expectedDocument) return false
   const branch = props.document.routeBranches.find(branch => branch.id === branchId)
   if (!branch) return false
-  const projectBranch = () => projectPlayerRouteBranch(branch, displayedRouteCurves.value, frameFor(branchId))
-  const geometry = projectBranch()
+  const orbitalFrame = frameFor(branchId)
+  const geometry = projectPlayerRouteBranch(branch, displayedRouteCurves.value, orbitalFrame)
   if (!geometry) return false
   const bounds = target ? playerRouteBranchTargetBounds(geometry, target) : playerRouteBranchBounds(geometry)
   if (!bounds) return false
@@ -904,8 +904,10 @@ function centerBranch(branchId: string, expectedDocument: PlayerClusterDocument,
   const framed = frameBounds(bounds, camera.value.k, detailScale)
   if (!framed || branch.anchor.kind !== 'route') return framed
 
-  // Semantic zoom can move the route endpoints and the branch anchored between them.
-  const updatedGeometry = projectBranch()
+  // Use the resulting scale rather than the route layer's rendered or interpolated curve.
+  const routeId = branch.anchor.routeId
+  const curve = routeGeometryAt(routeId, camera.value.k)
+  const updatedGeometry = curve && projectPlayerRouteBranch(branch, new Map([[routeId, curve]]), orbitalFrame)
   if (!updatedGeometry) return false
   const updatedBounds = target ? playerRouteBranchTargetBounds(updatedGeometry, target) : playerRouteBranchBounds(updatedGeometry)
   return updatedBounds ? frameBounds(updatedBounds, camera.value.k, detailScale) : false
