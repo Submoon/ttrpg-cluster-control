@@ -1,6 +1,6 @@
 <template>
   <div
-    class="app-shell flex min-h-screen flex-col px-[clamp(1rem,3.5vw,3.5rem)] max-[760px]:px-3"
+    class="app-shell flex min-h-screen flex-col"
     :class="{ 'map-workspace-shell': workspace && (activeView === 'cluster' || selectedSystem) }"
   >
     <WorkspaceHeader v-if="!workspace" :workspace="workspace" show-privacy-link />
@@ -8,7 +8,7 @@
       <span v-if="toastAnnouncement" :key="toastAnnouncement.id">{{ toastAnnouncement.text }}</span>
     </div>
 
-    <main id="workspace-main" ref="workspaceMain" tabindex="-1" class="main-content mx-auto flex w-full max-w-[1720px] flex-1 flex-col self-center pb-8 pt-[clamp(1rem,2.1vw,1.75rem)]">
+    <main id="workspace-main" ref="workspaceMain" tabindex="-1" class="main-content mx-auto flex w-full max-w-[1720px] flex-1 flex-col self-center px-[clamp(1rem,3.5vw,3.5rem)] pb-8 pt-[clamp(1rem,2.1vw,1.75rem)] max-[760px]:px-3">
       <p v-if="cloudBackupMessage && !googleDriveBackupDialogOpen" class="feedback m-0 break-words" role="status">
         {{ cloudBackupMessage }}
       </p>
@@ -76,7 +76,7 @@
           :route-session-active="!chartEditing && activeView === 'cluster' && routeSession !== null"
           :compact-modal-open="compactPanelPresentationOpen"
           :compact-panel="compactPanel"
-          :overlay-open="chartNamesDialogOpen || fieldDefinitionDialogOpen || headerFilesOpen || mobileMenuOpen || recoveryDetailsOpen || historyCapacityRequest !== null || historyOpen || playerPreviewOpen || preparedDiscoveriesEntry !== null || searchOpen || mapTypeFiltersOpen || helpOpen || publicationMenuRequest !== null || annotationMenuPoint !== null || creationChooserOpen || continuousObjectOwnerChooserOpen || continuousObjectOtherTypeOpen || routeTransferReview !== null || catalogueTransferForm !== null"
+          :overlay-open="chartNamesDialogOpen || fieldDefinitionDialogOpen || headerFilesOpen || mobileMenuOpen || recoveryDetailsOpen || historyCapacityRequest !== null || historyOpen || playerPreviewOpen || preparedDiscoveriesEntry !== null || encounterDialog !== null || searchOpen || mapTypeFiltersOpen || helpOpen || publicationMenuRequest !== null || annotationMenuPoint !== null || creationChooserOpen || continuousObjectOwnerChooserOpen || continuousObjectOtherTypeOpen || routeTransferReview !== null || catalogueTransferForm !== null"
           :is-compact-viewport="isCompactViewport"
           @close-panel="closePanel"
         >
@@ -201,6 +201,20 @@
               @cancel-system-move="cancelSystemMovePreview"
             >
               <template #history>
+                <UTooltip text="Encounter journal">
+                  <UButton
+                    class="workspace-control workspace-map-icon-control"
+                    color="neutral"
+                    variant="outline"
+                    size="sm"
+                    aria-label="Encounter journal"
+                    aria-haspopup="dialog"
+                    :aria-expanded="encounterDialog?.kind === 'journal'"
+                    @click="encounters.open({ kind: 'journal' }, $event.currentTarget)"
+                  >
+                    <UIcon name="i-lucide-book-open" aria-hidden="true" />
+                  </UButton>
+                </UTooltip>
                 <WorkspaceHistoryControls
                   v-model:open="historyOpen"
                   :status="historyStatus"
@@ -727,6 +741,7 @@
               :export-error="exportError"
               :system-transfer-session="systemTransferSession"
               @hide="closePanel('inspector')"
+              @open-encounter-table="(target, opener) => encounters.open({ kind: 'table', target }, opener)"
               @request-object-edit="beginObjectEdit"
               @object-focus-request-consumed="acknowledgeObjectInspectorFocusRequest"
               @resume-entity-session="resumeEntitySession"
@@ -882,6 +897,32 @@
       @resolve-transition="resolveChartTransitionChoice"
     />
 
+    <EncounterTablesDialog
+      :mode="encounterDialog?.kind ?? null"
+      :opener="encounters.opener.value"
+      :fallback-focus-target="workspaceMain"
+      :owner-name="encounters.ownerName.value"
+      :tables="encounters.tables.value"
+      :table-id="encounters.savedTable.value?.id"
+      :table="encounters.table.value"
+      :can-roll="encounters.canRoll.value"
+      :records="encounters.records.value"
+      :draft="encounters.draft.value"
+      :busy="encounters.busy.value"
+      :error="encounters.error.value"
+      :suspended="historyCapacityRequest !== null"
+      @record="encounters.record"
+      @close="encounters.close"
+      @select-table="encounters.selectTable"
+      @begin-create="encounters.beginCreate"
+      @begin-edit="encounters.beginEdit"
+      @set-table-name="encounters.setTableName"
+      @begin-removal="encounters.beginRemoval"
+      @add-entry="encounters.addEntry"
+      @remove-entry="encounters.removeEntry"
+      @cancel-edit="encounters.cancelEdit"
+      @save="encounters.save"
+    />
     <PreparedDiscoveriesDialog
       v-if="workspace"
       :entry="preparedDiscoveriesEntry"
@@ -933,6 +974,7 @@ import {
   type OwnedContinuousObjectAddRequest,
 } from '../utils/continuous-map-editing'
 import type { WorkspaceHistoryTraversalContext } from '../composables/editor-workflows/workspace-mutations'
+import { useEncounterTables } from '../composables/editor-workflows/useEncounterTables'
 import { provideEditorCommands } from '../composables/editor-workflows/editor-command-context'
 import type { DiscoveryMenuDestination, EntityContextTarget, MapContextMenuRequest, PreparedDiscoveriesEntry } from '../composables/editor-workflows/publication-types'
 import { orbitBranchObjects } from '../utils/map-hierarchy'
@@ -950,6 +992,7 @@ import { useDropboxBackup } from '../composables/useDropboxBackup'
 import { useDropboxRestore } from '../composables/useDropboxRestore'
 import { useDropboxSignIn } from '../composables/useDropboxSignIn'
 import { useGoogleDriveRestore } from '../composables/useGoogleDriveRestore'
+import { workspaceRestoreLabels } from '../utils/workspace-restore-labels'
 import { useGoogleDriveSignIn } from '../composables/useGoogleDriveSignIn'
 import type { ContinuousPlayerImageScope } from '../utils/continuous-player-image-export'
 import type { MapImageFormat, MapImagePalette } from '../utils/map-image-export'
@@ -1311,6 +1354,14 @@ const workflows = useEditorWorkflows({
   }),
 })
 const { navigation, inspector, charts, fields, cluster, placement, mapControls, feedback, adjustments, search, filterCriteria, transfer } = workflows
+const encounters = useEncounterTables({
+  workspace,
+  hydrationState,
+  mutations,
+  resolveTransition: charts.resolveTransition,
+  routeSummary: wardenRouteSummary,
+})
+const encounterDialog = encounters.dialog
 const routeTransferReview = transfer.routeReview
 const catalogueTransferForm = shallowRef<{
   source: CatalogueTransferSource
@@ -2993,7 +3044,7 @@ const cloudRestoreItems = computed<DropdownMenuItem[]>(() => {
     || (googleDriveRestore.state.value === 'authorizing' ? 'Signing in to Google Drive…' : '')
     || (googleDriveRestore.busy.value ? 'Loading Google Drive backups…' : '')
   const items: DropdownMenuItem[] = [{
-    label: 'Restore Jump Cluster from Google Drive',
+    label: workspaceRestoreLabels.googleDrive,
     description: restoreStatus || undefined,
     icon: 'i-lucide-cloud-download',
     googleDrive: true,
@@ -3002,7 +3053,7 @@ const cloudRestoreItems = computed<DropdownMenuItem[]>(() => {
       workspaceMapChrome.value?.mapFilesTriggerElement() ?? null,
     ),
   }, {
-    label: 'Restore Jump Cluster from Dropbox',
+    label: workspaceRestoreLabels.dropbox,
     description: dropboxRestore.message.value || dropboxSignIn.message.value || undefined,
     icon: 'i-lucide-cloud-download',
     disabled: dropboxRestoreBlocked.value || dropboxRestore.busy.value
@@ -3165,6 +3216,7 @@ publicationFocusRestoreAllowed = request => !(
   || chartNamesDialogOpen.value
   || playerPreviewOpen.value
   || preparedDiscoveriesEntry.value !== null
+  || encounterDialog.value !== null
   || fieldDefinitionDialogOpen.value
   || headerFilesOpen.value
   || recoveryDetailsOpen.value
@@ -3293,6 +3345,7 @@ const workspaceSurfaceAvailable = computed(() => workspace.value !== null
   && !chartNamesDialogOpen.value
   && !playerPreviewOpen.value
   && preparedDiscoveriesEntry.value === null
+  && encounterDialog.value === null
   && !fieldDefinitionDialogOpen.value
   && !headerFilesOpen.value
   && !recoveryDetailsOpen.value
@@ -3388,7 +3441,7 @@ readEditorHistoryBlockReason = () => {
   if (helpOpen.value) return 'Close Help before using Undo or Redo.'
   if (searchOpen.value) return 'Close Search before using Undo or Redo.'
   if (mapTypeFiltersOpen.value) return 'Close Filters before using Undo or Redo.'
-  if (chartNamesDialogOpen.value || playerPreviewOpen.value || preparedDiscoveriesEntry.value !== null || fieldDefinitionDialogOpen.value || headerFilesOpen.value
+  if (chartNamesDialogOpen.value || playerPreviewOpen.value || preparedDiscoveriesEntry.value !== null || encounterDialog.value !== null || fieldDefinitionDialogOpen.value || headerFilesOpen.value
     || recoveryDetailsOpen.value || creationChooserOpen.value || continuousObjectOwnerChooserOpen.value || continuousObjectOtherTypeOpen.value || compactPanelOpen.value) {
     return 'Close the open panel or dialog before using Undo or Redo.'
   }

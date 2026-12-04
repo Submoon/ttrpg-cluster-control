@@ -45,7 +45,11 @@
         @discard-route-session="emit('discard-route-session', $event)"
         @delete-route="emit('delete-route')"
         @clear-error="emit('clear-error')"
-      />
+      >
+        <template v-if="encounterTarget" #before-edit>
+          <EncounterTableAction @open="openEncounterTable" />
+        </template>
+      </JumpRouteInspector>
     </div>
     <div v-else-if="props.selectedSystem || props.routeObjectContext" class="map-inspector-system-content">
       <div
@@ -95,7 +99,11 @@
           @export-current-json="emit('export-current-json')"
           @system-transfer-intent="emit('system-transfer-intent', $event)"
           @place-catalogue-object="(destination, opener) => emit('place-catalogue-object', destination, opener)"
-        />
+        >
+          <template v-if="encounterTarget" #before-edit>
+            <EncounterTableAction @open="openEncounterTable" />
+          </template>
+        </MapObjectInspector>
       </div>
       <div v-else-if="props.selectedOrbit" class="map-inspector-entity-content">
         <OrbitInspector
@@ -139,7 +147,11 @@
           :publication-busy="props.publicationBusy"
           :has-chart-name-draft="props.hasChartNameDraft"
           :saving="props.saving"
-        />
+        >
+          <template v-if="encounterTarget" #before-edit>
+            <EncounterTableAction @open="openEncounterTable" />
+          </template>
+        </ChartDetailsPanel>
       </div>
     </div>
     </template>
@@ -153,6 +165,7 @@
  */
 import { computed, watch } from 'vue'
 import type { RouteObjectInspectorSession } from '../composables/editor-workflows/useRouteObjectInspectorSession'
+import type { EncounterTarget } from '../domain/workspace-encounters'
 import type { EntityInspectorSession, ObjectInspectorFocusRequest } from '../composables/editor-workflows/types'
 import type { SaveState } from '../composables/editor-workflows/types'
 import type { RouteDraftField, RouteInspectorSession } from '../composables/editor-workflows/useRouteInspectorSession'
@@ -169,6 +182,7 @@ import type {
   RouteContents,
 } from '../domain/workspace'
 import ChartDetailsPanel from './inspector/ChartDetailsPanel.vue'
+import EncounterTableAction from './inspector/EncounterTableAction.vue'
 import JumpRouteInspector from './inspector/JumpRouteInspector.vue'
 import MapObjectInspector from './inspector/MapObjectInspector.vue'
 import OrbitInspector from './inspector/OrbitInspector.vue'
@@ -210,8 +224,24 @@ const props = defineProps<{
 
 const zoneObject = computed(() => props.selectedSystem?.objects.find(object => object.id === props.selectedObject?.id))
 
+const encounterTarget = computed<EncounterTarget | null>(() => {
+  if (props.routeSession || props.routeObjectSession || props.entitySession || props.selectedObjectCount > 1) return null
+  if (props.mode === 'cluster' && !props.routeObjectContext) {
+    if (props.selectedRoute) return { kind: 'route', id: props.selectedRoute.id }
+    return props.inspectedClusterSystem ? { kind: 'system', id: props.inspectedClusterSystem.id } : null
+  }
+  if (props.selectedObject) return { kind: 'object', id: props.selectedObject.id }
+  if (props.selectedOrbit || props.routeObjectContext || !props.selectedSystem) return null
+  return { kind: 'system', id: props.selectedSystem.id }
+})
+
+function openEncounterTable(opener: EventTarget | null): void {
+  if (encounterTarget.value) emit('open-encounter-table', encounterTarget.value, opener)
+}
+
 const emit = defineEmits<{
   hide: []
+  'open-encounter-table': [target: EncounterTarget, opener: EventTarget | null]
   'request-object-edit': []
   'stage-route-object-discovery': [opener: EventTarget | null]
   'object-focus-request-consumed': [requestId: number]

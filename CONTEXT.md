@@ -8,7 +8,7 @@ This context defines the language for the Warden's schematic maps of Jump Cluste
 A schematic network of named Zones and the Jump Routes between them.
 
 **Jump Cluster backup**:
-A complete snapshot of a Warden's Jump Cluster, including GM notes, the saved map layout, player publication settings, prepared discoveries, and any last generated player document. Restoring it makes that Jump Cluster the active map.
+A complete snapshot of a Warden's Jump Cluster, including GM notes, the saved map layout, player publication settings, prepared discoveries, encounter tables, and any last generated player document. Restoring it makes that Jump Cluster the active map.
 
 **Zone**:
 A named local map within a Jump Cluster, containing catalogue objects and Orbits. It may represent a star system or a place without stars, and may be empty while being prepared.
@@ -63,6 +63,12 @@ The Warden's choice of how a location is presented to players: Hidden, Unknown p
 
 **Prepared discovery**:
 A named set of pending visibility changes that the Warden can review and apply together at a moment in play.
+
+**Encounter table**:
+A named Warden-only list of possible encounters for a context within a Zone, a Jump Route, or a single catalogue object, including an object on a Jump Route. Each element can have several tables. Each entry has a short title, space for the Warden's notes, and an inclusive d100 range from 00 to 99.
+
+**Encounter journal**:
+A Warden-only record of the encounters chosen manually or drawn at random during the current Jump Cluster session. It can be consulted from an encounter table or across the Jump Cluster.
 
 **Player share title**:
 A player-facing chart title chosen independently of the Warden's Jump Cluster name.
