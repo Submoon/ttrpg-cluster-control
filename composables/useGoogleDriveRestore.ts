@@ -6,6 +6,7 @@ import { GoogleDriveCancelledError } from '../utils/google-drive-auth'
 import { deleteGoogleDriveBackup, GoogleDriveApiError, isGoogleDriveBackupName, listGoogleDriveBackups, readGoogleDriveFile } from '../utils/google-drive-api'
 import type { GoogleDriveBackupFile } from '../utils/google-drive-api'
 import { downloadBlob, jsonDownloadFilename } from '../utils/browser-download'
+import { workspaceRestoreLabels } from '../utils/workspace-restore-labels'
 
 export interface GoogleDriveRestoreFile {
   id: string
@@ -98,7 +99,7 @@ export function useGoogleDriveRestore(
   const canCancel = computed(() => state.value !== 'idle' && state.value !== 'deleting')
   const canLoadMore = computed(() => state.value === 'choosing' && Boolean(nextPageToken.value))
   const canRefresh = computed(() => state.value === 'choosing' && refreshRequired.value)
-  const buttonLabel = computed(() => busy.value ? 'Opening from Google Drive…' : 'Open from Google Drive')
+  const buttonLabel = computed(() => busy.value ? 'Loading Google Drive backups…' : workspaceRestoreLabels.googleDrive)
 
   function isCurrent(operation: number, signal?: AbortSignal): boolean {
     return activeOperation === operation && !activeAbortController?.signal.aborted && !signal?.aborted

@@ -9,7 +9,7 @@
       :loading="props.controller.busy.value && !dialogOpen"
       @click="activateFromTrigger"
     >
-      Restore Jump Cluster from Dropbox
+      {{ workspaceRestoreLabels.dropbox }}
     </UButton>
   </div>
 
@@ -128,6 +128,7 @@
 import { computed, nextTick, ref, watch } from 'vue'
 import { ToastProvider, ToastViewport } from 'reka-ui'
 import type { DropboxRestoreBackup, DropboxRestoreController } from '../composables/useDropboxRestore'
+import { workspaceRestoreLabels } from '../utils/workspace-restore-labels'
 import { createDialogFocusTarget, restoreDialogFocus } from '../utils/dialog-focus'
 import { isDropboxDatedBackupName } from '../utils/dropbox-backup-snapshot'
 

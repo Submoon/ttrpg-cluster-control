@@ -79,6 +79,7 @@
         </div>
       </div>
       <footer class="jump-route-details-footer" aria-label="Jump Route actions">
+        <slot name="before-edit" />
         <UButton block class="w-full justify-center" color="primary" :disabled="props.saving" aria-label="Edit Jump Route" @click="emit('request-route-edit', selectedRoute.id)">
           Edit
         </UButton>
@@ -96,7 +97,11 @@
     :has-chart-name-draft="props.hasChartNameDraft"
     :editor-error="props.editorError"
     :saving="props.saving"
-  />
+  >
+    <template #before-edit>
+      <slot name="before-edit" />
+    </template>
+  </ChartDetailsPanel>
 
   <section v-else-if="props.session" class="route-session-inspector" aria-label="Jump Route editor">
     <header class="route-session-header">
@@ -586,9 +591,9 @@ function updateToPoint(value: unknown): void {
 }
 
 .jump-route-details-footer {
-  display: flex;
+  display: grid;
   flex: 0 0 auto;
-  justify-content: flex-end;
+  gap: .45rem;
   border-top: 1px solid var(--line-soft);
   background: var(--panel-bg);
   padding: 0.65rem 0.9rem max(0.65rem, env(safe-area-inset-bottom, 0px));

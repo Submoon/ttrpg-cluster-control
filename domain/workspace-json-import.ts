@@ -3,6 +3,7 @@
  */
 import { customFieldApplicabilityTargetKey, nativePlayerFieldIds } from './workspace-model'
 import { annotationKindName, cloneAnnotationGeometry } from './map-annotations'
+import { copyEncounterTableData } from './encounter-tables'
 import type {
   CustomFieldApplicabilityTarget,
   CustomFieldDefinition,
@@ -377,6 +378,7 @@ function remapImportedSystem(
   return {
     ...system,
     id: ids.get(system.id)!,
+    ...copyEncounterTableData(system),
     annotations: system.annotations.map(annotation => ({
       ...annotation,
       id: ids.get(annotation.id)!,
@@ -386,6 +388,7 @@ function remapImportedSystem(
       const copy: SystemObject = {
         ...object,
         id: ids.get(object.id)!,
+        ...copyEncounterTableData(object),
         locationKey: replacementKeys.get(object.id) ?? object.locationKey,
         placement: object.placement.kind === 'orbit'
           ? { kind: 'orbit', orbitId: ids.get(object.placement.orbitId)! }
@@ -674,6 +677,7 @@ export function prepareJsonImport(
       ? {
           id: ids.get(route.id)!,
           ...(route.name !== undefined ? { name: route.name } : {}),
+          ...copyEncounterTableData(route),
           jumpLevel: route.jumpLevel,
           fromSystemId: ids.get(route.fromSystemId)!,
           fromPointId: route.fromPointId === null ? null : ids.get(route.fromPointId)!,
@@ -685,6 +689,7 @@ export function prepareJsonImport(
       : {
           id: ids.get(route.id)!,
           ...(route.name !== undefined ? { name: route.name } : {}),
+          ...copyEncounterTableData(route),
           jumpLevel: route.jumpLevel,
           fromSystemId: ids.get(route.fromSystemId)!,
           fromPointId: route.fromPointId === null ? null : ids.get(route.fromPointId)!,

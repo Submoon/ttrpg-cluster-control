@@ -41,7 +41,7 @@
           :loading="restoreLoading"
           @click="openLocalBackupPicker"
         >
-          {{ restoreLoading ? 'Opening backup...' : 'Open local Jump Cluster backup' }}
+          {{ restoreLoading ? 'Reading JSON backup…' : workspaceRestoreLabels.json }}
         </UButton>
         <UButton
           class="secondary-button launch-action"
@@ -155,7 +155,7 @@
               :loading="restoreLoading"
               @click="openLocalBackupPicker"
             >
-              {{ restoreLoading ? 'Opening backup...' : 'Open local Jump Cluster backup' }}
+              {{ restoreLoading ? 'Reading JSON backup…' : workspaceRestoreLabels.json }}
             </UButton>
             <slot name="restore-actions" />
           </div>
@@ -187,6 +187,7 @@
 
 <script setup lang="ts">
 import { useTemplateRef } from 'vue'
+import { workspaceRestoreLabels } from '../utils/workspace-restore-labels'
 
 /**
  * Presents workspace loading and creation states without owning hydration or persistence.

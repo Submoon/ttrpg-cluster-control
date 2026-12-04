@@ -7,6 +7,8 @@ import {
   type CustomFieldApplicabilityTarget,
   type CustomFieldDefinition,
   type CustomFieldValue,
+  type EncounterEntry,
+  type EncounterTable,
   type JumpRoute,
   type ObjectFamily,
   type ObjectFieldSettings,
@@ -18,8 +20,32 @@ import {
   type RouteObject,
 } from './workspace-model'
 import { isMarkerColor } from './marker-color'
+import { encounterRangeError, isUnrangedEncounterTable } from './encounter-ranges'
 
 export const maxNameLength = 80
+
+function isEncounterEntries(value: unknown): value is EncounterEntry[] {
+  return isArrayOf(value, (entry): entry is EncounterEntry =>
+    isRecord(entry)
+    && typeof entry.title === 'string'
+    && entry.title.length > 0 && entry.title.length <= maxNameLength
+    && entry.title === entry.title.trim()
+    && typeof entry.notes === 'string')
+    && (isUnrangedEncounterTable(value) || encounterRangeError(value) === null)
+}
+
+export function hasValidEncounterTables(owner: Record<string, unknown>): boolean {
+  if (owner.encounterTables === undefined) {
+    return owner.encounterTable === undefined || isEncounterEntries(owner.encounterTable)
+  }
+  const tables = owner.encounterTables
+  return owner.encounterTable === undefined
+    && isArrayOf(tables, (table): table is EncounterTable =>
+      isRecord(table) && typeof table.id === 'string' && table.id.trim().length > 0
+      && typeof table.name === 'string' && table.name.length > 0 && table.name.length <= maxNameLength
+      && table.name === table.name.trim() && isEncounterEntries(table.entries))
+    && new Set(tables.map(table => table.id)).size === tables.length
+}
 
 /**
  * Trims required text and enforces an optional maximum length.
@@ -237,6 +263,7 @@ function isCatalogueObject(value: unknown): value is CatalogueObject {
     || value.name !== value.name.trim()
     || value.name.length > maxNameLength
     || typeof value.description !== 'string'
+    || !hasValidEncounterTables(value)
     || typeof value.playerText !== 'string'
     || !isArrayOf(value.playerFieldMasks, (mask): mask is string => typeof mask === 'string' && mask.length > 0)
     || new Set(value.playerFieldMasks).size !== value.playerFieldMasks.length
@@ -337,6 +364,7 @@ export function isJumpRoute(value: unknown): value is JumpRoute {
     !isRecord(value)
     || typeof value.id !== 'string'
     || !value.id
+    || !hasValidEncounterTables(value)
     || (value.name !== undefined && (
       typeof value.name !== 'string'
       || !value.name.trim()

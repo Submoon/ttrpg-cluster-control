@@ -241,6 +241,8 @@ export function updateJumpRoute(
   return {
     id: route.id,
     ...(route.name !== undefined ? { name: route.name } : {}),
+    ...(route.encounterTable !== undefined && { encounterTable: route.encounterTable }),
+    ...(route.encounterTables !== undefined && { encounterTables: route.encounterTables }),
     ...jumpRouteDetails(cluster, input),
     playerShared: input.playerShared ?? route.playerShared,
   }

@@ -20,7 +20,20 @@ test('the product root creates and resumes a saved local workspace @preview-smok
   await page.goto('/')
   await waitForWorkspaceStartup(page)
   await expect(page.getByRole('heading', { name: 'Give the unknown a name.' })).toBeVisible()
-  await expect(page.getByRole('banner').getByRole('link', { name: 'Privacy policy' })).toBeVisible()
+  const banner = page.getByRole('banner')
+  await expect(banner.getByRole('link', { name: 'Privacy policy' })).toBeVisible()
+  const initialViewport = page.viewportSize()!
+  for (const viewport of [initialViewport, { width: 390, height: 740 }]) {
+    await page.setViewportSize(viewport)
+    await expect.poll(() => banner.evaluate(element => {
+      const { left, right } = element.getBoundingClientRect()
+      return Math.abs(left) < 1 && Math.abs(right - document.documentElement.clientWidth) < 1
+    })).toBe(true)
+    for (const source of ['JSON', 'Dropbox', 'Google Drive']) {
+      await expect(page.getByRole('button', { name: `Restore Jump Cluster from ${source}`, exact: true })).toBeVisible()
+    }
+  }
+  await page.setViewportSize(initialViewport)
   await page.getByLabel('Jump Cluster').fill('Halcyon Spur')
   await page.getByLabel('First Zone').fill('Lark')
   await page.getByRole('button', { name: 'Create local workspace' }).click()
