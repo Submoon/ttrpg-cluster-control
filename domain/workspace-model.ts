@@ -96,11 +96,23 @@ export interface EncounterEntry {
   rangeEnd?: number
 }
 
+export interface EncounterTable {
+  id: string
+  name: string
+  entries: EncounterEntry[]
+}
+
+export interface EncounterTableData {
+  /** Single-table shape accepted from earlier Warden files. */
+  encounterTable?: EncounterEntry[]
+  encounterTables?: EncounterTable[]
+}
+
 /**
  * Catalogue entity with stable ID/key, domain values, and either system-level or Orbit placement.
  * A Jump Point's optional physical Station link is separate from logical route endpoints.
  */
-export interface SystemObject<P extends CataloguePlacement = ObjectPlacement> {
+export interface SystemObject<P extends CataloguePlacement = ObjectPlacement> extends EncounterTableData {
   id: string
   publication: PublicationMode
   /** Only true keeps the object's orbital placement fixed during player playback. */
@@ -114,7 +126,6 @@ export interface SystemObject<P extends CataloguePlacement = ObjectPlacement> {
   legacyLocationKey?: { objectId: string; key: string }
   name: string
   description: string
-  encounterTable?: EncounterEntry[]
   playerText: string
   playerFieldMasks: string[]
   placement: P
@@ -152,10 +163,9 @@ export type JumpRouteEndpoint = {
 /**
  * A route connects distinct known systems, optionally through local Jump Points, or ends at an unresolved exit.
  */
-export type JumpRoute = {
+export type JumpRoute = EncounterTableData & {
   id: string
   name?: string
-  encounterTable?: EncounterEntry[]
   jumpLevel: number
   fromSystemId: string
   fromPointId: string | null
@@ -176,10 +186,9 @@ export type JumpRouteInput = {
   | { toSystemId: null; toPointId: null; unresolvedExit: string }
 )
 
-export interface StarSystem {
+export interface StarSystem extends EncounterTableData {
   id: string
   name: string
-  encounterTable?: EncounterEntry[]
   publication: PublicationMode
   objects: SystemObject[]
   orbits: Orbit[]

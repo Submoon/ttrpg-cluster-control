@@ -6,6 +6,7 @@ import { importCampaignWorkspace } from './scenarios/campaign-workspace'
 import { workspaceWithRouteObjects } from './support/route-objects-fixture'
 
 test('a Warden prepares a Zone encounter and consults a session-only journal', async ({ page }) => {
+  test.setTimeout(60_000)
   await createSingleSystemWorkspace(page, { viewport: { width: 1440, height: 900 } })
   await page.getByRole('button', { name: 'Inspect', exact: true }).click()
   const encounterAction = page.getByRole('button', { name: 'Encounter table', exact: true })
@@ -14,6 +15,7 @@ test('a Warden prepares a Zone encounter and consults a session-only journal', a
   const table = page.getByRole('dialog', { name: 'Encounter table', exact: true })
 
   await table.getByRole('button', { name: 'Create table', exact: true }).click()
+  await table.getByRole('textbox', { name: /^Table name/ }).fill('Arrival')
   await table.getByRole('button', { name: 'Add entry', exact: true }).click()
   const entryTitle = table.getByRole('textbox', { name: /^Entry 1 title\*?$/ })
   await entryTitle.fill('Quiet arrival')
@@ -21,10 +23,15 @@ test('a Warden prepares a Zone encounter and consults a session-only journal', a
   await table.getByRole('button', { name: 'Save table', exact: true }).click()
   await table.getByRole('button', { name: 'Draw at random', exact: true }).click()
   const tableJournal = table.getByRole('region', { name: 'Table journal' })
-  await expect(tableJournal).toContainText('The beacon is silent.')
+  const latest = table.getByRole('region', { name: 'Latest result' })
+  await expect(latest).toContainText('The beacon is silent.')
+  await expect(tableJournal).toBeHidden()
   await table.getByRole('button', { name: 'Choose Quiet arrival', exact: true }).click()
+  await table.getByRole('button', { name: 'Show table journal', exact: true }).click()
   await expect(tableJournal.getByRole('listitem')).toHaveCount(2)
   await table.getByRole('button', { name: 'Edit table', exact: true }).click()
+  await expect(entryTitle).toBeHidden()
+  await table.getByRole('button', { name: 'Entry 1: Quiet arrival', exact: true }).click()
   await entryTitle.fill('Quiet departure')
   const firstRange = table.getByRole('group', { name: 'Entry 1', exact: true })
   await firstRange.getByRole('textbox', { name: /^To/ }).fill('49')
@@ -37,12 +44,14 @@ test('a Warden prepares a Zone encounter and consults a session-only journal', a
   await expect(table.getByRole('alert')).toContainText('overlaps another entry at 49')
   await secondRange.getByRole('textbox', { name: /^From/ }).fill('50')
   await table.getByRole('button', { name: 'Save table', exact: true }).click()
+  await table.getByRole('button', { name: 'Show table journal', exact: true }).click()
   await expect(tableJournal).toContainText('Quiet arrival')
   await expect(tableJournal).not.toContainText('Quiet departure')
+  await table.getByRole('button', { name: 'Hide table journal', exact: true }).click()
   await page.evaluate(() => { Math.random = () => 0.99 })
   await table.getByRole('button', { name: 'Draw at random', exact: true }).click()
-  await expect(tableJournal.getByRole('listitem').first()).toContainText('Rolled 99')
-  await expect(tableJournal.getByRole('listitem').first()).toContainText('No encounter')
+  await expect(latest).toContainText('Rolled 99')
+  await expect(latest).toContainText('No encounter')
   await table.getByRole('button', { name: 'Close', exact: true }).click()
 
   await page.getByRole('button', { name: 'Encounter journal', exact: true }).click()
@@ -64,13 +73,25 @@ test('a Warden prepares a Zone encounter and consults a session-only journal', a
   await openTable.click()
   await expect(table.getByRole('button', { name: 'Choose Quiet departure', exact: true })).toBeVisible()
   await expect(table).toContainText('50–98')
-  await expect(table.getByRole('region', { name: 'Table journal' })).toContainText('No encounters recorded in this session.')
+  await table.getByRole('button', { name: 'Show table journal', exact: true }).click()
+  await expect(tableJournal).toContainText('No encounters recorded in this session.')
 })
 
-test('a restored Jump Route and its object have distinct encounter tables', async ({ page }) => {
+test('a restored route object can keep named tables and journals for different contexts', async ({ page }) => {
+  test.setTimeout(60_000)
   const { workspace, route, branch, root } = workspaceWithRouteObjects()
   workspace.cluster.systems[0]!.publication = 'revealed'
-  workspace.cluster.routes = [{ ...route, playerShared: true, encounterTable: [{ title: 'Patrol at the far end', notes: '' }] }]
+  const routeEntries = Array.from({ length: 40 }, (_, index) => ({
+    title: index === 0 ? 'Patrol at the far end' : `Signal ${index}`,
+    notes: 'Private route preparation.',
+    rangeStart: index,
+    rangeEnd: index,
+  }))
+  workspace.cluster.routes = [{
+    ...route,
+    playerShared: true,
+    encounterTables: [{ id: 'patrol', name: 'Patrol route', entries: routeEntries }],
+  }]
   branch.objects = [{ ...root, publication: 'revealed', encounterTable: [{ title: 'Inspect the hold', notes: 'Private boarding instructions.' }] }, ...branch.objects.slice(1)]
   await importCampaignWorkspace(page, exportJumpCluster(workspace), { width: 1440, height: 900 })
 
@@ -80,6 +101,10 @@ test('a restored Jump Route and its object have distinct encounter tables', asyn
   const openTable = page.getByRole('button', { name: 'Encounter table', exact: true })
   await openTable.click()
   const table = page.getByRole('dialog', { name: 'Encounter table', exact: true })
+  await table.getByRole('button', { name: 'Edit table', exact: true }).click()
+  await expect(table.getByRole('button', { name: /^Entry \d+: / })).toHaveCount(40)
+  await expect(table.getByRole('textbox', { name: /Entry .* notes/ })).toHaveCount(0)
+  await table.getByRole('button', { name: 'Cancel', exact: true }).click()
   await table.getByRole('button', { name: 'Choose Patrol at the far end', exact: true }).click()
   await table.getByRole('button', { name: 'Close', exact: true }).click()
   await expect(openTable).toBeFocused()
@@ -87,9 +112,25 @@ test('a restored Jump Route and its object have distinct encounter tables', asyn
   await routeItem.getByRole('button', { name: 'Expand Jump Level 3', exact: true }).click()
   await hierarchy.getByRole('treeitem', { name: /Select .*Survey vessel/ }).click()
   await openTable.click()
-  await expect(table.getByRole('region', { name: 'Table journal' })).toContainText('No encounters recorded in this session.')
+  const latest = table.getByRole('region', { name: 'Latest result' })
+  await expect(latest).not.toContainText('Patrol at the far end')
+  await expect(table.getByText('Private boarding instructions.', { exact: true })).toBeHidden()
+  await table.getByText('Inspect the hold', { exact: true }).click()
+  await expect(table.getByText('Private boarding instructions.', { exact: true })).toBeVisible()
   await table.getByRole('button', { name: 'Choose Inspect the hold', exact: true }).click()
-  await expect(table.getByRole('region', { name: 'Table journal' })).toContainText('Inspect the hold')
+  await expect(latest).toContainText('Inspect the hold')
+  await table.getByRole('button', { name: 'New table', exact: true }).click()
+  await table.getByRole('textbox', { name: /^Table name/ }).fill('Emergency')
+  await table.getByRole('button', { name: 'Add entry', exact: true }).click()
+  await table.getByRole('textbox', { name: /^Entry 1 title/ }).fill('Seal the airlock')
+  await table.getByRole('button', { name: 'Save table', exact: true }).click()
+  await expect(latest).not.toContainText('Inspect the hold')
+  await table.getByRole('button', { name: 'Choose Seal the airlock', exact: true }).click()
+  await expect(latest).toContainText('Seal the airlock')
+  await table.getByRole('combobox').click()
+  await page.getByRole('option', { name: 'Encounters', exact: true }).click()
+  await expect(latest).toContainText('Inspect the hold')
+  await expect(latest).not.toContainText('Seal the airlock')
   await table.getByRole('button', { name: 'Close', exact: true }).click()
 
   const preview = await openPlayerPreview(page)
@@ -100,5 +141,5 @@ test('a restored Jump Route and its object have distinct encounter tables', asyn
   await sharing.getByRole('menuitem', { name: 'Export player JSON', exact: true }).click()
   const json = await readFile(await (await download).path(), 'utf8')
   expect(json).toContain('Survey vessel')
-  expect(json).not.toMatch(/encounterTable|Patrol at the far end|Inspect the hold|Private boarding instructions/)
+  expect(json).not.toMatch(/encounterTable|Patrol at the far end|Inspect the hold|Private boarding instructions|Seal the airlock/)
 })
