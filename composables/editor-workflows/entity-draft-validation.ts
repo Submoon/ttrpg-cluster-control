@@ -127,6 +127,7 @@ function parseObjectDraft(
   } else if (draft.markerColor !== initial.markerColor) {
     changes.markerColor = draft.markerColor
   }
+  if (draft.isStatic !== initial.isStatic) changes.isStatic = draft.isStatic
   if ('id' in branch) {
     if (draft.placement === 'system') {
       if (draft.placement !== initial.placement) changes.placement = initialSystemPlacement(branch)
@@ -264,6 +265,7 @@ export function projectObjectDraft(
   applyField('playerFieldMasks')
   applyField('publication')
   applyField('markerColor')
+  applyField('isStatic')
   applyField('placement')
   applyField('jumpStationId')
 

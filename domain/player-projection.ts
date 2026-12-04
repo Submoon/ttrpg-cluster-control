@@ -55,6 +55,7 @@ export interface PlayerSystemDocument {
 export type PlayerObjectMarker = {
   id: string
   position: Point
+  orbitalMotion?: true
   placement:
     | { kind: 'system' }
     | { kind: 'branch-root' }
@@ -438,17 +439,21 @@ function projectPlayerObject(
   disclosure: Exclude<PublicationMode, 'hidden'>,
   stationId?: string,
 ): PlayerObjectMarker {
-  if (disclosure === 'unknown') return { ...geometry, disclosure, label: 'Unknown presence' }
+  const marker = {
+    ...geometry,
+    ...(geometry.placement.kind === 'orbit' && object.isStatic !== true ? { orbitalMotion: true as const } : {}),
+  }
+  if (disclosure === 'unknown') return { ...marker, disclosure, label: 'Unknown presence' }
   const type = {
     family: object.family,
     subtype: object.subtype,
     ...(isMarkerColor(object.markerColor) ? { markerColor: object.markerColor } : {}),
   }
   if (disclosure === 'known-type') {
-    return { ...geometry, ...type, disclosure, label: catalogueSubtypeLabel(object) }
+    return { ...marker, ...type, disclosure, label: catalogueSubtypeLabel(object) }
   }
   return {
-    ...geometry,
+    ...marker,
     ...type,
     disclosure,
     label: object.name,

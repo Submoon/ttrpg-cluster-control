@@ -173,6 +173,7 @@ test('a visible route descendant publishes as an independent branch with only it
           {
             id: 'object-2', position: { x: expect.closeTo(0), y: expect.closeTo(18.4) },
             placement: { kind: 'orbit', orbitId: 'orbit-1', angle: 0 },
+            orbitalMotion: true,
             disclosure: 'revealed', family: occupant.family, subtype: 'anomaly', label: 'Captured echo',
             playerText: 'An echo aboard', fields: [{ name: 'Reading', type: 'text', value: 'Low' }],
           },
@@ -219,6 +220,30 @@ test('private route lanes and hidden Zone geometry cannot displace a detached pu
   workspace.cluster.systems.push(neighbor)
   workspace.layout.systemPositions[neighbor.id] = { x: 0.29, y: 0.35 }
   expect(serializePlayerJson(projectPlayerCluster(workspace))).toBe(published)
+})
+
+test('a Hidden required host publishes orbital motion with generic disclosure @pure', () => {
+  const { workspace, route, root, occupant } = workspaceWithRouteObjects()
+  for (const system of workspace.cluster.systems) system.publication = 'hidden'
+  const branch = workspace.cluster.routeContents[route.id]!
+  const nestedOrbitId = 'nested-orbit'
+  branch.objects = [
+    { ...root, publication: 'hidden' },
+    { ...occupant, publication: 'hidden' },
+    { ...occupant, id: 'public-descendant', locationKey: 'ECHO-2', name: 'Public Echo', publication: 'revealed', isStatic: true,
+      placement: { kind: 'orbit', orbitId: nestedOrbitId } },
+  ]
+  branch.orbits.push({ id: nestedOrbitId, hostId: occupant.id, order: 1 })
+
+  const document = projectPlayerCluster(workspace)
+  const text = serializePlayerJson(document)
+  const markers = parsePlayerJson(text).routeBranches[0]!.map.objects
+  expect(markers.filter(marker => marker.orbitalMotion)).toEqual([{
+    id: 'object-2', position: expect.any(Object), placement: { kind: 'orbit', orbitId: 'orbit-1', angle: 0 },
+    orbitalMotion: true, disclosure: 'unknown', label: 'Unknown presence',
+  }])
+  expect(text).not.toContain(occupant.name)
+  expect(text).not.toContain('isStatic')
 })
 
 test('a shared route publishes only admitted branch content and reorients progression for its public origin @pure', () => {

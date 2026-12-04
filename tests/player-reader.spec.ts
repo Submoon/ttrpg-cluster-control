@@ -92,6 +92,130 @@ function playerRouteFitsViewport(path: Locator): Promise<boolean> {
   })
 }
 
+test('orbital playback retains time through zoom and restores the published pose @ui-smoke', async ({ page }) => {
+  test.setTimeout(60_000)
+  const { document } = createPlayerInterfaceFixture()
+  document.systems.push({
+    id: 'system-2', position: { x: 875, y: 440 }, disclosure: 'known-type', type: 'star-system', label: 'Zone',
+  })
+  const staticDocument = structuredClone(document)
+  const staticSystem = staticDocument.systems.find(marker => marker.disclosure === 'revealed')!
+  for (const object of staticSystem.map.objects) delete object.orbitalMotion
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.goto('/player')
+  const input = page.getByLabel('Open player JSON', { exact: true })
+  await expect(input).toBeEnabled({ timeout: 30_000 })
+  const map = page.getByRole('region', { name: 'Player-visible continuous map', exact: true })
+  const play = map.getByRole('button', { name: 'Play orbital animation', exact: true })
+  const pause = map.getByRole('button', { name: 'Pause orbital animation', exact: true })
+  const reset = map.getByRole('button', { name: 'Restore published positions', exact: true })
+  const speed = map.getByRole('combobox', { name: 'Orbital animation speed', exact: true })
+  await uploadPlayerJson(input, 'static-orbits.json', serializePlayerJson(staticDocument))
+  await expect(play).toHaveText('Play orbital animation')
+  await expect(play).toBeInViewport()
+  await expect(play).toBeDisabled()
+  await expect(play).toHaveAccessibleDescription('No movable objects on published Orbits.')
+  await expect(speed).toHaveCount(0)
+  await expect(map.getByText('No movable objects on published Orbits.')).toBeVisible()
+  await uploadPlayerJson(input, 'orbits.json', serializePlayerJson(document))
+  await expect(play).toBeEnabled()
+  await expect(speed).toHaveText('1×')
+  await expect(speed).toBeInViewport()
+  await play.click()
+  await expect(pause).toHaveText('Pause orbital animation')
+  await speed.click()
+  await page.getByRole('option', { name: '4×', exact: true }).click()
+  await expect(speed).toHaveText('4×')
+  await expect(pause).toBeVisible()
+  await reset.click()
+  await expect(speed).toHaveText('4×')
+  await speed.click()
+  await page.getByRole('option', { name: '1×', exact: true }).click()
+  const compact = test.info().outputPath('compact-orbital-controls.png')
+  await map.screenshot({ path: compact })
+  await test.info().attach('Orbital controls on a compact map', { path: compact, contentType: 'image/png' })
+  await page.setViewportSize({ width: 1100, height: 800 })
+  const world = map.getByRole('button', { name: 'Inspect Harbor World', exact: true })
+  const moon = map.getByRole('button', { name: 'Inspect Quiet Moon', exact: true })
+  const scene = map.locator('svg.player-continuous-map-scene')
+  const center = map.getByRole('button', { name: 'Center selection', exact: true })
+  const scenePosition = async (marker: Locator) => {
+    const camera = parseMapCameraTransform(await scene.getAttribute('data-camera-transform'))
+    const point = await marker.evaluate(element => {
+      const { e, f } = (element as SVGGraphicsElement).transform.baseVal.getItem(0).matrix
+      return { x: e, y: f }
+    })
+    return { x: (point.x - camera.x) / camera.k, y: (point.y - camera.y) / camera.k }
+  }
+  const expectPosition = async (marker: Locator, expected: { x: number; y: number }) => {
+    const actual = await scenePosition(marker)
+    expect(actual.x).toBeCloseTo(expected.x, 3)
+    expect(actual.y).toBeCloseTo(expected.y, 3)
+  }
+  const downloadZoneSvg = async () => {
+    const files = page.getByRole('button', { name: 'Map files', exact: true })
+    await files.click()
+    const options = page.getByRole('dialog', { name: 'Map files', exact: true })
+    await options.getByRole('radio', { name: /^selected Zone$/i }).click()
+    const download = page.waitForEvent('download')
+    await options.getByRole('button', { name: 'Export Selected Zone SVG', exact: true }).click()
+    const svg = await readFile(await (await download).path(), 'utf8')
+    await page.keyboard.press('Escape')
+    return svg
+  }
+  await expect(play).toBeEnabled()
+  await page.getByRole('complementary', { name: 'Player hierarchy', exact: true })
+    .getByRole('button', { name: 'Public System Open shared Zone map', exact: true }).click()
+  await expect(page.getByRole('complementary', { name: 'Player details', exact: true })).toBeVisible()
+  await speed.click({ timeout: 5000 })
+  await page.getByRole('option', { name: '0.5×', exact: true }).click({ timeout: 5000 })
+  await expect(speed).toHaveText('0.5×')
+  await speed.click()
+  await page.getByRole('option', { name: '1×', exact: true }).click()
+  await page.setViewportSize({ width: 1280, height: 720 })
+  await center.click()
+  await expect(world).toBeVisible()
+  const publishedWorld = await scenePosition(world)
+  const publishedMoon = await scenePosition(moon)
+  const publishedSvg = await downloadZoneSvg()
+  await map.getByRole('button', { name: 'Fit player map', exact: true }).click()
+  await expect(world).toHaveCount(0)
+
+  await page.clock.install()
+  await play.click()
+  await page.clock.fastForward(14_000)
+  await center.click()
+  await expect(world).toBeVisible()
+  const animatedWorld = await scenePosition(world)
+  expect(Math.hypot(animatedWorld.x - publishedWorld.x, animatedWorld.y - publishedWorld.y)).toBeGreaterThan(5)
+  expect(await downloadZoneSvg()).toBe(publishedSvg)
+  await pause.click()
+  const pausedWorld = (await world.getAttribute('transform'))!
+  const pausedMoon = (await moon.getAttribute('transform'))!
+  await page.clock.fastForward(5_000)
+  await expect(world).toHaveAttribute('transform', pausedWorld)
+  await expect(moon).toHaveAttribute('transform', pausedMoon)
+  const screenshot = test.info().outputPath('orbital-playback.png')
+  await map.screenshot({ path: screenshot })
+  await test.info().attach('Paused orbital playback', { path: screenshot, contentType: 'image/png' })
+  const hit = await readPlayerMarkerAnchor(moon)
+  await page.mouse.click(hit.x, hit.y)
+  await expect(moon).toHaveAttribute('aria-pressed', 'true')
+  await reset.click()
+  await expectPosition(world, publishedWorld)
+  await expectPosition(moon, publishedMoon)
+  const published = (await world.getAttribute('transform'))!
+
+  await play.click()
+  await page.clock.fastForward(7_000)
+  await expect(world).not.toHaveAttribute('transform', published)
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await expect(play).toBeDisabled()
+  await expect(speed).toBeDisabled()
+  await expect(map.getByText('Reduced motion is enabled.')).toBeVisible()
+  await expectPosition(world, publishedWorld)
+})
+
 test('the default player reader opens shared links and files with one camera and public image scopes', async ({ page, baseURL }) => {
   // This journey exercises file and fragment replacement as well as two document shapes.
   test.setTimeout(90_000)
@@ -212,7 +336,7 @@ test('the default player reader opens shared links and files with one camera and
   const scene = system.locator('svg.player-continuous-map-scene')
   const cameraAttribute = 'data-camera-transform'
   const publicSystemMarks = system.locator(`.player-continuous-system[data-player-system-id="${publicSystem.id}"]`)
-  const publicSystemName = system.locator('.player-continuous-name-target')
+  const publicSystemAnchor = publicSystemMarks.locator('.player-continuous-system-anchor')
     .and(system.getByRole('button', { name: 'Inspect Public System', exact: true }))
   const knownSystemMark = system.locator('.player-continuous-system-anchor[data-player-system-id="system-2"]')
   // At the compact Fit scale the frontmost revealed anchor can cover this marker.
@@ -227,9 +351,9 @@ test('the default player reader opens shared links and files with one camera and
   await expect(scene).not.toHaveAttribute(cameraAttribute, cameraBeforePan)
   const cameraBeforeInspect = await scene.getAttribute(cameraAttribute)
   if (!cameraBeforeInspect) throw new Error('The public camera did not retain its transform.')
-  // Select the name through its keyboard action after panning may move it behind map controls.
-  await publicSystemName.press('Enter')
-  await expect(publicSystemName).toHaveAttribute('aria-pressed', 'true')
+  // The keyboard anchor stays in the scene when panning culls its nearby name label.
+  await publicSystemAnchor.press('Enter')
+  await expect(publicSystemAnchor).toHaveAttribute('aria-pressed', 'true')
   await expect(scene).toHaveAttribute(cameraAttribute, cameraBeforeInspect)
   await system.getByRole('button', { name: 'Center selection', exact: true }).click()
   await expect(publicSystemMarks.getByRole('button', { name: 'Inspect Harbor World', exact: true })).toBeVisible()

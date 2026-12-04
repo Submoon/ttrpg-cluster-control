@@ -225,6 +225,7 @@ function isCatalogueObject(value: unknown): value is CatalogueObject {
     || !value.id
     || !isPublicationMode(value.publication)
     || (value.markerColor !== undefined && !isMarkerColor(value.markerColor))
+    || (value.isStatic !== undefined && typeof value.isStatic !== 'boolean')
     || !isObjectFamily(value.family)
     || typeof value.subtype !== 'string'
     || !value.subtype.trim()

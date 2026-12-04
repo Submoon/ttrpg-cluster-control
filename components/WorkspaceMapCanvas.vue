@@ -41,6 +41,7 @@
       :detail-zoom-percent="props.detailZoomPercent"
       :compact-labels="props.compactLabels"
       :map-motion="props.mapMotion"
+      :orbital-playback-ms="props.orbitalPlaybackMs"
       :system-positions="props.workspace.layout.systemPositions"
       :unresolved-exit-positions="props.workspace.layout.unresolvedExitPositions"
       :dimmed-object-ids="props.dimmedObjectIds ?? []"
@@ -110,6 +111,7 @@
       @move-system="forwardMoveSystem"
       @move-unresolved-exit="(id, point) => emit('move-unresolved-exit', id, point)"
       @editing-gesture-change="orbitInput.setChildGestureActive"
+      @orbital-edit-start="emit('orbital-edit-start')"
       @viewport-change="emitViewport"
     />
     <ClusterMap
@@ -281,6 +283,7 @@ const props = defineProps<{
   detailZoomPercent?: number
   compactLabels?: boolean
   mapMotion?: WardenMapMotion
+  orbitalPlaybackMs?: number
   system: StarSystem | undefined
   selectedSystemId: string | null
   selectedObjectId: string | null
@@ -401,6 +404,7 @@ const emit = defineEmits<{
   'creation-drop-target': [type: SystemCreationType, candidates: SystemCreationCandidate[]]
   'cancel-creation-preview': []
   'editing-gesture-change': [active: boolean]
+  'orbital-edit-start': []
   'viewport-change': [change: { key: string; viewport: MapViewport }]
   'system-transfer-placement-preview': [preview: SystemObjectTransferMapPointerPreview]
   'system-transfer-placement-complete': [anchor: SystemObjectTransferMapAnchor]
@@ -611,6 +615,7 @@ function updateAnnotationDrag(client: AnnotationContact): void {
     && Math.hypot(client.clientX - drag.start.clientX, client.clientY - drag.start.clientY) <= threshold) return
   const to = continuousWardenMapRef.value?.annotationScenePointFromClient(client)
   if (!to) return
+  if (!annotationPreview.value && props.orbitalPlaybackMs !== undefined) emit('orbital-edit-start')
   const dx = to.x - drag.from.x
   const dy = to.y - drag.from.y
   const target = drag.target

@@ -12,6 +12,7 @@ import {
   type SystemMapProjectionSource,
 } from './system-map-geometry'
 import type { SvgViewportRect } from './map-zoom'
+import type { OrbitalFrame } from './orbital-motion'
 
 export const CONTINUOUS_MAP_DETAIL_MOTION_MS = 200
 export const WARDEN_DETAIL_ZOOM_DEFAULT = 75
@@ -111,6 +112,28 @@ export interface ContinuousWardenSystemProjection {
   preferredFrame?: SvgViewportRect
   projectLocalPoint(point: Point): Point
   unprojectLocalPoint(point: Point): Point
+}
+
+/** Use the live pose while keeping the saved camera bounds and Zone frame stable. */
+export function displaySystemOrbitalFrame(
+  geometry: ContinuousWardenSystemProjection,
+  frame: OrbitalFrame,
+): ContinuousWardenSystemProjection {
+  return {
+    ...geometry,
+    objects: geometry.objects.map(object => {
+      const position = frame.positions.get(object.id)
+      return position && position !== object.position
+        ? { ...object, position, scenePosition: geometry.projectLocalPoint(position) }
+        : object
+    }),
+    orbits: geometry.orbits.map(orbit => {
+      const center = frame.centers.get(orbit.id)
+      return center && center !== orbit.center
+        ? { ...orbit, center, sceneCenter: geometry.projectLocalPoint(center) }
+        : orbit
+    }),
+  }
 }
 
 /** Applies transient owner-local object positions and carries hosted Orbit centers by their host delta. */

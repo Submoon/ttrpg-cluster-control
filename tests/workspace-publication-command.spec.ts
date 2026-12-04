@@ -53,7 +53,7 @@ function addSecondSystem(workspace: LocalWorkspace): void {
   const first = workspace.cluster.systems[0]
   if (!first) throw new Error('The workspace must contain its initial system.')
   const id = 'publication-inspected-system'
-  workspace.cluster.systems.push({ ...first, id, name: 'Inspected System', objects: [], orbits: [] })
+  workspace.cluster.systems.push({ ...first, id, name: 'Inspected System', publication: 'known-type', objects: [], orbits: [] })
   workspace.layout.systemPositions[id] = { x: 0.78, y: 0.54 }
 }
 
@@ -71,7 +71,7 @@ function createHarness(options: {
   const first = initial.cluster.systems[0]
   const object = first?.objects[0]
   if (!first || !object) throw new Error('The test workspace must contain a map object.')
-  if (options.parentHidden) first.publication = 'hidden'
+  first.publication = options.parentHidden ? 'hidden' : 'known-type'
   const route = options.includeRoute
     ? (() => {
         const destination = initial.cluster.systems[1]
@@ -86,6 +86,7 @@ function createHarness(options: {
           fromPointId: point.id,
           toSystemId: destination.id,
           toPointId: destinationPoint.id,
+          playerShared: false,
         })
         initial.cluster.routes.push(created)
         return created

@@ -119,7 +119,7 @@ function legacyReservedFieldIdFixture(): {
   }
 }
 
-test('new player-sharing data starts private and empty @pure', () => {
+test('new routes start shared and new object and Field sharing data use their private defaults @pure', () => {
   const initial = createWorkspaceWithPrimaryStar('Kestrel Reach', 'Vesper')
   const workspace = addStarSystem(initial, 'Harrow').workspace
   const [system, destinationSystem] = workspace.cluster.systems
@@ -143,7 +143,7 @@ test('new player-sharing data starts private and empty @pure', () => {
   expect(newObject).toMatchObject({ playerText: '', playerFieldMasks: [] })
   expect(withField.objectFieldSettings.nativePlayerSharing).toEqual({ atmosphere: false, portClass: false })
   expect(customField.playerShared).toBe(false)
-  expect(route.playerShared).toBe(false)
+  expect(route.playerShared).toBe(true)
 })
 
 test('version 3 workspaces migrate publication additions privately while retaining GM notes @pure', () => {
@@ -290,7 +290,7 @@ test('route edits preserve or explicitly change player sharing @pure', () => {
       { ...destinationSystem, objects: [...destinationSystem.objects, toPoint] },
     ],
   }
-  const unshared = createJumpRoute(cluster, 1, fromPoint.id, toPoint.id)
+  const unshared = createJumpRoute(cluster, 1, fromPoint.id, toPoint.id, 'Uncharted exit', false)
   const createdShared = createJumpRoute(cluster, 1, fromPoint.id, toPoint.id, 'Uncharted exit', true)
   const shared = { ...unshared, id: 'shared-route', playerShared: true }
   const clusterWithRoutes = { ...cluster, routes: [unshared, shared] }

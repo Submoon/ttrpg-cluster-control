@@ -42,6 +42,7 @@
             :dimmed-object-ids="dimmedObjectIds"
             :get-usable-client-rect="usableRectReader"
             :active="isActive"
+            :orbital-playback-enabled="!props.discoveryReview"
             workspace-presentation
             @select-system="selectPublicSystem"
             @inspect-object="inspectContinuousObject"
@@ -282,6 +283,7 @@
             :dimmed-object-ids="dimmedObjectIds"
             :get-usable-client-rect="usableRectReader"
             :active="isActive"
+            :orbital-playback-enabled="!props.discoveryReview"
             :preserve-viewport-on-document-change="props.discoveryReview"
             :hide-revealed-zone-markers="props.discoveryReview"
             :review-highlights="props.reviewHighlights"
