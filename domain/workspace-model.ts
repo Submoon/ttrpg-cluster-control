@@ -89,6 +89,11 @@ export type ObjectPlacement =
   | { kind: 'system'; x: number; y: number }
   | { kind: 'orbit'; orbitId: string }
 
+export interface EncounterEntry {
+  title: string
+  notes: string
+}
+
 /**
  * Catalogue entity with stable ID/key, domain values, and either system-level or Orbit placement.
  * A Jump Point's optional physical Station link is separate from logical route endpoints.
@@ -107,6 +112,7 @@ export interface SystemObject<P extends CataloguePlacement = ObjectPlacement> {
   legacyLocationKey?: { objectId: string; key: string }
   name: string
   description: string
+  encounterTable?: EncounterEntry[]
   playerText: string
   playerFieldMasks: string[]
   placement: P
@@ -147,6 +153,7 @@ export type JumpRouteEndpoint = {
 export type JumpRoute = {
   id: string
   name?: string
+  encounterTable?: EncounterEntry[]
   jumpLevel: number
   fromSystemId: string
   fromPointId: string | null
@@ -170,6 +177,7 @@ export type JumpRouteInput = {
 export interface StarSystem {
   id: string
   name: string
+  encounterTable?: EncounterEntry[]
   publication: PublicationMode
   objects: SystemObject[]
   orbits: Orbit[]

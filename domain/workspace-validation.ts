@@ -7,6 +7,7 @@ import {
   type CustomFieldApplicabilityTarget,
   type CustomFieldDefinition,
   type CustomFieldValue,
+  type EncounterEntry,
   type JumpRoute,
   type ObjectFamily,
   type ObjectFieldSettings,
@@ -20,6 +21,15 @@ import {
 import { isMarkerColor } from './marker-color'
 
 export const maxNameLength = 80
+
+export function isOptionalEncounterTable(value: unknown): value is EncounterEntry[] | undefined {
+  return value === undefined || isArrayOf(value, (entry): entry is EncounterEntry =>
+    isRecord(entry)
+    && typeof entry.title === 'string'
+    && entry.title.length > 0 && entry.title.length <= maxNameLength
+    && entry.title === entry.title.trim()
+    && typeof entry.notes === 'string')
+}
 
 /**
  * Trims required text and enforces an optional maximum length.
@@ -237,6 +247,7 @@ function isCatalogueObject(value: unknown): value is CatalogueObject {
     || value.name !== value.name.trim()
     || value.name.length > maxNameLength
     || typeof value.description !== 'string'
+    || !isOptionalEncounterTable(value.encounterTable)
     || typeof value.playerText !== 'string'
     || !isArrayOf(value.playerFieldMasks, (mask): mask is string => typeof mask === 'string' && mask.length > 0)
     || new Set(value.playerFieldMasks).size !== value.playerFieldMasks.length
@@ -337,6 +348,7 @@ export function isJumpRoute(value: unknown): value is JumpRoute {
     !isRecord(value)
     || typeof value.id !== 'string'
     || !value.id
+    || !isOptionalEncounterTable(value.encounterTable)
     || (value.name !== undefined && (
       typeof value.name !== 'string'
       || !value.name.trim()

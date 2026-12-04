@@ -1,0 +1,166 @@
+import { computed, onScopeDispose, ref, shallowRef, watch, type Ref } from 'vue'
+import { replaceEncounterTable, resolveEncounterOwner, type EncounterTarget } from '../../domain/workspace-encounters'
+import type { EncounterEntry, JumpRoute, LocalWorkspace } from '../../domain/workspace-model'
+import type { useEditorTransitions } from './useEditorTransitions'
+import type { WorkspaceMutationExecutor } from './workspace-mutations'
+
+export interface EncounterResult extends EncounterEntry {
+  owner: EncounterTarget
+  ownerName: string
+  method: 'manual' | 'random'
+}
+
+type DraftRow = EncounterEntry & { key: number }
+export type EncounterTableDraft = { original: string | undefined } & (
+  | { kind: 'edit'; rows: DraftRow[] }
+  | { kind: 'remove' }
+)
+
+/** Owns the Warden dialog and journal for a single open workspace. Only saved tables enter the workspace writer. */
+export function useEncounterTables({ workspace, hydrationState, mutations, resolveTransition, routeSummary }: {
+  workspace: Ref<LocalWorkspace | null>
+  hydrationState: Readonly<Ref<string>>
+  mutations: WorkspaceMutationExecutor
+  resolveTransition: ReturnType<typeof useEditorTransitions>['resolveTransition']
+  routeSummary: (route: JumpRoute) => string
+}) {
+  type Dialog = { kind: 'table'; target: EncounterTarget } | { kind: 'journal' }
+  const dialog = shallowRef<Dialog | null>(null)
+  const opener = shallowRef<HTMLElement | null>(null)
+  const journal = shallowRef<readonly EncounterResult[]>([])
+  const draft = ref<EncounterTableDraft | null>(null)
+  const busy = ref(false)
+  const error = ref('')
+  let epoch = 0
+  let nextRowKey = 0
+
+  function reset(): void {
+    epoch++
+    dialog.value = null
+    opener.value = null
+    journal.value = []
+    draft.value = null
+    busy.value = false
+    error.value = ''
+  }
+
+  watch([() => workspace.value?.id, () => workspace.value?.cluster.id, hydrationState], reset, { flush: 'sync' })
+  onScopeDispose(reset)
+
+  const resolved = computed(() => workspace.value && dialog.value?.kind === 'table'
+    ? resolveEncounterOwner(workspace.value, dialog.value.target)
+    : null)
+  const ownerName = computed(() => {
+    const owner = resolved.value?.owner
+    return owner && 'jumpLevel' in owner ? owner.name || routeSummary(owner) : owner?.name ?? ''
+  })
+  const table = computed(() => resolved.value?.owner.encounterTable)
+  const records = computed(() => {
+    const current = dialog.value
+    if (current?.kind !== 'table') return journal.value
+    return journal.value.filter(entry => entry.owner.id === current.target.id && entry.owner.kind === current.target.kind)
+  })
+
+  async function open(next: Dialog, origin: EventTarget | null): Promise<void> {
+    if (!workspace.value || busy.value || dialog.value) return
+    const started = epoch
+    const isCurrent = () => epoch === started && (next.kind === 'journal'
+      || Boolean(workspace.value && resolveEncounterOwner(workspace.value, next.target)))
+    busy.value = true
+    try {
+      if (next.kind === 'table' && (!await resolveTransition({}, isCurrent) || !isCurrent())) return
+      opener.value = origin instanceof HTMLElement ? origin : null
+      error.value = ''
+      dialog.value = next
+    } finally {
+      if (epoch === started) busy.value = false
+    }
+  }
+
+  function close(): void {
+    if (!busy.value && !draft.value) dialog.value = null
+  }
+
+  function beginEdit(): void {
+    if (!resolved.value || busy.value || draft.value) return
+    error.value = ''
+    draft.value = {
+      kind: 'edit',
+      original: JSON.stringify(table.value),
+      rows: table.value?.map(entry => ({ ...entry, key: ++nextRowKey })) ?? [],
+    }
+  }
+
+  function beginRemoval(): void {
+    if (!table.value || busy.value || draft.value) return
+    error.value = ''
+    draft.value = { kind: 'remove', original: JSON.stringify(table.value) }
+  }
+
+  function addEntry(): void {
+    if (draft.value?.kind === 'edit' && !busy.value) {
+      draft.value.rows.push({ title: '', notes: '', key: ++nextRowKey })
+    }
+  }
+
+  function removeEntry(key: number): void {
+    if (draft.value?.kind === 'edit' && !busy.value) {
+      draft.value.rows = draft.value.rows.filter(row => row.key !== key)
+    }
+  }
+
+  function cancelEdit(): void {
+    if (busy.value) return
+    draft.value = null
+    error.value = ''
+  }
+
+  async function save(): Promise<void> {
+    const current = dialog.value
+    const existing = resolved.value
+    const pending = draft.value
+    if (current?.kind !== 'table' || !pending || busy.value) return
+    if (!existing || JSON.stringify(existing.owner.encounterTable) !== pending.original) {
+      error.value = 'The encounter table changed while you were editing. Cancel and reopen the editor to see its current state.'
+      return
+    }
+    const started = epoch
+    const isCurrent = () => epoch === started && dialog.value === current && resolved.value !== null
+      && draft.value === pending && JSON.stringify(resolved.value.owner.encounterTable) === pending.original
+    const entries = pending.kind === 'edit' ? pending.rows.map(({ title, notes }) => ({ title, notes })) : undefined
+    const kind = entries === undefined ? 'delete' : existing.owner.encounterTable === undefined ? 'create' : 'update'
+    const title = kind === 'delete' ? 'Remove encounter table' : kind === 'create' ? 'Create encounter table' : 'Edit encounter table'
+    busy.value = true
+    error.value = ''
+    try {
+      const result = await mutations.execute({
+        action: { kind, label: title, target: existing.target },
+        isCurrent,
+        prepare: latest => replaceEncounterTable(latest, current.target, entries),
+      })
+      if (result.status === 'applied') void result.durable.catch(() => undefined)
+      if (epoch !== started) return
+      if (result.status === 'rejected') error.value = result.message
+      else draft.value = null
+    } finally {
+      if (epoch === started) busy.value = false
+    }
+  }
+
+  function record(index?: number): void {
+    const current = dialog.value
+    const entries = table.value
+    if (current?.kind !== 'table' || !entries?.length || busy.value || draft.value) return
+    const entry = entries[index ?? Math.floor(Math.random() * entries.length)]
+    if (!entry) return
+    journal.value = [{
+      title: entry.title,
+      notes: entry.notes,
+      owner: current.target,
+      ownerName: ownerName.value,
+      method: index === undefined ? 'random' : 'manual',
+    }, ...journal.value]
+  }
+
+  return { dialog, opener, ownerName, table, records, draft, busy, error, open, close, beginEdit, beginRemoval, addEntry, removeEntry, cancelEdit, save, record }
+}

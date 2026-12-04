@@ -6,6 +6,14 @@
     />
     <slot v-if="props.chartEditing" name="chart-editor" />
     <template v-else>
+    <div v-if="encounterTarget" class="shrink-0 border-b border-default px-3 py-2">
+      <UButton
+        color="neutral"
+        variant="ghost"
+        icon="i-lucide-dices"
+        @click="emit('open-encounter-table', encounterTarget, $event.currentTarget)"
+      >Encounter table</UButton>
+    </div>
     <div v-if="hasResumableEntitySession" class="map-inspector-resume-draft" role="status">
       <div>
         <p class="section-kicker">UNAPPLIED INSPECTOR DRAFT</p>
@@ -153,6 +161,7 @@
  */
 import { computed, watch } from 'vue'
 import type { RouteObjectInspectorSession } from '../composables/editor-workflows/useRouteObjectInspectorSession'
+import type { EncounterTarget } from '../domain/workspace-encounters'
 import type { EntityInspectorSession, ObjectInspectorFocusRequest } from '../composables/editor-workflows/types'
 import type { SaveState } from '../composables/editor-workflows/types'
 import type { RouteDraftField, RouteInspectorSession } from '../composables/editor-workflows/useRouteInspectorSession'
@@ -210,8 +219,20 @@ const props = defineProps<{
 
 const zoneObject = computed(() => props.selectedSystem?.objects.find(object => object.id === props.selectedObject?.id))
 
+const encounterTarget = computed<EncounterTarget | null>(() => {
+  if (props.routeSession || props.routeObjectSession || props.entitySession || props.selectedObjectCount > 1) return null
+  if (props.mode === 'cluster' && !props.routeObjectContext) {
+    if (props.selectedRoute) return { kind: 'route', id: props.selectedRoute.id }
+    return props.inspectedClusterSystem ? { kind: 'system', id: props.inspectedClusterSystem.id } : null
+  }
+  if (props.selectedObject) return { kind: 'object', id: props.selectedObject.id }
+  if (props.selectedOrbit || props.routeObjectContext || !props.selectedSystem) return null
+  return { kind: 'system', id: props.selectedSystem.id }
+})
+
 const emit = defineEmits<{
   hide: []
+  'open-encounter-table': [target: EncounterTarget, opener: EventTarget | null]
   'request-object-edit': []
   'stage-route-object-discovery': [opener: EventTarget | null]
   'object-focus-request-consumed': [requestId: number]
