@@ -227,8 +227,9 @@ presentationTest('empty space clears consultation and the Warden can animate the
       const current = parseMapCameraTransform(await camera.getAttribute('data-camera-transform'))
       const x = (((player.rect.left + player.rect.right) / 2 - player.x) / player.scale - current.x) / current.k
       const y = (((player.rect.top + player.rect.bottom) / 2 - player.y) / player.scale - current.y) / current.k
-      return Math.max(Math.abs(x - centerX), Math.abs(y - centerY), Math.abs(current.k - expectedScale) * width)
-    }).toBeLessThan(1)
+      const error = Math.max(Math.abs(x - centerX), Math.abs(y - centerY), Math.abs(current.k - expectedScale) * width)
+      return error < 1 ? 'aligned' : { actual: { x, y, scale: current.k }, expected: { x: centerX, y: centerY, scale: expectedScale } }
+    }).toBe('aligned')
     await expect(presentationMenu(page)).toBeFocused()
     await expect(playback).toBeVisible()
   } finally {

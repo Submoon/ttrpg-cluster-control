@@ -1,5 +1,6 @@
 <template>
-  <UDropdownMenu :items="items" :content="{ align: 'end' }">
+  <!-- Keep the underlying panels measurable when a view cue is captured from the open menu. -->
+  <UDropdownMenu :items="items" :content="{ align: 'end' }" :modal="false">
     <UButton
       class="workspace-control workspace-map-icon-control"
       color="neutral"
