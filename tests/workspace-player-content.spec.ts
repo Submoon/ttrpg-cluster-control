@@ -3,21 +3,160 @@ import { exportJumpCluster, parsePlayerJson, restoreJumpClusterBackup } from '..
 import { decodePlayerShareFragment } from '../utils/player-share-link'
 import { expect, test } from './fixtures'
 import {
+  dockAction,
   editMapObject,
   openChartDetailsEditor,
   openMapFilesSection,
   openPlayerPreview,
   openWorkspaceHierarchy,
+  quitSystemAdd,
   saveMapObject,
   selectDraftPublication,
   setHeaderMapActionsOpen,
   waitForWorkspaceSaved,
   wardenMap,
   workspaceNavigation,
+  workspaceZoomControls,
 } from './helpers'
 import campaignBaselineFixture from './fixtures/workspace-data-campaign-baseline.json' with { type: 'json' }
 import { workspaceWithRouteObjects } from './support/route-objects-fixture'
 import { importCampaignWorkspace } from './scenarios/campaign-workspace'
+
+test('the Warden plays Orbits directly and can make a shared object Static', async ({ page }) => {
+  test.setTimeout(60_000)
+  const campaign = restoreJumpClusterBackup(campaignBaselineFixture)
+  const zone = campaign.cluster.systems[0]!
+  const iria = zone.objects[1]!
+  zone.publication = 'revealed'
+  iria.publication = 'revealed'
+  zone.objects[2]!.publication = 'revealed'
+  zone.objects.push({
+    ...zone.objects[2]!, id: 'private-test-moon', locationKey: 'MO-02', name: 'Private Moon', publication: 'hidden',
+  })
+  await importCampaignWorkspace(page, exportJumpCluster(campaign), { width: 1440, height: 900 })
+  const hierarchy = await openWorkspaceHierarchy(page)
+  await hierarchy.getByRole('treeitem', { name: 'Vesper Prime', exact: true }).click()
+  await hierarchy.getByRole('treeitem', { name: /Select PL-01, Iria in Vesper Prime/ }).click()
+  await editMapObject(page)
+  const inspector = page.getByRole('region', { name: 'Object inspector', exact: true })
+  const isStatic = inspector.getByRole('checkbox', { name: /^Static$/i })
+  await expect(isStatic).not.toBeChecked()
+  await isStatic.check()
+  await saveMapObject(page)
+  await waitForWorkspaceSaved(page)
+
+  await page.getByRole('button', { name: 'Center selected target', exact: true }).click()
+  const editorMap = wardenMap(page)
+  const editorIria = editorMap.getByRole('button', { name: 'Select PL-01, Iria', exact: true })
+  const editorNix = editorMap.getByRole('button', { name: 'Select MO-01, Nix', exact: true })
+  const editorPrivateMoon = editorMap.getByRole('button', { name: 'Select MO-02, Private Moon', exact: true })
+  await expect(editorNix).toBeVisible()
+  await expect(editorPrivateMoon).toBeVisible()
+  const savedIria = (await editorIria.getAttribute('transform'))!
+  const savedNix = (await editorNix.getAttribute('transform'))!
+  const savedPrivateMoon = (await editorPrivateMoon.getAttribute('transform'))!
+  const editorPlayback = page.getByRole('group', { name: 'Orbital animation', exact: true })
+  const editorPlay = editorPlayback.getByRole('button', { name: 'Play orbital animation', exact: true })
+  const editorPause = editorPlayback.getByRole('button', { name: 'Pause orbital animation', exact: true })
+  const editorReset = editorPlayback.getByRole('button', { name: 'Restore saved positions', exact: true })
+  const editorSpeed = editorPlayback.getByRole('combobox', { name: 'Orbital animation speed', exact: true })
+  const editorMove = workspaceNavigation(page).getByRole('button', { name: 'Move', exact: true })
+  const editorSelect = workspaceNavigation(page).getByRole('button', { name: 'Select', exact: true })
+  await expect(editorPlay).toHaveText('Play orbital animation')
+  await expect(inspector).toBeVisible()
+  await expect(editorSpeed).toHaveText('1×')
+  await editorSpeed.click()
+  await page.getByRole('option', { name: '0.5×', exact: true }).click()
+  await expect(editorSpeed).toHaveText('0.5×')
+  await editorMove.click()
+  await editorPlay.click()
+  await expect(editorMove).toHaveAttribute('aria-pressed', 'true')
+  await expect(editorNix).not.toHaveAttribute('transform', savedNix)
+  await expect(editorPrivateMoon).not.toHaveAttribute('transform', savedPrivateMoon)
+  await expect(editorIria).toHaveAttribute('transform', savedIria)
+  await editorSelect.click()
+  await workspaceZoomControls(page).getByRole('button', { name: 'Zoom in', exact: true }).click()
+  await editorIria.click()
+  await expect(editorPause).toBeVisible()
+
+  await editorPause.click()
+  await expect(editorReset).toBeEnabled()
+  await editorReset.click()
+  const savedZoomedIria = (await editorIria.getAttribute('transform'))!
+  const savedZoomedNix = (await editorNix.getAttribute('transform'))!
+  await editorPlay.click()
+  await editorMove.click()
+  const iriaBounds = (await editorIria.boundingBox())!
+  const x = iriaBounds.x + iriaBounds.width / 2
+  const y = iriaBounds.y + iriaBounds.height / 2
+  await page.mouse.move(x, y)
+  await page.mouse.down()
+  try {
+    await expect(editorPause).toBeVisible()
+    await page.mouse.move(x + 24, y + 12)
+    await expect(editorReset).toBeDisabled()
+    await editorIria.press('Escape')
+  } finally {
+    await page.mouse.up()
+  }
+  await expect(editorIria).toHaveAttribute('transform', savedZoomedIria)
+  await expect(editorNix).toHaveAttribute('transform', savedZoomedNix)
+
+  await editorSelect.click()
+  await editorIria.press('Enter')
+  await editorPlay.click()
+  await editMapObject(page)
+  await expect(editorPlay).toBeDisabled()
+  await expect(editorNix).toHaveAttribute('transform', savedZoomedNix)
+  await inspector.getByRole('button', { name: /^Discard changes/ }).click()
+  await editorPlay.click()
+  const addZone = await dockAction(page, 'Add Zone')
+  await expect(editorPause).toBeVisible()
+  await addZone.click()
+  await expect(editorReset).toBeDisabled()
+  await expect(editorNix).toHaveAttribute('transform', savedZoomedNix)
+  await quitSystemAdd(page)
+
+  const orbit = editorMap.locator('.continuous-warden-orbit-target[data-orbit-id="campaign-baseline-iria-orbit"]')
+  await expect(orbit).toBeVisible()
+  await orbit.press('Enter')
+  const resizeOrbit = editorMap.getByRole('slider', { name: /^Resize horizontal radius/ })
+  await expect(resizeOrbit).toBeVisible()
+  const savedRadius = (await resizeOrbit.getAttribute('aria-valuenow'))!
+  await editorPlay.click()
+  await resizeOrbit.press('ArrowRight')
+  await expect(editorReset).toBeDisabled()
+  await expect(resizeOrbit).not.toHaveAttribute('aria-valuenow', savedRadius)
+  await waitForWorkspaceSaved(page)
+
+  const preview = await openPlayerPreview(page)
+  const play = preview.getByRole('button', { name: 'Play orbital animation', exact: true })
+  const reset = preview.getByRole('button', { name: 'Restore published positions', exact: true })
+  const mark = preview.getByRole('button', { name: 'Inspect Iria', exact: true })
+  const moon = preview.getByRole('button', { name: 'Inspect Nix', exact: true })
+  await preview.locator('.player-continuous-name-target')
+    .and(preview.getByRole('button', { name: 'Inspect Vesper Prime', exact: true })).press('Enter')
+  await preview.getByRole('button', { name: 'Center selection', exact: true }).click()
+  await expect(mark).toBeVisible()
+  await expect(moon).toBeVisible()
+  await expect(preview.getByRole('button', { name: 'Inspect Private Moon', exact: true })).toHaveCount(0)
+  await expect(play).toHaveText('Play orbital animation')
+  const previewSpeed = preview.getByRole('combobox', { name: 'Orbital animation speed', exact: true })
+  await expect(previewSpeed).toHaveText('1×')
+  await previewSpeed.click()
+  await page.getByRole('option', { name: '2×', exact: true }).click()
+  await expect(previewSpeed).toHaveText('2×')
+  const published = (await mark.getAttribute('transform'))!
+  const moonPublished = (await moon.getAttribute('transform'))!
+  await play.click()
+  await expect(moon).not.toHaveAttribute('transform', moonPublished)
+  await expect(mark).toHaveAttribute('transform', published)
+  await preview.getByRole('button', { name: 'Close player preview', exact: true }).click()
+  await expect(preview).toBeHidden()
+  await openPlayerPreview(page)
+  await expect(play).toBeEnabled()
+  await expect(reset).toBeDisabled()
+})
 
 test('reviewing a discovery lets the Warden click a new object beside an existing marker @preview-smoke', async ({ page }) => {
   const campaign = restoreJumpClusterBackup(campaignBaselineFixture)

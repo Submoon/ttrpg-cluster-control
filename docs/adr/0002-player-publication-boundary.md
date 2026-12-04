@@ -29,6 +29,12 @@ Resolve object positions, Orbit centers, radii, rotations and default angles aga
 
 Retain each public object's required placement/host chain, promoting only otherwise Hidden physical hosts to Unknown in the projection. Retain each required Orbit once and omit unrelated branches. An unoccupied center remains geometry. Copy resolved numeric values into detached DTO records, remap every relationship to public identities and omit source ordering. This preserves effective geometry without handing the source renderer or private records to the player component.
 
+### Orbital playback permission
+
+Project a playback permission for every retained Orbit occupant unless the Warden enables Static. Apply the same rule to every retained occupant, including an otherwise Hidden host shown as an Unknown presence because another published object requires it. This lets a generic marker participate in the public orbital scene while keeping its classification and private Fields under their existing disclosure rules.
+
+The player reader derives live motion from the permission and the published geometry. The published layout remains the basis for saved locations, shared snapshots, and static images. Earlier player documents default to fixed orbital placement.
+
 ## Assignment-local content and import policy
 
 Only Revealed objects may project player text and Field values. Field publication belongs to reusable definitions or native settings; per-object masks restrict that permission further. Applicability remains independent, and inactive assignments/masks remain in the complete source. Publish only the permitted assignment's name, type and value, never a definition inventory, unused options, applicability or source Field identities. A selected value such as Merchants must not disclose another option such as Cult. GM notes never substitute missing player text.
@@ -38,6 +44,8 @@ Append-import must preserve both destination and incoming publication intent. Si
 Earlier accepted files could use those newly reserved native identities for custom definitions. Before current validation, legacy restoration/import remaps conflicting custom definition IDs and their assignment keys to deterministic unused aliases, preserving native values separately. The caller explicitly identifies a local workspace, cluster export or standalone system export; ignored metadata and opposite-kind payloads do not participate. Local workspaces and cluster exports preserve their original global uniqueness rules, while standalone exports preserve their separate Field/entity namespaces. Alias allocation avoids actual entity, definition and assignment keys independently of those admission rules. Original duplicate/invalid definitions still fail; current v4 reserved-ID collisions are rejected rather than repaired. This migration preserves old accepted data without making a custom assignment a native publication permission.
 
 ## Public route relationships
+
+New Zones start Revealed, including the first Zone of a new Jump Cluster. New Jump Routes start shared, with the creation form offering a private route when needed. Object creation starts at Known type and Field creation starts private. Imports and restoration use stored publication settings and version-specific migration rules.
 
 Player routes refer to public system markers, independently of the logical Jump Point objects that source routes require. Share only explicitly permitted routes with at least one retained system. If its other system is Hidden, orient the public representation from the retained side and copy the Hidden system's exact position into a generic unknown destination. This geometry disclosure is deliberate; the private source direction, resolution, names and endpoint identities remain unchanged.
 

@@ -52,7 +52,7 @@ The following user-facing modes apply to systems and catalogue objects:
 
 Only Revealed systems open their internal map. Unknown presence and Known type systems remain cluster markers; Hidden systems are not openable. Internal content of an unopened/hidden system is not included merely because a descendant has a more permissive setting. Those descendant settings remain unchanged in the GM workspace.
 
-New systems/objects default to Known type. New Fields default private and new routes unshared. Legacy locations are Hidden, Fields private and routes unshared until explicit publication. Existing descriptions remain private GM notes; player text starts empty. There is no separate campaign-progression flag for discovered-but-GM-only content.
+New Zones default to Revealed, new objects to Known type, new Fields to private, and new Jump Routes to shared. Legacy locations are Hidden, Fields private and routes unshared until explicit publication. Existing descriptions remain private GM notes. Player text starts empty. There is no separate campaign-progression flag for discovered-but-GM-only content.
 
 ### Text, Fields and labels
 

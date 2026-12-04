@@ -155,6 +155,7 @@ test('continuous routes support clipped selection, guarded inspection and author
   await expect(first).toHaveAccessibleName(/from Vesper Departure \(Vesper Prime\) to Arrival \(Harrow\)/)
 
   await clickDockAction(page, 'Add Jump Route')
+  await expect(inspector.getByRole('checkbox', { name: /^Share with players$/i })).toBeChecked()
   await selectInspectorOption(inspector.getByLabel('From Zone'), 'Vesper Prime')
   await selectInspectorOption(inspector.getByLabel('Route destination'), 'Unresolved external exit')
   await inspector.getByLabel('Unknown destination label').fill('Far survey')

@@ -3,22 +3,39 @@ import { createWorkspaceWithPrimaryStar } from './support/primary-star-fixture'
 import { createWorkspaceSnapshot } from '../utils/workspace-storage'
 import {
   addStarSystem,
+  createJumpRoute,
   createLocalWorkspace,
   exportJumpCluster,
   exportStarSystem,
   isLocalWorkspace,
   prepareJsonImport,
+  projectPlayerCluster,
   restoreLocalWorkspace,
   updateChartDetails,
 } from '../domain/workspace'
 
-test('new systems start with known-type publication and a generic player title @pure', () => {
+test('new Zones and Jump Routes appear in the player map by default @pure', () => {
   const workspace = createLocalWorkspace('Kestrel Reach', 'Vesper')
   const added = addStarSystem(workspace, 'Harrow')
+  const origin = workspace.cluster.systems[0]!
+  const route = createJumpRoute(added.workspace.cluster, {
+    jumpLevel: 1,
+    fromSystemId: origin.id,
+    fromPointId: null,
+    toSystemId: added.system.id,
+    toPointId: null,
+  })
+  const document = projectPlayerCluster({
+    ...added.workspace,
+    cluster: { ...added.workspace.cluster, routes: [route] },
+  })
 
-  expect(workspace.cluster.systems[0]?.publication).toBe('known-type')
-  expect(added.system.publication).toBe('known-type')
-  expect(workspace.cluster.playerTitle).toBe('Player Jump Cluster')
+  expect(document.title).toBe('Player Jump Cluster')
+  expect(document.systems).toMatchObject([
+    { disclosure: 'revealed', label: 'Vesper' },
+    { disclosure: 'revealed', label: 'Harrow' },
+  ])
+  expect(document.routes).toMatchObject([{ jumpLevel: 1 }])
 })
 
 test('current workspaces reject missing publication fields and unsupported versions @pure', () => {

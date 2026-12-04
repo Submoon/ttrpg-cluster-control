@@ -426,18 +426,33 @@
           </template>
 
           <template #zoom>
-            <WorkspaceZoomControls
-              :zoom-level="zoomLevel"
-              :minimum-zoom-level="minimumZoomLevel"
-              :system-relative="continuousMap && activeView === 'cluster'"
-              :center-available="inspectedTarget !== null"
-              :compact-modal-open="compactPanelOpen"
-              @zoom-by="zoomActiveMap"
-              @zoom-to="setViewportPercentage"
-              @fit-map="fitActiveMap"
-              @center-map="centerInspectedTarget"
-              @pan-by="panActiveMap"
-            />
+            <div class="grid min-w-0 justify-items-end gap-1">
+              <OrbitalPlaybackControls
+                class="max-w-full rounded-md border border-[var(--line-soft)] bg-[var(--panel)] px-1.5 py-1 shadow-sm"
+                :playing="wardenOrbitalPlaying"
+                :speed="wardenOrbitalSpeed"
+                :has-motion="wardenHasOrbitalMotion"
+                :can-play="wardenCanPlayOrbits"
+                :can-reset="wardenCanResetOrbits"
+                :unavailable="wardenOrbitalUnavailable"
+                reset-label="Restore saved positions"
+                @toggle="toggleWardenOrbitalPlayback"
+                @reset="resetWardenOrbitalPlayback"
+                @update:speed="setWardenOrbitalSpeed"
+              />
+              <WorkspaceZoomControls
+                :zoom-level="zoomLevel"
+                :minimum-zoom-level="minimumZoomLevel"
+                :system-relative="continuousMap && activeView === 'cluster'"
+                :center-available="inspectedTarget !== null"
+                :compact-modal-open="compactPanelOpen"
+                @zoom-by="zoomActiveMap"
+                @zoom-to="setViewportPercentage"
+                @fit-map="fitActiveMap"
+                @center-map="centerInspectedTarget"
+                @pan-by="panActiveMap"
+              />
+            </div>
           </template>
 
           <template #hierarchy>
@@ -472,6 +487,7 @@
                     :key="`${workspace.id}:${activeMapKey ?? 'cluster-map'}`"
                     ref="clusterMapRef"
                     @editing-gesture-change="mapControls.setEditingGestureActive"
+                    @orbital-edit-start="resetWardenOrbitalPlayback"
                     active-view="cluster"
                     continuous-map
                     :standalone-import-placement-enabled="standaloneImportPlacementEnabled"
@@ -485,6 +501,7 @@
                     :detail-zoom-percent="display.detailZoom"
                     :compact-labels="display.labels === 'compact'"
                     :map-motion="motion"
+                    :orbital-playback-ms="wardenCanResetOrbits ? wardenOrbitalElapsedMs : undefined"
                     :workspace="workspace"
                     :draft-workspace="wardenDraftWorkspace"
                     :system="selectedSystem"
@@ -920,6 +937,9 @@ import { provideEditorCommands } from '../composables/editor-workflows/editor-co
 import type { DiscoveryMenuDestination, EntityContextTarget, MapContextMenuRequest, PreparedDiscoveriesEntry } from '../composables/editor-workflows/publication-types'
 import { orbitBranchObjects } from '../utils/map-hierarchy'
 import { useEditorWorkflows } from '../composables/useEditorWorkflows'
+import { useOrbitalPlayback } from '../composables/useOrbitalPlayback'
+import { hasMobileOrbitOccupants } from '../utils/warden-orbital-motion'
+import OrbitalPlaybackControls from './maps/OrbitalPlaybackControls.vue'
 import { useMapAnnotations } from '../composables/editor-workflows/useMapAnnotations'
 import type { AnnotationKind } from '../domain/map-annotations'
 import { annotationOwner } from '../domain/map-annotation-owners'
@@ -3297,6 +3317,53 @@ const mapKeyboardOverlayOpen = computed(() => !workspaceSurfaceAvailable.value
   || publicationMenuRequest.value !== null
   || clipboardMenuRequest.value !== null
   || googleDriveBackupDialogOpen.value)
+
+const wardenHasOrbitalMotion = computed(() => {
+  const cluster = workspace.value?.cluster
+  return !!cluster && (cluster.systems.some(hasMobileOrbitOccupants)
+    || Object.values(cluster.routeContents).some(hasMobileOrbitOccupants))
+})
+const wardenOrbitalEditActive = computed(() => chartEditing.value || !!entitySession.value
+  || !!routeObjectSession.value || !!routeSession.value || !!annotations.draft.value
+  || !!wardenDraftWorkspace.value || !!orbitAdjustmentPreview.value || !!transferMapPlacementLease.value
+  || mapMoveTargeting.value || clusterSystemMapMoveTargeting.value || standaloneImportPlacementEnabled.value
+  || !!mapCreationType.value || !!clusterAddType.value)
+const {
+  elapsedMs: wardenOrbitalElapsedMs,
+  speed: wardenOrbitalSpeed,
+  setSpeed: setWardenOrbitalSpeed,
+  playing: wardenOrbitalPlaying,
+  reducedMotion: wardenReducesOrbitalMotion,
+  canPlay: canStartWardenOrbits,
+  canReset: wardenCanResetOrbits,
+  play: playWardenOrbits,
+  pause: pauseWardenOrbits,
+  reset: resetWardenOrbitalPlayback,
+} = useOrbitalPlayback(
+  () => workspace.value?.cluster,
+  () => workspace.value !== null && !wardenOrbitalEditActive.value,
+  () => wardenHasOrbitalMotion.value,
+  { mapReducesMotion: () => motion.value !== 'full', pauseWhenHidden: false },
+)
+watch([() => workspace.value?.id, () => workspace.value?.layout], resetWardenOrbitalPlayback, { flush: 'sync' })
+const wardenCanPlayOrbits = computed(() => canStartWardenOrbits.value
+  && (wardenOrbitalPlaying.value || !editingGestureActive.value))
+
+const wardenOrbitalUnavailable = computed(() => {
+  if (!wardenHasOrbitalMotion.value) return 'No movable objects on Orbits.'
+  if (wardenReducesOrbitalMotion.value) return 'Motion is disabled by display preferences.'
+  if (wardenOrbitalEditActive.value) return 'Finish the current map edit to play.'
+  if (!wardenOrbitalPlaying.value && editingGestureActive.value) return 'Finish the current map gesture to play.'
+  return ''
+})
+
+function toggleWardenOrbitalPlayback(): void {
+  if (wardenOrbitalPlaying.value) {
+    pauseWardenOrbits()
+    return
+  }
+  if (wardenCanPlayOrbits.value) playWardenOrbits()
+}
 
 function openPreparedDiscoveries(focusMapFiles: () => void): void {
   if (!workspaceOverlayAvailable.value || searchOpen.value || publicationMenuRequest.value) return

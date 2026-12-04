@@ -1,6 +1,6 @@
 import { createWorkspaceWithPrimaryStar } from './support/primary-star-fixture'
 import { expect, test } from '@playwright/test'
-import { createLocalWorkspace, createSystemObject, updateWorkspaceObject } from '../domain/workspace'
+import { createLocalWorkspace, createSystemObject, exportJumpCluster, restoreJumpClusterBackup, updateWorkspaceObject } from '../domain/workspace'
 import { objectDraftValuesFor } from '../composables/editor-workflows/entity-draft-values'
 import { projectObjectDraft, validateObjectDraft } from '../composables/editor-workflows/entity-draft-validation'
 
@@ -91,6 +91,23 @@ test('object draft applies a marker color and reset removes the override @pure',
   const invalid = validateObjectDraft(workspace, system, object, initial, { ...initial, markerColor: '#123ab' })
   expect(invalid.workspace).toBeNull()
   expect(invalid.errors.markerColor).toBe('Choose a six-digit hexadecimal marker color.')
+})
+
+test('objects start mobile and enabling Static survives backup restore @pure', () => {
+  const workspace = createWorkspaceWithPrimaryStar('Kestrel Reach', 'Vesper')
+  const system = workspace.cluster.systems[0]!
+  const object = system.objects[0]!
+  const initial = objectDraftValuesFor(object, workspace.objectFieldSettings)
+  expect(initial.isStatic).toBe(false)
+
+  const draft = { ...initial, isStatic: true }
+  const projected = projectObjectDraft(workspace, system, object, initial, draft)
+  expect(projected?.cluster.systems[0]?.objects[0]?.isStatic).toBe(true)
+  const updated = validateObjectDraft(workspace, system, object, initial, draft)
+  expect(updated.errors).toEqual({})
+  const restored = restoreJumpClusterBackup(JSON.parse(JSON.stringify(exportJumpCluster(updated.workspace!))))
+  const reopened = objectDraftValuesFor(restored.cluster.systems[0]?.objects[0], restored.objectFieldSettings)
+  expect(reopened.isStatic).toBe(true)
 })
 
 test('object draft preview clears an assigned native Field while other invalid fields fall back @pure', () => {

@@ -5,23 +5,41 @@
     aria-label="Player-visible continuous map"
     data-player-continuous-map
   >
-    <div class="player-continuous-map-navigation" role="group" aria-label="Player map navigation" data-player-map-obstruction>
-      <UButton color="neutral" variant="outline" size="xs" icon="i-lucide-arrow-left" aria-label="Pan left" @click="panBy(40, 0)" />
-      <UButton color="neutral" variant="outline" size="xs" icon="i-lucide-arrow-up" aria-label="Pan up" @click="panBy(0, 40)" />
-      <UButton color="neutral" variant="outline" size="xs" icon="i-lucide-arrow-down" aria-label="Pan down" @click="panBy(0, -40)" />
-      <UButton color="neutral" variant="outline" size="xs" icon="i-lucide-arrow-right" aria-label="Pan right" @click="panBy(-40, 0)" />
-      <UButton color="neutral" variant="outline" size="xs" icon="i-lucide-minus" aria-label="Zoom out" :disabled="!canZoomOut" @click="zoomBy(1 / 1.2)" />
-      <UButton color="neutral" variant="outline" size="xs" icon="i-lucide-plus" aria-label="Zoom in" :disabled="!canZoomIn" @click="zoomBy(1.2)" />
-      <UButton
-        color="neutral"
-        variant="outline"
-        size="xs"
-        icon="i-lucide-crosshair"
-        aria-label="Center selection"
-        :disabled="!hasSelection"
-        @click="centerSelectionManually"
+    <div
+      class="player-continuous-map-navigation"
+      data-player-map-obstruction
+      :data-workspace-bottom-controls="props.workspacePresentation || undefined"
+    >
+      <div class="player-continuous-map-control-group" role="group" aria-label="Player map navigation">
+        <UButton color="neutral" variant="outline" size="xs" icon="i-lucide-arrow-left" aria-label="Pan left" @click="panBy(40, 0)" />
+        <UButton color="neutral" variant="outline" size="xs" icon="i-lucide-arrow-up" aria-label="Pan up" @click="panBy(0, 40)" />
+        <UButton color="neutral" variant="outline" size="xs" icon="i-lucide-arrow-down" aria-label="Pan down" @click="panBy(0, -40)" />
+        <UButton color="neutral" variant="outline" size="xs" icon="i-lucide-arrow-right" aria-label="Pan right" @click="panBy(-40, 0)" />
+        <UButton color="neutral" variant="outline" size="xs" icon="i-lucide-minus" aria-label="Zoom out" :disabled="!canZoomOut" @click="zoomBy(1 / 1.2)" />
+        <UButton color="neutral" variant="outline" size="xs" icon="i-lucide-plus" aria-label="Zoom in" :disabled="!canZoomIn" @click="zoomBy(1.2)" />
+        <UButton
+          color="neutral"
+          variant="outline"
+          size="xs"
+          icon="i-lucide-crosshair"
+          aria-label="Center selection"
+          :disabled="!hasSelection"
+          @click="centerSelectionManually"
+        />
+        <UButton color="neutral" variant="outline" size="xs" icon="i-lucide-maximize" aria-label="Fit player map" @click="fitPlayerMapManually" />
+      </div>
+      <OrbitalPlaybackControls
+        v-if="props.orbitalPlaybackEnabled"
+        :playing="playing"
+        :speed="speed"
+        :has-motion="hasOrbitalMotion"
+        :can-play="canPlay"
+        :can-reset="canReset"
+        :unavailable="playbackUnavailable"
+        @toggle="playing ? pause() : play()"
+        @reset="reset()"
+        @update:speed="setSpeed"
       />
-      <UButton color="neutral" variant="outline" size="xs" icon="i-lucide-maximize" aria-label="Fit player map" @click="fitPlayerMapManually" />
     </div>
 
     <svg
@@ -62,7 +80,7 @@
           :screen-scale="scenePixelScale"
           :transform="sceneTransform"
         />
-        <g v-for="system in projection.systems" :key="system.id" class="player-continuous-system" :data-player-system-id="system.id">
+        <g v-for="system in displayedSystems" :key="system.id" class="player-continuous-system" :data-player-system-id="system.id">
           <rect
             v-if="system.geometry && viewportFrames.has(system.id)"
             class="player-continuous-system-envelope"
@@ -307,6 +325,7 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
 import { usePlayerContinuousMapViewport } from '../composables/usePlayerContinuousMapViewport'
 import { useContinuousMapDetailMotion } from '../composables/useContinuousMapDetailMotion'
+import { usePlayerOrbitalPlayback } from '../composables/usePlayerOrbitalPlayback'
 import type { PlayerClusterDocument, PlayerObjectMarker, PlayerOrbit, PlayerSystemDocument } from '../domain/player-projection'
 import type { PlayerUsableRectReader, PlayerInspectionTarget } from '../utils/player-inspection'
 import type { Point } from '../domain/workspace'
@@ -315,7 +334,7 @@ import { getSvgViewportRect, projectMapEllipse, projectMapPoint, type SvgViewpor
 import type { PlayerImageViewportSnapshot } from '../utils/continuous-player-image-export'
 import type { ContinuousMapRouteGeometry } from '../utils/continuous-map-route-geometry'
 import type { PlayerContinuousSystemProjection } from '../utils/player-continuous-map-projection'
-import { continuousMapTextScale, type ContinuousWardenSystemProjection } from '../utils/continuous-map-projection'
+import { continuousMapTextScale, displaySystemOrbitalFrame, type ContinuousWardenSystemProjection } from '../utils/continuous-map-projection'
 import { CONTINUOUS_SYSTEM_NAME_FONT_PIXELS as SYSTEM_NAME_FONT_PIXELS, continuousMapNameLabelFramePosition } from '../utils/continuous-map-name-labels'
 import { continuousSystemFrames } from '../utils/continuous-system-frames'
 import { buildContinuousMapRouteGeometries } from '../utils/continuous-map-route-geometry'
@@ -335,6 +354,7 @@ import { centerContinuousMapRouteViewport } from '../utils/continuous-map-route-
 import { projectPlayerContinuousRouteEndpoints } from '../utils/player-continuous-route-projection'
 import ContinuousMapRouteLayer from './maps/ContinuousMapRouteLayer.vue'
 import MapAnnotationLayer from './maps/MapAnnotationLayer.vue'
+import OrbitalPlaybackControls from './maps/OrbitalPlaybackControls.vue'
 import PlayerRouteBranchLayer from './maps/PlayerRouteBranchLayer.vue'
 import PlayerDiscoveryAdditionBadge from './maps/PlayerDiscoveryAdditionBadge.vue'
 import type { PlayerReviewHighlights } from '../utils/player-review-highlights'
@@ -344,6 +364,7 @@ import { routeBranchShowsDetail } from '../utils/route-object-geometry'
 const props = withDefaults(defineProps<{
   document: PlayerClusterDocument
   active?: boolean
+  orbitalPlaybackEnabled?: boolean
   selectedSystemId: string | null
   selectedRouteId?: string | null
   selectedBranchId?: string | null
@@ -357,7 +378,7 @@ const props = withDefaults(defineProps<{
   preserveViewportOnDocumentChange?: boolean
   hideRevealedZoneMarkers?: boolean
   reviewHighlights?: PlayerReviewHighlights
-}>(), { active: true, selectedObjectId: null, selectedOrbitId: null, searchLocatorObjectId: null, workspacePresentation: false })
+}>(), { active: true, orbitalPlaybackEnabled: true, selectedObjectId: null, selectedOrbitId: null, searchLocatorObjectId: null, workspacePresentation: false })
 
 const emit = defineEmits<{
   'select-system': [publicSystemId: string]
@@ -413,6 +434,31 @@ const {
 } = mapViewport
 const detailSystemIds = shallowRef<ReadonlySet<string>>(new Set())
 const detailMotion = useContinuousMapDetailMotion(detailSystemIds)
+const {
+  hasMotion: hasOrbitalMotion, hasMotionFor, frameFor, elapsedMs, speed, setSpeed, playing, reducedMotion,
+  canPlay, canReset, play, pause, reset,
+} = usePlayerOrbitalPlayback(
+  () => props.document, () => props.active && props.orbitalPlaybackEnabled,
+)
+const playbackUnavailable = computed(() => {
+  if (!hasOrbitalMotion.value) return 'No movable objects on published Orbits.'
+  if (reducedMotion.value) return 'Reduced motion is enabled.'
+  return ''
+})
+const displayedSystems = computed(() => {
+  const systems = projection.value.systems
+  if (!elapsedMs.value || !systems.some(system => hasMotionFor(system.id) && detailMotion.progressFor(system.id) > 0)) {
+    return systems
+  }
+  return systems.map(system => detailMotion.progressFor(system.id) > 0 ? displaySystem(system) : system)
+})
+
+function displaySystem(system: PlayerContinuousSystemProjection): PlayerContinuousSystemProjection {
+  if (!system.geometry) return system
+  const frame = frameFor(system.id)
+  return frame ? { ...system, geometry: displaySystemOrbitalFrame(system.geometry, frame) } : system
+}
+
 const nameViewport = shallowRef<SvgViewportRect>(VIEWPORT)
 const scenePixelScale = computed(() => camera.value.k * svgPixelScale.value)
 function annotationTransform(geometry: ContinuousWardenSystemProjection): string {
@@ -426,6 +472,7 @@ const objectHitRadius = computed(() => Math.max(12 / svgPixelScale.value, 8 * ob
 const viewportFrames = computed(() => new Map([...displayFrames.value].flatMap(([id, frame]) => hasPositiveFrame(frame)
   ? [[id, { ...projectMapPoint(frame, camera.value), width: frame.width * camera.value.k, height: frame.height * camera.value.k }] as const]
   : [])))
+// Jump Routes retain their published anchors during orbital playback, including roots placed along them.
 const routeDescriptors = computed(() => projectPlayerContinuousRouteEndpoints(
   props.document,
   projection.value.systems,
@@ -461,8 +508,10 @@ const branchSelection = computed<PlayerInspectionTarget | null>(() => {
   if (props.selectedOrbitId) return { kind: 'orbit', id: props.selectedOrbitId }
   return null
 })
+const showRouteBranchDetail = computed(() => routeBranchShowsDetail(camera.value.k, svgPixelScale.value))
 const routeBranchLayers = computed(() => props.document.routeBranches.flatMap(branch => {
-  const geometry = projectPlayerRouteBranch(branch, displayedRouteCurves.value)
+  const frame = showRouteBranchDetail.value || props.selectedBranchId === branch.id ? frameFor(branch.id) : undefined
+  const geometry = projectPlayerRouteBranch(branch, displayedRouteCurves.value, frame)
   return geometry ? [{ branchId: branch.id, geometry }] : []
 }))
 const hasSelection = computed(() => props.selectedSystemId !== null || props.selectedRouteId != null || props.selectedBranchId != null)
@@ -491,11 +540,10 @@ const objectCaptionLayout = computed(() => {
     x: label.x - label.width / 2, y: label.y, width: label.width, height: label.height,
   }))
   const objects: ContinuousMapObjectCaption[] = []
-  const { k } = camera.value
   const toViewport = (point: Point) => projectMapPoint(point, camera.value)
   const systemUnit = objectTextScale.value
   const routeUnit = 1 / svgPixelScale.value
-  for (const system of projection.value.systems) {
+  for (const system of displayedSystems.value) {
     if (!system.geometry || !detailSystemIds.value.has(system.id)) continue
     for (const object of system.geometry.objects) {
       objects.push({
@@ -506,7 +554,7 @@ const objectCaptionLayout = computed(() => {
       })
     }
   }
-  const showBranchDetail = routeBranchShowsDetail(k, svgPixelScale.value)
+  const showBranchDetail = showRouteBranchDetail.value
   for (const { branchId, geometry } of routeBranchLayers.value) {
     for (const { object, point } of geometry.objects) {
       const selected = props.selectedBranchId === branchId && props.selectedObjectId === object.id
@@ -828,7 +876,7 @@ function centerBranch(branchId: string, expectedDocument: PlayerClusterDocument,
   if (!props.active || props.document !== expectedDocument) return false
   const branch = props.document.routeBranches.find(branch => branch.id === branchId)
   if (!branch) return false
-  const geometry = projectPlayerRouteBranch(branch, displayedRouteCurves.value)
+  const geometry = projectPlayerRouteBranch(branch, displayedRouteCurves.value, frameFor(branchId))
   if (!geometry) return false
   const bounds = target ? playerRouteBranchTargetBounds(geometry, target) : playerRouteBranchBounds(geometry)
   return bounds ? frameBounds(bounds, camera.value.k) : false
@@ -865,7 +913,8 @@ function centerRoute(routeId: string): boolean {
 }
 
 function centerTarget(target: PlayerInspectionTarget, systemId: string): boolean {
-  const system = projection.value.systems.find(candidate => candidate.id === systemId)
+  const published = projection.value.systems.find(candidate => candidate.id === systemId)
+  const system = published && displaySystem(published)
   if (!system?.geometry) return false
   const bounds = playerContinuousTargetBounds(system.geometry, target)
   if (!bounds) return false
@@ -972,17 +1021,26 @@ defineExpose({ captureImageViewport, centerBranch, centerRoute: centerRouteForDo
   left: 50%;
   display: flex;
   width: max-content;
-  max-width: min(340px, calc(100% - 1rem));
+  max-width: calc(100% - 1rem);
   flex-wrap: wrap;
   align-items: center;
-  gap: .25rem;
-  overflow-x: auto;
+  justify-content: center;
+  gap: .3rem .6rem;
   transform: translateX(-50%);
   border: 1px solid var(--line-soft);
   border-radius: .35rem;
   padding: .3rem;
   background: var(--panel-bg);
   box-shadow: 0 .35rem 1.2rem color-mix(in srgb, var(--map-bg) 45%, transparent);
+}
+
+.player-continuous-map-control-group {
+  display: flex;
+  min-width: 0;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: .25rem;
 }
 
 .player-continuous-map-scene {

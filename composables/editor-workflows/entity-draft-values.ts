@@ -27,6 +27,7 @@ export function objectDraftValuesFor(
     playerFieldMasks: object ? [...object.playerFieldMasks].sort() : [],
     publication: object?.publication ?? 'hidden',
     markerColor: object?.markerColor ?? null,
+    isStatic: object?.isStatic ?? false,
     subtype: object?.subtype ?? '',
     placement: object?.placement.kind === 'orbit'
       ? `orbit:${object.placement.orbitId}` : object?.placement.kind ?? 'system',
