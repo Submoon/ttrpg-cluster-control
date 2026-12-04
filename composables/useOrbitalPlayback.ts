@@ -1,6 +1,6 @@
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 
-export const orbitalPlaybackSpeeds = [0.25, 0.5, 1, 2] as const
+export const orbitalPlaybackSpeeds = [0.25, 0.5, 1, 2, 4] as const
 export type OrbitalPlaybackSpeed = typeof orbitalPlaybackSpeeds[number]
 
 /** Owns one transient elapsed time for a mounted map and restores its saved pose on context changes. */
