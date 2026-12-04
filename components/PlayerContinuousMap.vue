@@ -1,7 +1,7 @@
 <template>
   <section
     class="player-continuous-map"
-    :class="{ 'player-continuous-map--workspace': props.workspacePresentation }"
+    :class="{ 'player-continuous-map--workspace': props.workspacePresentation, 'player-continuous-map--inline': props.inlineControls }"
     aria-label="Player-visible continuous map"
     data-player-continuous-map
   >
@@ -323,6 +323,9 @@
         @inspect="(branchId, target) => emit('inspect-branch', branchId, target)"
       />
     </svg>
+    <div v-if="$slots.overlay" class="player-continuous-map-overlay">
+      <slot name="overlay" />
+    </div>
   </section>
 </template>
 
@@ -999,6 +1002,10 @@ function centerRouteForDocument(routeId: string, expectedClusterDocument: Player
   return centerRoute(routeId)
 }
 
+function describeRoute(routeId: string) {
+  return routeDescriptors.value.find(route => route.id === routeId)
+}
+
 function framePresentation(cue: PresentationCue, document: PlayerClusterDocument): boolean {
   if (!props.active || props.document !== document) return false
   if (cue.kind === 'view') return frameView(cue.bounds)
@@ -1051,7 +1058,7 @@ function captureImageViewport(expectedDocument: PlayerClusterDocument): PlayerIm
   }
 }
 
-defineExpose({ cancelCameraFlight, captureImageViewport, centerBranch, centerRoute: centerRouteForDocument, centerSystem: centerSystemForDocument, fitPlayerMap, framePresentation, revealTarget })
+defineExpose({ cancelCameraFlight, captureImageViewport, centerBranch, centerRoute: centerRouteForDocument, centerSystem: centerSystemForDocument, describeRoute, fitPlayerMap, framePresentation, revealTarget })
 </script>
 
 <style scoped>
@@ -1098,8 +1105,8 @@ defineExpose({ cancelCameraFlight, captureImageViewport, centerBranch, centerRou
 
 .player-continuous-map-navigation--inline {
   position: static;
-  order: 1;
-  align-self: center;
+  grid-area: 2 / 1;
+  justify-self: center;
   transform: none;
   margin: .25rem;
 }
@@ -1123,6 +1130,20 @@ defineExpose({ cancelCameraFlight, captureImageViewport, centerBranch, centerRou
   min-height: 0;
   max-height: none;
 }
+
+.player-continuous-map--inline {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr) auto;
+}
+
+.player-continuous-map--inline .player-continuous-map-scene,
+.player-continuous-map-overlay {
+  grid-area: 1 / 1;
+}
+
+.player-continuous-map--inline .player-continuous-map-scene { height: 100%; }
+.player-continuous-map-overlay { position: relative; min-height: 0; pointer-events: none; }
 
 .player-continuous-map--workspace .player-continuous-map-scene {
   flex: 1;
