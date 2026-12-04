@@ -336,7 +336,7 @@ test('the default player reader opens shared links and files with one camera and
   const scene = system.locator('svg.player-continuous-map-scene')
   const cameraAttribute = 'data-camera-transform'
   const publicSystemMarks = system.locator(`.player-continuous-system[data-player-system-id="${publicSystem.id}"]`)
-  const publicSystemName = system.locator('.player-continuous-name-target')
+  const publicSystemAnchor = publicSystemMarks.locator('.player-continuous-system-anchor')
     .and(system.getByRole('button', { name: 'Inspect Public System', exact: true }))
   const knownSystemMark = system.locator('.player-continuous-system-anchor[data-player-system-id="system-2"]')
   // At the compact Fit scale the frontmost revealed anchor can cover this marker.
@@ -351,9 +351,9 @@ test('the default player reader opens shared links and files with one camera and
   await expect(scene).not.toHaveAttribute(cameraAttribute, cameraBeforePan)
   const cameraBeforeInspect = await scene.getAttribute(cameraAttribute)
   if (!cameraBeforeInspect) throw new Error('The public camera did not retain its transform.')
-  // Select the name through its keyboard action after panning may move it behind map controls.
-  await publicSystemName.press('Enter')
-  await expect(publicSystemName).toHaveAttribute('aria-pressed', 'true')
+  // The keyboard anchor stays in the scene when panning culls its nearby name label.
+  await publicSystemAnchor.press('Enter')
+  await expect(publicSystemAnchor).toHaveAttribute('aria-pressed', 'true')
   await expect(scene).toHaveAttribute(cameraAttribute, cameraBeforeInspect)
   await system.getByRole('button', { name: 'Center selection', exact: true }).click()
   await expect(publicSystemMarks.getByRole('button', { name: 'Inspect Harbor World', exact: true })).toBeVisible()
