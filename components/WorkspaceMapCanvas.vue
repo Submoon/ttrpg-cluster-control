@@ -261,7 +261,7 @@ import type {
   SystemObjectTransferMapPointerPreview,
   SystemObjectTransferMapPreview,
 } from '../composables/editor-workflows/system-object-transfer-types'
-import { clientRectToSvgViewportRect, MAP_ZOOM_MIN_SCALE, type SvgViewportRect } from '../utils/map-zoom'
+import { clientRectToSvgViewportRect, mapViewBounds, MAP_ZOOM_MIN_SCALE, type SvgViewportRect } from '../utils/map-zoom'
 import { MAP_TOUCH_PAN_THRESHOLD_PX } from './maps/map-touch-navigation'
 import { largestUnobstructedClientRect, type ClientRectBounds } from '../utils/map-usable-area'
 import { createOwnedTouchReleaseGuard } from './maps/owned-touch-release'
@@ -757,7 +757,7 @@ function finishSelectionRectangle(cancelled: boolean): void {
   gesture.svg.focus({ preventScroll: true })
   if (!gesture.moved) {
     if (gesture.view === 'annotations') emit('annotation-selection', [])
-    else void commands.navigation.replaceObjectSelection([])
+    else commands.navigation.clearMapSelection()
     return
   }
   const rect = {
@@ -1916,7 +1916,7 @@ function onClickCapture(event: MouseEvent): void {
   }
   // Pointer capture can retarget an owned click to the SVG rather than the original object.
   if (event.detail > 0 && props.mode === 'select' && !continuousWardenMapRef.value?.ownsPointerClick() && isSelectableMapEmptySpace(event.target)) {
-    void commands.navigation.replaceObjectSelection([])
+    commands.navigation.clearMapSelection()
   }
 }
 
@@ -2477,6 +2477,11 @@ defineExpose({
       ?? Promise.reject(new Error('The map is not ready to export.'))
   },
   getMapImageContextSnapshot: () => continuousWardenMapRef.value?.getMapImageContextSnapshot(),
+  getPresentationView: () => {
+    const map = continuousWardenMapRef.value
+    const viewport = map && measureUnobstructedViewport()
+    return map && viewport ? mapViewBounds(map.getViewport(), viewport) : undefined
+  },
   mapPasteDestinationAt,
   mapCopyRouteGeometries: () => continuousWardenMapRef.value?.mapCopyRouteGeometries(),
   getImageContextKey: (scope?: MapImageScope | null) => continuousWardenMapRef.value?.getImageContextKey(scope ?? null) ?? '',

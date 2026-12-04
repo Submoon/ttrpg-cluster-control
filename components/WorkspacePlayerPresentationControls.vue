@@ -21,7 +21,7 @@ const props = defineProps<{
   starting: boolean
   targetKind: 'zone' | 'route' | 'zone-object' | 'branch-object' | null
 }>()
-const emit = defineEmits<{ start: []; show: [] }>()
+const emit = defineEmits<{ start: []; 'frame-view': []; 'frame-element': [] }>()
 const items = computed<DropdownMenuItem[]>(() => [
   {
     label: props.starting ? 'Connecting presentation…' : props.active ? 'Presentation active' : 'Start presentation',
@@ -30,10 +30,16 @@ const items = computed<DropdownMenuItem[]>(() => [
     onSelect: () => emit('start'),
   },
   {
-    label: props.targetKind === 'route' ? 'Highlight route for players' : 'Frame for players',
-    icon: 'i-lucide-crosshair',
+    label: 'Frame on view',
+    icon: 'i-lucide-scan',
+    disabled: !props.active,
+    onSelect: () => emit('frame-view'),
+  },
+  {
+    label: 'Frame on element',
+    icon: props.targetKind === 'route' ? 'i-lucide-route' : 'i-lucide-crosshair',
     disabled: !props.active || !props.targetKind,
-    onSelect: () => emit('show'),
+    onSelect: () => emit('frame-element'),
   },
 ])
 </script>

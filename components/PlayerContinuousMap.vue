@@ -363,6 +363,7 @@ import OrbitalPlaybackControls from './maps/OrbitalPlaybackControls.vue'
 import PlayerRouteBranchLayer from './maps/PlayerRouteBranchLayer.vue'
 import PlayerDiscoveryAdditionBadge from './maps/PlayerDiscoveryAdditionBadge.vue'
 import type { PlayerReviewHighlights } from '../utils/player-review-highlights'
+import type { PresentationCue } from '../utils/player-presentation-messages'
 import { playerRouteBranchBounds, playerRouteBranchTargetBounds, projectPlayerRouteBranch } from '../utils/player-route-branch-geometry'
 import { routeBranchDetailScale, routeBranchShowsDetail } from '../utils/route-object-geometry'
 
@@ -429,14 +430,17 @@ const {
   camera,
   canZoomIn,
   canZoomOut,
+  cancelCameraFlight,
   fitPlayerMap,
   frameBounds,
+  frameView,
   handleMapKeydown,
   panBy,
   sceneTransform,
   setViewport,
   getUsableViewportRect,
   measureSvg,
+  resolveFrame,
   svgPixelScale,
   zoomBy,
 } = mapViewport
@@ -593,6 +597,7 @@ let pendingDetailFocusHandoff: {
 } | null = null
 
 watch(() => props.document, () => {
+  cancelCameraFlight()
   suppressDetailFocusHandoff = true
   pendingDetailFocusHandoff = null
   detailSystemIds.value = new Set()
@@ -859,7 +864,7 @@ function screenMarkTransform(anchor: Point): string {
   return `${viewportTranslation(anchor)} scale(${1 / svgPixelScale.value})`
 }
 
-function centerSystem(systemId: string): boolean {
+function centerSystem(systemId: string, animated = false): boolean {
   const system = projection.value.systems.find(candidate => candidate.id === systemId)
   if (!system) return false
   const markerMargin = PLAYER_CLUSTER_UNKNOWN_MARKER_RADIUS + 12
@@ -875,7 +880,7 @@ function centerSystem(systemId: string): boolean {
     svgPixelScale.value,
     detailSystemIds.value.has(systemId),
   )
-  return frameBounds(bounds, camera.value.k, minimumScale)
+  return frameBounds(bounds, camera.value.k, minimumScale, animated)
 }
 
 function centerSelection(): boolean {
@@ -888,7 +893,12 @@ function centerSelection(): boolean {
   return centerSystem(systemId)
 }
 
-function centerBranch(branchId: string, expectedDocument: PlayerClusterDocument, target?: PlayerInspectionTarget): boolean {
+function centerBranch(
+  branchId: string,
+  expectedDocument: PlayerClusterDocument,
+  target?: PlayerInspectionTarget,
+  animated = false,
+): boolean {
   if (!props.active || props.document !== expectedDocument) return false
   const branch = props.document.routeBranches.find(branch => branch.id === branchId)
   if (!branch) return false
@@ -901,16 +911,17 @@ function centerBranch(branchId: string, expectedDocument: PlayerClusterDocument,
     object.id === target.id && object.placement.kind !== 'branch-root'))
   measureSvg()
   const detailScale = needsDetail ? routeBranchDetailScale(svgPixelScale.value) : undefined
-  const framed = frameBounds(bounds, camera.value.k, detailScale)
-  if (!framed || branch.anchor.kind !== 'route') return framed
+  const initialFrame = resolveFrame(bounds, camera.value.k, detailScale)
+  if (!initialFrame) return false
+  if (branch.anchor.kind !== 'route') return setViewport(initialFrame, animated)
 
   // Use the resulting scale rather than the route layer's rendered or interpolated curve.
   const routeId = branch.anchor.routeId
-  const curve = routeGeometryAt(routeId, camera.value.k)
+  const curve = routeGeometryAt(routeId, initialFrame.k)
   const updatedGeometry = curve && projectPlayerRouteBranch(branch, new Map([[routeId, curve]]), orbitalFrame)
   if (!updatedGeometry) return false
   const updatedBounds = target ? playerRouteBranchTargetBounds(updatedGeometry, target) : playerRouteBranchBounds(updatedGeometry)
-  return updatedBounds ? frameBounds(updatedBounds, camera.value.k, detailScale) : false
+  return updatedBounds ? frameBounds(updatedBounds, initialFrame.k, detailScale, animated) : false
 }
 
 function routeGeometryAt(routeId: string, scale: number): ContinuousMapRouteGeometry | undefined {
@@ -929,7 +940,7 @@ function routeGeometryAt(routeId: string, scale: number): ContinuousMapRouteGeom
   }).get(routeId)
 }
 
-function centerRoute(routeId: string): boolean {
+function centerRoute(routeId: string, animated = false): boolean {
   if (!props.active || !routeDescriptors.value.some(route => route.id === routeId)) return false
   const usableRect = getUsableViewportRect()
   if (!usableRect) return false
@@ -940,10 +951,10 @@ function centerRoute(routeId: string): boolean {
     svgPixelScale: svgPixelScale.value,
     geometryAt: scale => routeGeometryAt(routeId, scale),
   })
-  return fitted ? setViewport(fitted) : false
+  return fitted ? setViewport(fitted, animated) : false
 }
 
-function centerTarget(target: PlayerInspectionTarget, systemId: string): boolean {
+function centerTarget(target: PlayerInspectionTarget, systemId: string, animated = false): boolean {
   const published = projection.value.systems.find(candidate => candidate.id === systemId)
   const system = published && displaySystem(published)
   if (!system?.geometry) return false
@@ -956,7 +967,7 @@ function centerTarget(target: PlayerInspectionTarget, systemId: string): boolean
     svgPixelScale.value,
     detailSystemIds.value.has(systemId),
   )
-  return frameBounds(bounds, camera.value.k, minimumScale)
+  return frameBounds(bounds, camera.value.k, minimumScale, animated)
 }
 
 function centerSelectionManually(): void {
@@ -982,14 +993,19 @@ function centerSystemForDocument(systemId: string, expectedClusterDocument: Play
   return centerSystem(systemId)
 }
 
-function centerObject(systemId: string, objectId: string, expectedDocument: PlayerClusterDocument): boolean {
-  if (props.document !== expectedDocument) return false
-  return centerTarget({ kind: 'object', id: objectId }, systemId)
-}
-
 function centerRouteForDocument(routeId: string, expectedClusterDocument: PlayerClusterDocument): boolean {
   if (props.document !== expectedClusterDocument) return false
   return centerRoute(routeId)
+}
+
+function framePresentation(cue: PresentationCue, document: PlayerClusterDocument): boolean {
+  if (!props.active || props.document !== document) return false
+  if (cue.kind === 'view') return frameView(cue.bounds)
+  if (cue.kind === 'zone') return centerSystem(cue.id, true)
+  if (cue.kind === 'route') return centerRoute(cue.id, true)
+  if (cue.kind === 'zone-object') return centerTarget({ kind: 'object', id: cue.objectId }, cue.id, true)
+  if (cue.kind === 'branch-object') return centerBranch(cue.id, document, { kind: 'object', id: cue.objectId }, true)
+  return false
 }
 
 function refreshNameViewport(): void {
@@ -1034,7 +1050,7 @@ function captureImageViewport(expectedDocument: PlayerClusterDocument): PlayerIm
   }
 }
 
-defineExpose({ captureImageViewport, centerBranch, centerObject, centerRoute: centerRouteForDocument, centerSystem: centerSystemForDocument, fitPlayerMap, revealTarget })
+defineExpose({ captureImageViewport, centerBranch, centerRoute: centerRouteForDocument, centerSystem: centerSystemForDocument, fitPlayerMap, framePresentation, revealTarget })
 </script>
 
 <style scoped>

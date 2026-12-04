@@ -4,7 +4,8 @@ import { projectComparablePlayerCluster, type PlayerClusterDocument } from '../d
 import { samePlayerContent } from '../domain/player-projection-comparison'
 import { routeContentsFor, type LocalWorkspace } from '../domain/workspace'
 import type { InspectedMapTarget } from '../stores/editor-ui'
-import { readPresentationMessage, sendPresentationMessage, type PresentationTarget } from '../utils/player-presentation-messages'
+import type { SvgViewportRect } from '../utils/map-zoom'
+import { readPresentationMessage, sendPresentationMessage, type PresentationCue, type PresentationTarget } from '../utils/player-presentation-messages'
 
 /** Owns one transient presentation. Source identities are resolved here and stay in the editor. */
 export function usePlayerPresentation(
@@ -148,7 +149,13 @@ export function usePlayerPresentation(
     display(next)
   }
 
-  function display(next: PresentationTarget | null = null, force = false): void {
+  function showView(bounds: SvgViewportRect): void {
+    if (!active.value) return
+    highlightedSourceRoute = null
+    display({ kind: 'view', bounds })
+  }
+
+  function display(next: PresentationCue | null = null, force = false): void {
     const result = projection.value
     if (!peer || peer.closed || !result) return
     const { document, correspondence } = result
@@ -163,7 +170,7 @@ export function usePlayerPresentation(
     })
   }
 
-  return { active, starting, error, target, start, showTarget }
+  return { active, starting, error, target, start, showTarget, showView }
 }
 
 function publicId(ids: PlayerSourceIds | undefined, sourceId: string): string | undefined {

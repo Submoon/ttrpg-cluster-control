@@ -216,7 +216,8 @@
                   :starting="playerPresentationStarting"
                   :target-kind="playerPresentationTarget?.kind ?? null"
                   @start="startPlayerPresentation"
-                  @show="showPlayerPresentationTarget"
+                  @frame-element="showPlayerPresentationTarget"
+                  @frame-view="framePlayerPresentationView"
                 />
               </template>
             </WorkspaceMapChrome>
@@ -1612,10 +1613,15 @@ const {
   target: playerPresentationTarget,
   start: startPlayerPresentation,
   showTarget: showPlayerPresentationTarget,
+  showView: showPlayerPresentationView,
 } = usePlayerPresentation(workspace, inspectedTarget, () => playerPresentationUrl)
 watch(playerPresentationError, description => {
   if (description) toast.add({ title: 'Unable to start player presentation', description, color: 'error' })
 })
+function framePlayerPresentationView(): void {
+  const bounds = clusterMapRef.value?.getPresentationView?.()
+  if (bounds) showPlayerPresentationView(bounds)
+}
 const continuousInspectorSystemId = computed(() => {
   const target = inspectedTarget.value
   return target?.kind === 'system' || target?.kind === 'object' || target?.kind === 'orbit'
@@ -1869,6 +1875,7 @@ provideEditorCommands({
     inspectRouteObject,
     selectObject,
     replaceObjectSelection,
+    clearMapSelection: navigation.clearMapSelection,
     toggleObjectSelection,
     clearObjectSelectionForMove: navigation.clearObjectSelectionForMove,
     selectOrbit,

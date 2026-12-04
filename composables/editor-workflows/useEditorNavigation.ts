@@ -39,6 +39,7 @@ export function useEditorNavigation(options: {
   viewport: ReturnType<typeof useEditorViewport>
   entity: EntityController
   route: RouteController
+  isRouteObjectEditing?: () => boolean
   editorError: Ref<string>
   beforeWorkspaceOperation?: () => Promise<boolean>
 }) {
@@ -593,6 +594,28 @@ export function useEditorNavigation(options: {
     await replaceObjectSelection(nextIds)
   }
 
+  /** Dismisses consultation from empty space without leaving a live editor or asking to discard a draft. */
+  function clearMapSelection(): boolean {
+    if (!workspace.value || store.mapMode !== 'select' || chart.editing.value || route.routeSession.value
+      || entity.entitySession.value || options.isRouteObjectEditing?.()) return false
+    const continuousSelection = continuousMap.value && store.activeView === 'cluster'
+    if (!(store.selectedObjectId || store.selectedOrbitId || store.selectedRouteId || store.selectedObjectIds.length
+      || continuousSelection && store.inspectedTarget && store.inspectedTarget.kind !== 'cluster')) return false
+    invalidatePendingSearchReveal()
+    setSelection({
+      selectedObjectId: null,
+      selectedObjectIds: [],
+      selectedOrbitId: null,
+      selectedRouteId: null,
+      ...(continuousSelection
+        ? { inspectedTarget: { kind: 'cluster' } as const, clusterSelectedSystemId: null, inspectedClusterSystemId: null }
+        : {}),
+    })
+    storeCurrentSelection()
+    editorError.value = ''
+    return true
+  }
+
   /** Clears a multi-object selection only while its owning map's Move drag owns an outside object. */
   function clearObjectSelectionForMove(expectedObjectIds: readonly string[]): boolean {
     const continuousSelection = continuousMap.value && store.activeView === 'cluster'
@@ -986,6 +1009,7 @@ export function useEditorNavigation(options: {
     inspectRouteObject,
     selectObject,
     replaceObjectSelection,
+    clearMapSelection,
     selectContextObject,
     toggleObjectSelection,
     clearObjectSelectionForMove,

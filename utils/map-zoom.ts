@@ -19,6 +19,17 @@ export interface SvgViewportRect {
   height: number
 }
 
+/** Returns the world-space area seen through an SVG viewport at the supplied camera. */
+export function mapViewBounds(camera: MapViewport, viewport: SvgViewportRect): SvgViewportRect | undefined {
+  if (!Number.isFinite(camera.k) || camera.k <= 0) return undefined
+  return normalizeSvgViewportRect({
+    x: (viewport.x - camera.x) / camera.k,
+    y: (viewport.y - camera.y) / camera.k,
+    width: viewport.width / camera.k,
+    height: viewport.height / camera.k,
+  })
+}
+
 export function projectMapPoint(point: { x: number; y: number }, camera: MapViewport) {
   return { x: camera.x + point.x * camera.k, y: camera.y + point.y * camera.k }
 }
@@ -133,6 +144,7 @@ export function fitMapViewport(
   bounds: SvgViewportRect,
   usableRect: SvgViewportRect,
   minimumScale = MAP_ZOOM_MIN_SCALE,
+  fitPadding = FIT_PADDING,
 ): MapViewport | undefined {
   const viewport = normalizeSvgViewportRect(usableRect)
   if (!viewport || !Number.isFinite(bounds.x) || !Number.isFinite(bounds.y)
@@ -143,7 +155,7 @@ export function fitMapViewport(
     return undefined
   }
 
-  const padding = Math.min(FIT_PADDING, viewport.width / 4, viewport.height / 4)
+  const padding = Math.min(fitPadding, viewport.width / 4, viewport.height / 4)
   const width = Math.max(1, bounds.width)
   const height = Math.max(1, bounds.height)
   const availableWidth = Math.max(1, viewport.width - padding * 2)
