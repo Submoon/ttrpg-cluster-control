@@ -9,8 +9,11 @@ type RouteCurve = Pick<ContinuousMapRouteGeometry, 'start' | 'control1' | 'contr
 export const routeObjectMarkerRadiusPixels = 14
 
 export function routeBranchShowsDetail(cameraScale: number, svgPixelScale: number): boolean {
-  const detailScale = 0.65 / (svgPixelScale * CONTINUOUS_MAP_SYSTEM_SCALE)
-  return cameraScale >= Math.min(MAP_ZOOM_MAX_SCALE, detailScale)
+  return cameraScale >= routeBranchDetailScale(svgPixelScale)
+}
+
+export function routeBranchDetailScale(svgPixelScale: number): number {
+  return Math.min(MAP_ZOOM_MAX_SCALE, 0.65 / (svgPixelScale * CONTINUOUS_MAP_SYSTEM_SCALE))
 }
 
 export function wardenRouteBranchShowsDetail(

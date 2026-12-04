@@ -110,11 +110,10 @@ function isUtf8WithinLimit(value: string, maximumBytes: number): boolean {
   return true
 }
 
-function readText(value: unknown, nonblank = false): string {
+function readText(value: unknown, budget: SerializedJsonBudget, nonblank = false): string {
   if (
     typeof value !== 'string'
-    || value.length > MAX_TEXT_BYTES
-    || !isUtf8WithinLimit(value, MAX_TEXT_BYTES)
+    || (budget.portable && (value.length > MAX_TEXT_BYTES || !isUtf8WithinLimit(value, MAX_TEXT_BYTES)))
     || (nonblank && !value.trim())
   ) {
     return invalidDocument()
@@ -122,11 +121,11 @@ function readText(value: unknown, nonblank = false): string {
   return value
 }
 
-function readFiniteGeometry(value: unknown, positive = false): number {
+function readFiniteGeometry(value: unknown, budget: SerializedJsonBudget, positive = false): number {
   if (
     typeof value !== 'number'
     || !Number.isFinite(value)
-    || Math.abs(value) > MAX_GEOMETRY_VALUE
+    || (budget.portable && Math.abs(value) > MAX_GEOMETRY_VALUE)
     || (positive && value <= 0)
   ) {
     return invalidDocument()
@@ -137,8 +136,8 @@ function readFiniteGeometry(value: unknown, positive = false): number {
 function readPoint(value: unknown, budget: SerializedJsonBudget): Point {
   if (!isRecord(value)) return invalidDocument()
   const point = {
-    x: readFiniteGeometry(value.x),
-    y: readFiniteGeometry(value.y),
+    x: readFiniteGeometry(value.x, budget),
+    y: readFiniteGeometry(value.y, budget),
   }
   budget.startObject()
   budget.addKey('x')
@@ -149,19 +148,23 @@ function readPoint(value: unknown, budget: SerializedJsonBudget): Point {
   return point
 }
 
-function readPublicId(value: unknown, kind: 'system' | 'route' | 'object' | 'orbit' | 'branch' | 'annotation'): string {
+function readPublicId(
+  value: unknown,
+  kind: 'system' | 'route' | 'object' | 'orbit' | 'branch' | 'annotation',
+  budget: SerializedJsonBudget,
+): string {
   const limit = kind === 'system' ? MAX_SYSTEMS
     : kind === 'route' ? MAX_ROUTES
       : kind === 'object' ? MAX_OBJECTS_PER_SYSTEM
         : kind === 'branch' ? MAX_OBJECTS_TOTAL
           : kind === 'annotation' ? MAX_ANNOTATIONS_TOTAL : MAX_ORBITS_PER_SYSTEM
-  if (typeof value !== 'string' || value.length > 20) return invalidDocument()
+  if (typeof value !== 'string' || value.length > (budget.portable ? 20 : kind.length + 1 + 16)) return invalidDocument()
   const prefix = `${kind}-`
   if (!value.startsWith(prefix)) return invalidDocument()
   const suffix = value.slice(prefix.length)
   if (!/^\d+$/.test(suffix)) return invalidDocument()
   const index = Number(suffix)
-  if (!Number.isSafeInteger(index) || index < 1 || index > limit || String(index) !== suffix) {
+  if (!Number.isSafeInteger(index) || index < 1 || (budget.portable && index > limit) || String(index) !== suffix) {
     return invalidDocument()
   }
   return value
@@ -182,9 +185,9 @@ function readFamily(value: unknown): ObjectFamily {
   return invalidDocument()
 }
 
-function readFamilyAndSubtype(value: Record<string, unknown>): { family: ObjectFamily; subtype: string } {
+function readFamilyAndSubtype(value: Record<string, unknown>, budget: SerializedJsonBudget): { family: ObjectFamily; subtype: string } {
   const family = readFamily(value.family)
-  const subtype = readText(value.subtype, true)
+  const subtype = readText(value.subtype, budget, true)
   if (family !== 'Other' && !catalogueTypes.some(type => type.family === family && type.value === subtype)) {
     return invalidDocument()
   }
@@ -232,6 +235,8 @@ class SerializedJsonBudget {
   private bytes = 0
   private readonly frames: JsonContainerFrame[] = []
   private rootStarted = false
+
+  constructor(readonly portable: boolean) {}
 
   startRootObject(): void {
     if (this.rootStarted || this.frames.length !== 0) return invalidDocument()
@@ -311,6 +316,7 @@ class SerializedJsonBudget {
   }
 
   private addEscapedString(value: string): void {
+    if (!this.portable) return
     this.addBytes(2)
     for (const character of value) {
       const codePoint = character.codePointAt(0)!
@@ -335,6 +341,7 @@ class SerializedJsonBudget {
   }
 
   private addBytes(value: number): void {
+    if (!this.portable) return
     this.bytes += value
     if (this.bytes > MAX_PLAYER_JSON_BYTES) tooLarge()
   }
@@ -364,8 +371,14 @@ export function restorePlayerDocument(input: unknown): PlayerClusterDocument {
     : document
 }
 
+/** Revalidates a current public projection received from an authenticated local Warden window. */
+export function restoreLivePlayerDocument(input: unknown): PlayerClusterDocument {
+  if (!isRecord(input) || input.version !== PLAYER_DOCUMENT_VERSION) return fail('unsupported-version')
+  return reconstructPlayerDocument(input, false)
+}
+
 /** Reconstructs and validates the complete schema before any legacy admission cleanup. */
-function reconstructPlayerDocument(input: unknown): PlayerClusterDocument {
+function reconstructPlayerDocument(input: unknown, portable = true): PlayerClusterDocument {
   if (!isRecord(input)) return invalidDocument()
   if (input.format !== PLAYER_FORMAT) return fail('unsupported-format')
   if (input.version !== LEGACY_PLAYER_VERSION && input.version !== ROUTE_ATTACHMENT_VERSION
@@ -378,19 +391,19 @@ function reconstructPlayerDocument(input: unknown): PlayerClusterDocument {
   const routeBranchInput = hasRouteBranches ? input.routeBranches : []
   if (!Array.isArray(routeBranchInput)
     || (!hasRouteBranches && Object.hasOwn(input, 'routeBranches'))) return invalidDocument()
-  if (routeBranchInput.length > MAX_OBJECTS_TOTAL) return tooLarge()
+  if (portable && routeBranchInput.length > MAX_OBJECTS_TOTAL) return tooLarge()
   const annotationInput = hasAnnotations ? input.annotations : []
   if (!Array.isArray(annotationInput)) return invalidDocument()
 
   if (!Array.isArray(input.systems)) return invalidDocument()
-  if (!input.systems.length && !routeBranchInput.length && !annotationInput.length) return fail('empty-document')
-  if (input.systems.length > MAX_SYSTEMS) return tooLarge()
+  if (portable && !input.systems.length && !routeBranchInput.length && !annotationInput.length) return fail('empty-document')
+  if (portable && input.systems.length > MAX_SYSTEMS) return tooLarge()
   if (!Array.isArray(input.routes)) return invalidDocument()
-  if (input.routes.length > MAX_ROUTES) return tooLarge()
+  if (portable && input.routes.length > MAX_ROUTES) return tooLarge()
 
-  const title = readText(input.title, true)
+  const outputBudget = new SerializedJsonBudget(portable)
+  const title = readText(input.title, outputBudget, true)
   const counts: WorkCounts = { objects: 0, orbits: 0, fields: 0, annotations: 0, annotationPoints: 0, annotationIds: new Set() }
-  const outputBudget = new SerializedJsonBudget()
   outputBudget.startRootObject()
   outputBudget.addKey('format')
   outputBudget.addString(PLAYER_FORMAT)
@@ -443,12 +456,12 @@ function reconstructPlayerDocument(input: unknown): PlayerClusterDocument {
 function restoreAnnotations(input: unknown, counts: WorkCounts, budget: SerializedJsonBudget): PlayerAnnotation[] {
   if (!Array.isArray(input)) return invalidDocument()
   counts.annotations += input.length
-  if (counts.annotations > MAX_ANNOTATIONS_TOTAL) return tooLarge()
+  if (budget.portable && counts.annotations > MAX_ANNOTATIONS_TOTAL) return tooLarge()
   budget.startArray()
   const annotations: PlayerAnnotation[] = []
   for (const value of input) {
     if (!isRecord(value)) return invalidDocument()
-    const id = readPublicId(value.id, 'annotation')
+    const id = readPublicId(value.id, 'annotation', budget)
     if (counts.annotationIds.has(id)) return invalidDocument()
     counts.annotationIds.add(id)
     budget.startObject()
@@ -474,7 +487,7 @@ function restoreAnnotationGeometry(value: unknown, counts: WorkCounts, budget: S
   counts.annotationPoints += (value.kind === 'polygon' || value.kind === 'polyline') && Array.isArray(value.vertices)
     ? value.vertices.length
     : value.kind === 'text' ? 1 : 2
-  if (counts.annotationPoints > MAX_ANNOTATION_POINTS_TOTAL) return tooLarge()
+  if (budget.portable && counts.annotationPoints > MAX_ANNOTATION_POINTS_TOTAL) return tooLarge()
   if (!isAnnotationGeometry(value)) return invalidDocument()
   budget.startObject()
   budget.addKey('kind')
@@ -541,7 +554,7 @@ function restoreSystemMarker(
   hasAnnotations: boolean,
 ): PlayerSystemMarker {
   if (!isRecord(value)) return invalidDocument()
-  const id = readPublicId(value.id, 'system')
+  const id = readPublicId(value.id, 'system', budget)
   budget.startObject()
   budget.addKey('id')
   budget.addString(id)
@@ -570,7 +583,7 @@ function restoreSystemMarker(
   }
   if (value.disclosure !== 'revealed' || value.type !== 'star-system') return invalidDocument()
 
-  const label = readText(value.label, true)
+  const label = readText(value.label, budget, true)
   budget.addKey('disclosure')
   budget.addString('revealed')
   budget.addKey('type')
@@ -600,7 +613,7 @@ function restoreRouteBranch(
   budget: SerializedJsonBudget,
 ): PlayerRouteBranch {
   if (!isRecord(value) || !isRecord(value.anchor) || Object.keys(value).length !== 3) return invalidDocument()
-  const id = readPublicId(value.id, 'branch')
+  const id = readPublicId(value.id, 'branch', budget)
   budget.startObject()
   budget.addKey('id')
   budget.addString(id)
@@ -614,8 +627,8 @@ function restoreRouteBranch(
     budget.addKey('position')
     anchor = { kind: 'detached', position: readPoint(input.position, budget) }
   } else if (input.kind === 'route' && Object.keys(input).length === 3) {
-    const routeId = readPublicId(input.routeId, 'route')
-    const progression = readFiniteGeometry(input.progression)
+    const routeId = readPublicId(input.routeId, 'route', budget)
+    const progression = readFiniteGeometry(input.progression, budget)
     if (!routesById.has(routeId) || progression < 0 || progression > 1) return invalidDocument()
     budget.addKey('kind')
     budget.addString('route')
@@ -647,12 +660,12 @@ function restoreSystemDocument(
   if (!isRecord(value) || !Array.isArray(value.objects) || !Array.isArray(value.orbits)) {
     return invalidDocument()
   }
-  if (value.objects.length > MAX_OBJECTS_PER_SYSTEM || value.orbits.length > MAX_ORBITS_PER_SYSTEM) {
+  if (budget.portable && (value.objects.length > MAX_OBJECTS_PER_SYSTEM || value.orbits.length > MAX_ORBITS_PER_SYSTEM)) {
     return tooLarge()
   }
   counts.objects += value.objects.length
   counts.orbits += value.orbits.length
-  if (counts.objects > MAX_OBJECTS_TOTAL || counts.orbits > MAX_ORBITS_TOTAL) return tooLarge()
+  if (budget.portable && (counts.objects > MAX_OBJECTS_TOTAL || counts.orbits > MAX_ORBITS_TOTAL)) return tooLarge()
 
   budget.startObject()
   budget.addKey('orbits')
@@ -688,13 +701,13 @@ function restoreSystemDocument(
 
 function restoreOrbit(value: unknown, budget: SerializedJsonBudget): PlayerOrbit {
   if (!isRecord(value) || !isRecord(value.radii)) return invalidDocument()
-  const id = readPublicId(value.id, 'orbit')
-  const hostId = value.hostId === null ? null : readPublicId(value.hostId, 'object')
+  const id = readPublicId(value.id, 'orbit', budget)
+  const hostId = value.hostId === null ? null : readPublicId(value.hostId, 'object', budget)
   const radii: OrbitRadii = {
-    horizontal: readFiniteGeometry(value.radii.horizontal, true),
-    vertical: readFiniteGeometry(value.radii.vertical, true),
+    horizontal: readFiniteGeometry(value.radii.horizontal, budget, true),
+    vertical: readFiniteGeometry(value.radii.vertical, budget, true),
   }
-  const rotation = readFiniteGeometry(value.rotation)
+  const rotation = readFiniteGeometry(value.rotation, budget)
 
   budget.startObject()
   budget.addKey('id')
@@ -732,7 +745,7 @@ function restoreObject(
   rootKind: 'system' | 'branch-root',
 ): PlayerObjectMarker {
   if (!isRecord(value)) return invalidDocument()
-  const id = readPublicId(value.id, 'object')
+  const id = readPublicId(value.id, 'object', budget)
   budget.startObject()
   budget.addKey('id')
   budget.addString(id)
@@ -759,7 +772,7 @@ function restoreObject(
   }
   if (value.disclosure !== 'known-type' && value.disclosure !== 'revealed') return invalidDocument()
 
-  const { family, subtype } = readFamilyAndSubtype(value)
+  const { family, subtype } = readFamilyAndSubtype(value, budget)
   if (value.disclosure === 'known-type') {
     const label = subtypeLabel(family, subtype)
     if (value.label !== label) return invalidDocument()
@@ -787,15 +800,15 @@ function restoreObject(
     }
   }
 
-  const label = readText(value.label, true)
+  const label = readText(value.label, budget, true)
   const markerColor = value.markerColor === undefined ? undefined : readMarkerColor(value.markerColor)
-  const playerText = readText(value.playerText)
+  const playerText = readText(value.playerText, budget)
   if (!Array.isArray(value.fields)) return invalidDocument()
   counts.fields += value.fields.length
-  if (counts.fields > MAX_FIELDS_TOTAL) return tooLarge()
+  if (budget.portable && counts.fields > MAX_FIELDS_TOTAL) return tooLarge()
   const fields: PlayerFieldValue[] = []
   let stationId: string | undefined
-  if (value.stationId !== undefined) stationId = readPublicId(value.stationId, 'object')
+  if (value.stationId !== undefined) stationId = readPublicId(value.stationId, 'object', budget)
 
   budget.addKey('disclosure')
   budget.addString('revealed')
@@ -855,9 +868,9 @@ function restorePlacement(
     return { kind: rootKind }
   }
   if (value.kind !== 'orbit') return invalidDocument()
-  const orbitId = readPublicId(value.orbitId, 'orbit')
+  const orbitId = readPublicId(value.orbitId, 'orbit', budget)
   if (!orbitById.has(orbitId)) return invalidDocument()
-  const angle = readFiniteGeometry(value.angle)
+  const angle = readFiniteGeometry(value.angle, budget)
   budget.startObject()
   budget.addKey('kind')
   budget.addString('orbit')
@@ -871,7 +884,7 @@ function restorePlacement(
 
 function restoreField(value: unknown, budget: SerializedJsonBudget): PlayerFieldValue {
   if (!isRecord(value)) return invalidDocument()
-  const name = readText(value.name, true)
+  const name = readText(value.name, budget, true)
   const type = readFieldType(value.type)
   budget.startObject()
   budget.addKey('name')
@@ -880,7 +893,7 @@ function restoreField(value: unknown, budget: SerializedJsonBudget): PlayerField
   budget.addString(type)
   budget.addKey('value')
   if (type === 'text') {
-    const fieldValue = readText(value.value)
+    const fieldValue = readText(value.value, budget)
     budget.addString(fieldValue)
     budget.endObject()
     return { name, type, value: fieldValue }
@@ -897,7 +910,7 @@ function restoreField(value: unknown, budget: SerializedJsonBudget): PlayerField
     budget.endObject()
     return { name, type, value: value.value }
   }
-  const fieldValue = readText(value.value, true)
+  const fieldValue = readText(value.value, budget, true)
   budget.addString(fieldValue)
   budget.endObject()
   return { name, type, value: fieldValue }
@@ -916,13 +929,13 @@ function restoreRoute(
   hasRouteAttachments: boolean,
 ): PlayerRoute {
   if (!isRecord(value) || !isRecord(value.destination)) return invalidDocument()
-  const id = readPublicId(value.id, 'route')
+  const id = readPublicId(value.id, 'route', budget)
   if (typeof value.jumpLevel !== 'number' || !Number.isSafeInteger(value.jumpLevel) || value.jumpLevel < 1) {
     return invalidDocument()
   }
-  const fromSystemId = readPublicId(value.fromSystemId, 'system')
+  const fromSystemId = readPublicId(value.fromSystemId, 'system', budget)
   const fromPointId = hasRouteAttachments && value.fromPointId !== undefined
-    ? readPublicId(value.fromPointId, 'object')
+    ? readPublicId(value.fromPointId, 'object', budget)
     : undefined
   budget.startObject()
   budget.addKey('id')
@@ -937,9 +950,9 @@ function restoreRoute(
   }
   budget.addKey('destination')
   if (value.destination.kind === 'system') {
-    const systemId = readPublicId(value.destination.systemId, 'system')
+    const systemId = readPublicId(value.destination.systemId, 'system', budget)
     const pointId = hasRouteAttachments && value.destination.pointId !== undefined
-      ? readPublicId(value.destination.pointId, 'object')
+      ? readPublicId(value.destination.pointId, 'object', budget)
       : undefined
     budget.startObject()
     budget.addKey('kind')

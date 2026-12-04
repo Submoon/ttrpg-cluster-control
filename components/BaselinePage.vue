@@ -224,6 +224,16 @@
                   @redo="redoWorkspace"
                 />
               </template>
+              <template #presentation>
+                <WorkspacePlayerPresentationControls
+                  :active="playerPresentationActive"
+                  :starting="playerPresentationStarting"
+                  :target-kind="playerPresentationTarget?.kind ?? null"
+                  @start="startPlayerPresentation"
+                  @frame-element="showPlayerPresentationTarget"
+                  @frame-view="framePlayerPresentationView"
+                />
+              </template>
             </WorkspaceMapChrome>
             <UModal
               v-model:open="googleDriveBackupDialogOpen"
@@ -1017,6 +1027,8 @@ import WorkspaceFeedback from './WorkspaceFeedback.vue'
 import WorkspaceHeader from './WorkspaceHeader.vue'
 import PlayerViewPreviewDialog from './PlayerViewPreviewDialog.vue'
 import WorkspaceMapChrome from './WorkspaceMapChrome.vue'
+import WorkspacePlayerPresentationControls from './WorkspacePlayerPresentationControls.vue'
+import { usePlayerPresentation } from '../composables/usePlayerPresentation'
 import DropboxRestoreDialog from './DropboxRestoreDialog.vue'
 import GoogleDriveBackupButton from './GoogleDriveBackupButton.vue'
 import GoogleDriveRestoreButton from './GoogleDriveRestoreButton.vue'
@@ -1644,6 +1656,23 @@ const {
   inspectedTarget, routeEndpointSummary, showClusterMap, selectSystem,
   selectClusterSystem, inspectContinuousTarget, inspectRouteObject, selectObject, replaceObjectSelection, toggleObjectSelection, selectOrbit, selectRoute, showChartDetails,
 } = navigation
+const playerPresentationUrl = useRouter().resolve('/player-presentation').href
+const {
+  active: playerPresentationActive,
+  starting: playerPresentationStarting,
+  error: playerPresentationError,
+  target: playerPresentationTarget,
+  start: startPlayerPresentation,
+  showTarget: showPlayerPresentationTarget,
+  showView: showPlayerPresentationView,
+} = usePlayerPresentation(workspace, inspectedTarget, () => playerPresentationUrl)
+watch(playerPresentationError, description => {
+  if (description) toast.add({ title: 'Unable to start player presentation', description, color: 'error' })
+})
+function framePlayerPresentationView(): void {
+  const bounds = clusterMapRef.value?.getPresentationView?.()
+  if (bounds) showPlayerPresentationView(bounds)
+}
 const continuousInspectorSystemId = computed(() => {
   const target = inspectedTarget.value
   return target?.kind === 'system' || target?.kind === 'object' || target?.kind === 'orbit'
@@ -1897,6 +1926,7 @@ provideEditorCommands({
     inspectRouteObject,
     selectObject,
     replaceObjectSelection,
+    clearMapSelection: navigation.clearMapSelection,
     toggleObjectSelection,
     clearObjectSelectionForMove: navigation.clearObjectSelectionForMove,
     selectOrbit,

@@ -7,6 +7,7 @@ import {
   type WorkerInfo,
 } from '@playwright/test'
 import { acquirePreviewCookies, type PreviewCookie } from './vercel-preview-auth'
+import type { JumpClusterExport } from '../domain/workspace'
 import {
   importCampaignWorkspace,
   openImportedCampaignWorkspace,
@@ -59,6 +60,7 @@ type CampaignFixtures = {
   campaignWorkspacePage: Page
 }
 type CampaignWorkerFixtures = {
+  campaignInput: JumpClusterExport | undefined
   campaignSnapshotProvider: () => Promise<Awaited<ReturnType<BrowserContext['storageState']>>>
 }
 
@@ -77,14 +79,15 @@ function projectBaseURL(workerInfo: WorkerInfo): string {
 export const campaignTest = test.extend<CampaignFixtures, CampaignWorkerFixtures>({
   campaignPreparation: ['public-import', { option: true }],
   campaignViewport: [undefined, { option: true }],
-  campaignSnapshotProvider: [async ({ browser, previewCookies }, use, workerInfo) => {
+  campaignInput: [undefined, { scope: 'worker', option: true }],
+  campaignSnapshotProvider: [async ({ browser, previewCookies, campaignInput }, use, workerInfo) => {
     let snapshot: Promise<Awaited<ReturnType<BrowserContext['storageState']>>> | undefined
     const provideSnapshot = () => {
       snapshot ??= (async () => {
         const context = await browser.newContext({ baseURL: projectBaseURL(workerInfo) })
         try {
           if (previewCookies.length) await context.addCookies(previewCookies)
-          await importCampaignWorkspace(await context.newPage())
+          await importCampaignWorkspace(await context.newPage(), campaignInput)
           return await context.storageState({ indexedDB: true })
         } finally {
           await context.close()
@@ -101,11 +104,11 @@ export const campaignTest = test.extend<CampaignFixtures, CampaignWorkerFixtures
     }
     await use(storageState)
   },
-  campaignWorkspacePage: async ({ page, campaignPreparation, campaignViewport }, use) => {
+  campaignWorkspacePage: async ({ page, campaignPreparation, campaignViewport, campaignInput }, use) => {
     if (campaignPreparation === 'prepared-snapshot') {
       await openImportedCampaignWorkspace(page, campaignViewport)
     } else {
-      await importCampaignWorkspace(page, undefined, campaignViewport)
+      await importCampaignWorkspace(page, campaignInput, campaignViewport)
     }
     await use(page)
   },

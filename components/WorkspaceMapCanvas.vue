@@ -261,7 +261,7 @@ import type {
   SystemObjectTransferMapPointerPreview,
   SystemObjectTransferMapPreview,
 } from '../composables/editor-workflows/system-object-transfer-types'
-import { clientRectToSvgViewportRect, MAP_ZOOM_MIN_SCALE, type SvgViewportRect } from '../utils/map-zoom'
+import { clientRectToSvgViewportRect, mapViewBounds, MAP_ZOOM_MIN_SCALE, type SvgViewportRect } from '../utils/map-zoom'
 import { MAP_TOUCH_PAN_THRESHOLD_PX } from './maps/map-touch-navigation'
 import { largestUnobstructedClientRect, type ClientRectBounds } from '../utils/map-usable-area'
 import { createOwnedTouchReleaseGuard } from './maps/owned-touch-release'
@@ -757,7 +757,7 @@ function finishSelectionRectangle(cancelled: boolean): void {
   gesture.svg.focus({ preventScroll: true })
   if (!gesture.moved) {
     if (gesture.view === 'annotations') emit('annotation-selection', [])
-    else void commands.navigation.replaceObjectSelection([])
+    else commands.navigation.clearMapSelection()
     return
   }
   const rect = {
@@ -1916,7 +1916,7 @@ function onClickCapture(event: MouseEvent): void {
   }
   // Pointer capture can retarget an owned click to the SVG rather than the original object.
   if (event.detail > 0 && props.mode === 'select' && !continuousWardenMapRef.value?.ownsPointerClick() && isSelectableMapEmptySpace(event.target)) {
-    void commands.navigation.replaceObjectSelection([])
+    commands.navigation.clearMapSelection()
   }
 }
 
@@ -2187,7 +2187,7 @@ function handleSystemViewportChange(viewport: MapViewport): void {
   emitViewport(viewport)
 }
 
-function measureUnobstructedClientRect(): ClientRectBounds | undefined {
+function measureUnobstructedClientRect(includePaintedInertPanels = false): ClientRectBounds | undefined {
   const svg = canvasRoot.value?.querySelector<SVGSVGElement>('svg')
   if (!svg) return undefined
   const svgBounds = svg.getBoundingClientRect()
@@ -2213,7 +2213,7 @@ function measureUnobstructedClientRect(): ClientRectBounds | undefined {
   if (feedback && dashboard.contains(feedback) && !feedback.hasAttribute('data-map-obstruction')) markerNodes.add(feedback)
 
   const obstructions = [...markerNodes]
-    .filter(isVisibleObstruction)
+    .filter(element => isVisibleObstruction(element, includePaintedInertPanels))
     .map(element => element.getBoundingClientRect())
     .filter(isUsableClientRect)
     .map(rect => ({ left: rect.left, top: rect.top, right: rect.right, bottom: rect.bottom }))
@@ -2221,9 +2221,9 @@ function measureUnobstructedClientRect(): ClientRectBounds | undefined {
   return usableClientRect
 }
 
-function measureUnobstructedViewport(): SvgViewportRect | undefined {
+function measureUnobstructedViewport(includePaintedInertPanels = false): SvgViewportRect | undefined {
   const svg = canvasRoot.value?.querySelector<SVGSVGElement>('svg')
-  const usableClientRect = measureUnobstructedClientRect()
+  const usableClientRect = measureUnobstructedClientRect(includePaintedInertPanels)
   return svg && usableClientRect ? clientRectToSvgViewportRect(svg, usableClientRect) : undefined
 }
 
@@ -2332,8 +2332,9 @@ function isUsableClientRect(rect: Pick<DOMRect, 'left' | 'top' | 'right' | 'bott
     && rect.width > 0 && rect.height > 0
 }
 
-function isVisibleObstruction(element: Element): boolean {
-  if (!element.isConnected || element.closest('[inert]') || element.closest('[aria-hidden="true"]')) return false
+function isVisibleObstruction(element: Element, includePaintedInertPanels: boolean): boolean {
+  if (!element.isConnected) return false
+  if (!includePaintedInertPanels && element.closest('[inert], [aria-hidden="true"]')) return false
   if (element.matches('.workspace-map-files-content') && element.closest('[data-state="closed"]')) return false
   if (element.getClientRects().length === 0) return false
   const style = window.getComputedStyle(element)
@@ -2477,6 +2478,12 @@ defineExpose({
       ?? Promise.reject(new Error('The map is not ready to export.'))
   },
   getMapImageContextSnapshot: () => continuousWardenMapRef.value?.getMapImageContextSnapshot(),
+  getPresentationView: () => {
+    const map = continuousWardenMapRef.value
+    // The open presentation menu temporarily makes the still-painted editor panels inert.
+    const viewport = map && measureUnobstructedViewport(true)
+    return map && viewport ? mapViewBounds(map.getViewport(), viewport) : undefined
+  },
   mapPasteDestinationAt,
   mapCopyRouteGeometries: () => continuousWardenMapRef.value?.mapCopyRouteGeometries(),
   getImageContextKey: (scope?: MapImageScope | null) => continuousWardenMapRef.value?.getImageContextKey(scope ?? null) ?? '',

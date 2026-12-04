@@ -6,13 +6,13 @@
         :key="orbit.id"
         class="player-branch-orbit"
         v-bind="projectMapEllipse(orbit.center, orbit.radii, orbit.rotation, props.camera)"
-        :aria-label="`Inspect ${orbitLabel(geometry, orbit.hostId)}`"
-        :aria-pressed="isSelected(branchId, 'orbit', orbit.id)"
-        role="button"
-        tabindex="0"
-        @click.stop="emit('inspect', branchId, { kind: 'orbit', id: orbit.id })"
-        @keydown.enter.stop.prevent="emit('inspect', branchId, { kind: 'orbit', id: orbit.id })"
-        @keydown.space.stop.prevent="emit('inspect', branchId, { kind: 'orbit', id: orbit.id })"
+        :aria-label="entityLabel(orbitLabel(geometry, orbit.hostId))"
+        :aria-pressed="props.readOnly ? undefined : isSelected(branchId, 'orbit', orbit.id)"
+        :role="props.readOnly ? 'img' : 'button'"
+        :tabindex="props.readOnly ? undefined : 0"
+        @click.stop="inspect(branchId, { kind: 'orbit', id: orbit.id })"
+        @keydown.enter.stop.prevent="inspect(branchId, { kind: 'orbit', id: orbit.id })"
+        @keydown.space.stop.prevent="inspect(branchId, { kind: 'orbit', id: orbit.id })"
       />
       <g
         v-for="{ object, point } in geometry.objects.filter(({ object }) =>
@@ -21,14 +21,14 @@
         class="player-branch-marker"
         :class="{ 'player-branch-marker--dimmed': props.dimmedObjects.get(branchId)?.has(object.id) }"
         :transform="markerTransform(point)"
-        :aria-label="`Inspect ${object.label}`"
+        :aria-label="entityLabel(object.label)"
         :aria-description="isReviewAddition(branchId, object.id) ? 'Newly visible or revealed in this comparison.' : undefined"
-        :aria-pressed="isSelected(branchId, 'object', object.id)"
-        role="button"
-        tabindex="0"
-        @click.stop="emit('inspect', branchId, { kind: 'object', id: object.id })"
-        @keydown.enter.stop.prevent="emit('inspect', branchId, { kind: 'object', id: object.id })"
-        @keydown.space.stop.prevent="emit('inspect', branchId, { kind: 'object', id: object.id })"
+        :aria-pressed="props.readOnly ? undefined : isSelected(branchId, 'object', object.id)"
+        :role="props.readOnly ? 'img' : 'button'"
+        :tabindex="props.readOnly ? undefined : 0"
+        @click.stop="inspect(branchId, { kind: 'object', id: object.id })"
+        @keydown.enter.stop.prevent="inspect(branchId, { kind: 'object', id: object.id })"
+        @keydown.space.stop.prevent="inspect(branchId, { kind: 'object', id: object.id })"
       >
         <title>{{ object.label }}</title>
         <circle class="player-branch-core" r="12" aria-hidden="true" />
@@ -69,6 +69,7 @@ const props = defineProps<{
   captionOffsets: ReadonlyMap<string, Point>
   camera: MapViewport
   svgPixelScale: number
+  readOnly?: boolean
   selectedBranchId?: string | null
   selection?: PlayerInspectionTarget | null
   dimmedObjects: ReadonlyMap<string, ReadonlySet<string>>
@@ -76,6 +77,14 @@ const props = defineProps<{
 }>()
 const emit = defineEmits<{ inspect: [branchId: string, target: PlayerInspectionTarget] }>()
 const showDetail = computed(() => routeBranchShowsDetail(props.camera.k, props.svgPixelScale))
+
+function entityLabel(label: string): string {
+  return props.readOnly ? label : `Inspect ${label}`
+}
+
+function inspect(branchId: string, target: PlayerInspectionTarget): void {
+  if (!props.readOnly) emit('inspect', branchId, target)
+}
 
 function markerTransform(point: Point): string {
   const { x, y } = projectMapPoint(point, props.camera)
