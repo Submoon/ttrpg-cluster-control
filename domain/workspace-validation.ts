@@ -19,16 +19,18 @@ import {
   type RouteObject,
 } from './workspace-model'
 import { isMarkerColor } from './marker-color'
+import { encounterRangeError, isUnrangedEncounterTable } from './encounter-ranges'
 
 export const maxNameLength = 80
 
 export function isOptionalEncounterTable(value: unknown): value is EncounterEntry[] | undefined {
-  return value === undefined || isArrayOf(value, (entry): entry is EncounterEntry =>
+  return value === undefined || (isArrayOf(value, (entry): entry is EncounterEntry =>
     isRecord(entry)
     && typeof entry.title === 'string'
     && entry.title.length > 0 && entry.title.length <= maxNameLength
     && entry.title === entry.title.trim()
     && typeof entry.notes === 'string')
+    && (isUnrangedEncounterTable(value) || encounterRangeError(value) === null))
 }
 
 /**

@@ -92,6 +92,8 @@ export type ObjectPlacement =
 export interface EncounterEntry {
   title: string
   notes: string
+  rangeStart?: number
+  rangeEnd?: number
 }
 
 /**

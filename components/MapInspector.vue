@@ -6,14 +6,6 @@
     />
     <slot v-if="props.chartEditing" name="chart-editor" />
     <template v-else>
-    <div v-if="encounterTarget" class="shrink-0 border-b border-default px-3 py-2">
-      <UButton
-        color="neutral"
-        variant="ghost"
-        icon="i-lucide-dices"
-        @click="emit('open-encounter-table', encounterTarget, $event.currentTarget)"
-      >Encounter table</UButton>
-    </div>
     <div v-if="hasResumableEntitySession" class="map-inspector-resume-draft" role="status">
       <div>
         <p class="section-kicker">UNAPPLIED INSPECTOR DRAFT</p>
@@ -53,7 +45,11 @@
         @discard-route-session="emit('discard-route-session', $event)"
         @delete-route="emit('delete-route')"
         @clear-error="emit('clear-error')"
-      />
+      >
+        <template v-if="encounterTarget" #before-edit>
+          <EncounterTableAction @open="openEncounterTable" />
+        </template>
+      </JumpRouteInspector>
     </div>
     <div v-else-if="props.selectedSystem || props.routeObjectContext" class="map-inspector-system-content">
       <div
@@ -103,7 +99,11 @@
           @export-current-json="emit('export-current-json')"
           @system-transfer-intent="emit('system-transfer-intent', $event)"
           @place-catalogue-object="(destination, opener) => emit('place-catalogue-object', destination, opener)"
-        />
+        >
+          <template v-if="encounterTarget" #before-edit>
+            <EncounterTableAction @open="openEncounterTable" />
+          </template>
+        </MapObjectInspector>
       </div>
       <div v-else-if="props.selectedOrbit" class="map-inspector-entity-content">
         <OrbitInspector
@@ -147,7 +147,11 @@
           :publication-busy="props.publicationBusy"
           :has-chart-name-draft="props.hasChartNameDraft"
           :saving="props.saving"
-        />
+        >
+          <template v-if="encounterTarget" #before-edit>
+            <EncounterTableAction @open="openEncounterTable" />
+          </template>
+        </ChartDetailsPanel>
       </div>
     </div>
     </template>
@@ -178,6 +182,7 @@ import type {
   RouteContents,
 } from '../domain/workspace'
 import ChartDetailsPanel from './inspector/ChartDetailsPanel.vue'
+import EncounterTableAction from './inspector/EncounterTableAction.vue'
 import JumpRouteInspector from './inspector/JumpRouteInspector.vue'
 import MapObjectInspector from './inspector/MapObjectInspector.vue'
 import OrbitInspector from './inspector/OrbitInspector.vue'
@@ -229,6 +234,10 @@ const encounterTarget = computed<EncounterTarget | null>(() => {
   if (props.selectedOrbit || props.routeObjectContext || !props.selectedSystem) return null
   return { kind: 'system', id: props.selectedSystem.id }
 })
+
+function openEncounterTable(opener: EventTarget | null): void {
+  if (encounterTarget.value) emit('open-encounter-table', encounterTarget.value, opener)
+}
 
 const emit = defineEmits<{
   hide: []

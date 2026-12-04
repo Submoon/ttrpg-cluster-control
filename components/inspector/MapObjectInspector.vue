@@ -389,6 +389,7 @@
         />
       </div>
       <div class="entity-inspector-footer-actions" :class="{ 'entity-inspector-footer-actions--editing': objectSession }">
+        <slot v-if="!objectSession" name="before-edit" />
         <UButton
           v-if="!objectSession"
           class="workspace-control"

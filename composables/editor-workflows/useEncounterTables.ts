@@ -1,4 +1,5 @@
 import { computed, onScopeDispose, ref, shallowRef, watch, type Ref } from 'vue'
+import { encounterForRoll, formatD100, withDefaultEncounterRanges } from '../../domain/encounter-ranges'
 import { replaceEncounterTable, resolveEncounterOwner, type EncounterTarget } from '../../domain/workspace-encounters'
 import type { EncounterEntry, JumpRoute, LocalWorkspace } from '../../domain/workspace-model'
 import type { useEditorTransitions } from './useEditorTransitions'
@@ -8,9 +9,10 @@ export interface EncounterResult extends EncounterEntry {
   owner: EncounterTarget
   ownerName: string
   method: 'manual' | 'random'
+  roll?: number
 }
 
-type DraftRow = EncounterEntry & { key: number }
+type DraftRow = Pick<EncounterEntry, 'title' | 'notes'> & { key: number; rangeStart: string; rangeEnd: string }
 export type EncounterTableDraft = { original: string | undefined } & (
   | { kind: 'edit'; rows: DraftRow[] }
   | { kind: 'remove' }
@@ -54,7 +56,9 @@ export function useEncounterTables({ workspace, hydrationState, mutations, resol
     const owner = resolved.value?.owner
     return owner && 'jumpLevel' in owner ? owner.name || routeSummary(owner) : owner?.name ?? ''
   })
-  const table = computed(() => resolved.value?.owner.encounterTable)
+  const savedTable = computed(() => resolved.value?.owner.encounterTable)
+  const table = computed(() => savedTable.value && withDefaultEncounterRanges(savedTable.value))
+  const canRoll = computed(() => table.value?.[0]?.rangeStart !== undefined)
   const records = computed(() => {
     const current = dialog.value
     if (current?.kind !== 'table') return journal.value
@@ -86,20 +90,27 @@ export function useEncounterTables({ workspace, hydrationState, mutations, resol
     error.value = ''
     draft.value = {
       kind: 'edit',
-      original: JSON.stringify(table.value),
-      rows: table.value?.map(entry => ({ ...entry, key: ++nextRowKey })) ?? [],
+      original: JSON.stringify(savedTable.value),
+      rows: table.value?.map(({ title, notes, rangeStart, rangeEnd }) => ({
+        title,
+        notes,
+        rangeStart: rangeStart === undefined ? '' : formatD100(rangeStart),
+        rangeEnd: rangeEnd === undefined ? '' : formatD100(rangeEnd),
+        key: ++nextRowKey,
+      })) ?? [],
     }
   }
 
   function beginRemoval(): void {
     if (!table.value || busy.value || draft.value) return
     error.value = ''
-    draft.value = { kind: 'remove', original: JSON.stringify(table.value) }
+    draft.value = { kind: 'remove', original: JSON.stringify(savedTable.value) }
   }
 
   function addEntry(): void {
     if (draft.value?.kind === 'edit' && !busy.value) {
-      draft.value.rows.push({ title: '', notes: '', key: ++nextRowKey })
+      const first = draft.value.rows.length === 0
+      draft.value.rows.push({ title: '', notes: '', rangeStart: first ? '00' : '', rangeEnd: first ? '99' : '', key: ++nextRowKey })
     }
   }
 
@@ -127,7 +138,12 @@ export function useEncounterTables({ workspace, hydrationState, mutations, resol
     const started = epoch
     const isCurrent = () => epoch === started && dialog.value === current && resolved.value !== null
       && draft.value === pending && JSON.stringify(resolved.value.owner.encounterTable) === pending.original
-    const entries = pending.kind === 'edit' ? pending.rows.map(({ title, notes }) => ({ title, notes })) : undefined
+    const entries = pending.kind === 'edit' ? pending.rows.map(({ title, notes, rangeStart, rangeEnd }) => ({
+      title,
+      notes,
+      rangeStart: parseD100(rangeStart),
+      rangeEnd: parseD100(rangeEnd),
+    })) : undefined
     const kind = entries === undefined ? 'delete' : existing.owner.encounterTable === undefined ? 'create' : 'update'
     const title = kind === 'delete' ? 'Remove encounter table' : kind === 'create' ? 'Create encounter table' : 'Edit encounter table'
     busy.value = true
@@ -151,16 +167,23 @@ export function useEncounterTables({ workspace, hydrationState, mutations, resol
     const current = dialog.value
     const entries = table.value
     if (current?.kind !== 'table' || !entries?.length || busy.value || draft.value) return
-    const entry = entries[index ?? Math.floor(Math.random() * entries.length)]
-    if (!entry) return
+    if (index === undefined && !canRoll.value) return
+    const roll = index === undefined ? Math.floor(Math.random() * 100) : undefined
+    const entry = roll === undefined ? entries[index!] : encounterForRoll(entries, roll)
+    if (!entry && roll === undefined) return
     journal.value = [{
-      title: entry.title,
-      notes: entry.notes,
+      title: entry?.title ?? 'No encounter',
+      notes: entry?.notes ?? '',
       owner: current.target,
       ownerName: ownerName.value,
       method: index === undefined ? 'random' : 'manual',
+      roll,
     }, ...journal.value]
   }
 
-  return { dialog, opener, ownerName, table, records, draft, busy, error, open, close, beginEdit, beginRemoval, addEntry, removeEntry, cancelEdit, save, record }
+  return { dialog, opener, ownerName, table, canRoll, records, draft, busy, error, open, close, beginEdit, beginRemoval, addEntry, removeEntry, cancelEdit, save, record }
+}
+
+function parseD100(value: string): number | undefined {
+  return /^\d{1,2}$/.test(value) ? Number(value) : undefined
 }

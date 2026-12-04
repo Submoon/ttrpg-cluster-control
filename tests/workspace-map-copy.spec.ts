@@ -64,7 +64,7 @@ test('a group copied across Zones preserves its scene offsets in one destination
 
 test('copying a route object can place its branch on another point of a route @pure', () => {
   const { workspace, root, route } = workspaceWithRouteObjects()
-  const encounterTable = [{ title: 'Boarding party', notes: 'Warden preparation' }]
+  const encounterTable = [{ title: 'Boarding party', notes: 'Warden preparation', rangeStart: 10, rangeEnd: 29 }]
   const contentsWithTable = workspace.cluster.routeContents[route.id]!
   contentsWithTable.objects = [{ ...root, encounterTable }, ...contentsWithTable.objects.slice(1)]
   const projections = workspace.cluster.systems.map(zone => projectWardenSystem(zone, workspace.layout.systemPositions[zone.id]!, workspace.layout))
@@ -104,9 +104,9 @@ test('a clipboard Zone reuses local annotations and frame geometry in a differen
     label: 'Keep out', color: '#b45309', playerShared: true }
   const frame = { top: 50, right: 80, bottom: 60, left: 80 }
   zone.annotations = [annotation]
-  zone.encounterTable = [{ title: 'Local patrol', notes: 'Call on approach' }]
+  zone.encounterTable = [{ title: 'Local patrol', notes: 'Call on approach', rangeStart: 0, rangeEnd: 49 }]
   const station = createSystemObject(zone, 'station')
-  station.encounterTable = [{ title: 'Inspection', notes: 'Use docking channel' }]
+  station.encounterTable = [{ title: 'Inspection', notes: 'Use docking channel', rangeStart: 80, rangeEnd: 99 }]
   zone.objects = [station]
   const source = setWorkspaceSystemFrame(workspace, zone.id, frame)
   const target = createLocalWorkspace('Other Reach', 'Home')

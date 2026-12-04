@@ -17,7 +17,8 @@ The interview used fetched `origin/main` at `d4b8fe5397265ed29593bba9a4cf0e24301
 ## Confirmed decisions
 
 - A Zone, Jump Route, or catalogue object can have one table. This includes objects placed on Jump Routes. Every entry has a short title and space for the Warden's notes.
-- The Warden can choose an entry or draw one randomly. Every entry has the same chance on each draw, and the same entry can appear on consecutive draws.
+- The Warden can choose an entry or roll a d100. Each entry has an inclusive range from 00 to 99. Ranges can have different widths and cannot overlap. Each roll uses the same range assignments. A roll in a gap records no encounter.
+- The inspector opens the table from directly above the existing Edit action. Tables from older files receive a balanced distribution of d100 ranges when they have at most 100 entries. Larger legacy tables remain available for manual choice until the Warden edits them to fit the die.
 - Both actions add a result to the session journal, marked as a manual choice or a random draw. The Warden can consult the journal in the table for its associated element and at Jump Cluster level.
 - The journal is read-only. Each result captures the entry title, notes, and owner name at the time of selection. Later edits and deletions leave past results intact in the cluster journal. Closing a table or changing selection preserves the journal. Reloading the app or opening or restoring a Jump Cluster starts a fresh journal.
 - A table follows the identity of its owner across moves, including object transfers between Zones and Jump Routes. Deleting the owner also removes its table. Undo restores both, and the session journal remains available independently.

@@ -44,6 +44,7 @@
 
     <template v-if="chartEditSystemId || props.hasChartNameDraft" #footer>
       <div class="chart-details-actions grid gap-2">
+        <slot name="before-edit" />
         <UButton
           v-if="chartEditSystemId"
           block
