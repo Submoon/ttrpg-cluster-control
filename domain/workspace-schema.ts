@@ -29,7 +29,8 @@ import {
   orbitRadiiMeetMinimum,
 } from './workspace-orbits'
 import { jumpPointsInCluster } from './workspace-cluster'
-import { clusterObjects, migrateLegacyWorkspaceLocationKeys, validLocationKeyAssignments } from './workspace-location-keys'
+import { clusterObjects } from './workspace-route-objects'
+import { withoutLegacyLocationKeys } from './workspace-legacy-location-keys'
 import { isPreparedDiscoveries } from './workspace-discoveries'
 import { isPlayerLinkReference, migrateLegacyPlayerLinkReference } from './player-link-reference'
 import { hasValidZonePlacements, retainLegacyZonePlacements } from './workspace-zone-placement-compatibility'
@@ -341,7 +342,7 @@ function isStoredLocalWorkspace(
 ): value is StoredLocalWorkspace {
   if (
     !isRecord(value)
-    || value.version !== 10
+    || value.version !== 11
     || typeof value.id !== 'string'
     || !value.id
     || (!allowLegacyLayout && value.objectFieldSettings === undefined)
@@ -481,7 +482,6 @@ function isStoredLocalWorkspace(
     annotations,
     routeContents,
   }
-  if (!validLocationKeyAssignments(clusterObjects(validatedCluster))) return false
   const jumpPoints = new Map(jumpPointsInCluster(validatedCluster).map(reference => [reference.point.id, reference]))
   const orbitRadii = normalizeOrbitRadii(
     layout.orbitRadii ?? {},
@@ -866,7 +866,7 @@ export function restoreLocalWorkspace(value: unknown): LocalWorkspace | null {
       },
     }
   } else if (!isVersionThree && version !== 4 && version !== 5 && version !== 6
-    && version !== 7 && version !== 8 && version !== 9 && version !== 10) {
+    && version !== 7 && version !== 8 && version !== 9 && version !== 10 && version !== 11) {
     return null
   }
 
@@ -877,22 +877,40 @@ export function restoreLocalWorkspace(value: unknown): LocalWorkspace | null {
   const restored = isUnversionedLegacy
     ? withDefaultJumpLevels(withoutLegacyObjectApplicabilityTargets(currentValue))
     : currentValue
-  const hasRouteContents = version === 7 || version === 8 || version === 9 || version === 10
-  const hasCurrentLocationKeys = version === 6 || hasRouteContents
-  const routeShape = version === 5 || hasCurrentLocationKeys ? restored : migrateLegacyWorkspaceRouteShape(restored)
-  const keyShape = hasCurrentLocationKeys ? routeShape : migrateLegacyWorkspaceLocationKeys(routeShape)
-  const routeContentsShape = hasRouteContents ? keyShape : addLegacyRouteContents(keyShape)
-  const current = version === 10 ? routeContentsShape : migrateLegacyWorkspaceFeatures(routeContentsShape, version)
+  const hasRouteContents = typeof version === 'number' && version >= 7
+  const hasSavedZonePlacements = version === 6 || hasRouteContents
+  const routeShape = version === 5 || hasSavedZonePlacements ? restored : migrateLegacyWorkspaceRouteShape(restored)
+  const routeContentsShape = hasRouteContents ? routeShape : addLegacyRouteContents(routeShape)
+  const featureShape = version === 10 || version === 11
+    ? routeContentsShape : migrateLegacyWorkspaceFeatures(routeContentsShape, version)
+  const current = version === 11 ? featureShape : retireLocationKeys(featureShape)
   if (!current || !isStoredLocalWorkspace(current, isUnversionedLegacy)) {
     return null
   }
 
   const workspace = normalizedWorkspaceLayout(current)
   if (!workspace) return null
-  if (hasCurrentLocationKeys) return hasValidZonePlacements(workspace) ? workspace : null
+  if (hasSavedZonePlacements) return hasValidZonePlacements(workspace) ? workspace : null
   if (clusterObjects(workspace.cluster).some(object => Object.hasOwn(object, 'legacyZonePlacement'))) return null
   const migrated = retainLegacyZonePlacements(workspace)
   return hasValidZonePlacements(migrated) ? migrated : null
+}
+
+function retireLocationKeys(value: unknown): unknown {
+  if (!isRecord(value) || !isRecord(value.cluster)) return null
+  const { cluster } = value
+  if (!Array.isArray(cluster.systems) || !isRecord(cluster.routeContents)) return null
+  return {
+    ...value,
+    version: 11,
+    cluster: {
+      ...cluster,
+      systems: cluster.systems.map(withoutLegacyLocationKeys),
+      routeContents: Object.fromEntries(Object.entries(cluster.routeContents).map(([id, contents]) => [
+        id, withoutLegacyLocationKeys(contents),
+      ])),
+    },
+  }
 }
 
 function addLegacyRouteContents(value: unknown): unknown {

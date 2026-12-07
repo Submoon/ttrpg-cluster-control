@@ -112,7 +112,6 @@
               <ul class="m-0 grid list-disc gap-1.5 pl-5">
                 <li>In <strong>Settings → Display</strong>, adjust the minimum zoom for details, label density, and map animations. When opening the map, you can fit it or resume the last view.</li>
                 <li>In <strong>Settings → Fields</strong>, review native Fields or add custom Fields. Set their values on objects and use those values as filter criteria.</li>
-                <li>New Location keys must be unique across the Cluster, including objects on Jump Routes. Existing duplicate keys from older maps are retained.</li>
               </ul>
             </section>
 

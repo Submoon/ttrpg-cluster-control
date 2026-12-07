@@ -8,7 +8,7 @@
           <span>{{ presentedObject.name }}</span>
         </h2>
         <p class="entity-inspector-subtitle m-0">
-          {{ presentedObject.locationKey }} · {{ catalogueSubtypeLabel(presentedObject) }}
+          {{ catalogueSubtypeLabel(presentedObject) }}
         </p>
       </div>
       <UButton
@@ -106,14 +106,6 @@
               class="entity-inspector-full"
               autocomplete="off"
               maxlength="80"
-            />
-          </UFormField>
-          <UFormField label="Location key" :error="fieldError('locationKey')">
-            <UInput
-              :id="controlId('locationKey')"
-              v-model="objectDraft.locationKey"
-              autocomplete="off"
-              maxlength="24"
             />
           </UFormField>
           <UFormField label="Name" :error="fieldError('name')">
@@ -559,7 +551,7 @@ const placementItems = computed(() => [
   })),
 ])
 const stationChoices = computed<StoredSelectOption[]>(() => physicalStations.value.map(station => ({
-  label: `${station.name} (${station.locationKey})`,
+  label: station.name,
   storedValue: station.id,
 })))
 const stationItems = computed(() => encodeSelectItems('station', stationChoices.value, 'No physical Station'))
@@ -725,7 +717,7 @@ watch(() => [
   // part of the watched source, so the request is retried when the durable write settles.
   if (!session || props.saving) return
 
-  const firstField = object.family === 'Other' ? 'subtype' : 'locationKey'
+  const firstField = object.family === 'Other' ? 'subtype' : 'name'
   const control = document.getElementById(controlId(firstField))
   if (control instanceof HTMLElement && !control.matches(':disabled')) {
     control.scrollIntoView({ block: 'center', behavior: 'smooth' })

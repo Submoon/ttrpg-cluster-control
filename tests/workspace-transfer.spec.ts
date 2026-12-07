@@ -20,14 +20,13 @@ import { workspaceWithRouteObjects } from './support/route-objects-fixture'
 function object(
   id: string,
   placement: SystemObject['placement'],
-  values: Partial<Pick<SystemObject, 'family' | 'subtype' | 'locationKey' | 'jumpStationId'>> = {},
+  values: Partial<Pick<SystemObject, 'family' | 'subtype' | 'jumpStationId'>> = {},
 ): SystemObject {
   return {
     id,
     publication: 'revealed',
     family: values.family ?? 'CelestialBody',
     subtype: values.subtype ?? 'planet',
-    locationKey: values.locationKey ?? id,
     name: id,
     description: '',
     playerText: '',
@@ -89,11 +88,11 @@ function nestedBranchWorkspace(): LocalWorkspace {
   const source: StarSystem = {
     ...sourceBase,
     objects: [
-      object('sun', { kind: 'system', x: 0.5, y: 0.5 }, { subtype: 'star', locationKey: 'STAR-01' }),
-      object('root', { kind: 'orbit', orbitId: 'source-parent' }, { locationKey: 'PL-01' }),
-      object('source-survivor', { kind: 'orbit', orbitId: 'source-parent' }, { locationKey: 'PL-02' }),
-      object('moon', { kind: 'orbit', orbitId: 'root-ring' }, { subtype: 'moon', locationKey: 'MO-01' }),
-      object('nested', { kind: 'orbit', orbitId: 'moon-ring' }, { subtype: 'moon', locationKey: 'MO-02' }),
+      object('sun', { kind: 'system', x: 0.5, y: 0.5 }, { subtype: 'star' }),
+      object('root', { kind: 'orbit', orbitId: 'source-parent' }),
+      object('source-survivor', { kind: 'orbit', orbitId: 'source-parent' }),
+      object('moon', { kind: 'orbit', orbitId: 'root-ring' }, { subtype: 'moon' }),
+      object('nested', { kind: 'orbit', orbitId: 'moon-ring' }, { subtype: 'moon' }),
     ],
     orbits: [
       { id: 'source-parent', hostId: 'sun', order: 1 },
@@ -103,9 +102,9 @@ function nestedBranchWorkspace(): LocalWorkspace {
     ],
   }
   const destination = secondSystem(base, [
-    object('destination-host', { kind: 'system', x: 0.25, y: 0.35 }, { subtype: 'star', locationKey: 'STAR-02' }),
-    object('destination-inherited', { kind: 'orbit', orbitId: 'destination-ring' }, { locationKey: 'PL-03' }),
-    object('destination-explicit', { kind: 'orbit', orbitId: 'destination-ring' }, { locationKey: 'PL-04' }),
+    object('destination-host', { kind: 'system', x: 0.25, y: 0.35 }, { subtype: 'star' }),
+    object('destination-inherited', { kind: 'orbit', orbitId: 'destination-ring' }),
+    object('destination-explicit', { kind: 'orbit', orbitId: 'destination-ring' }),
   ], [{ id: 'destination-ring', hostId: 'destination-host', order: 1 }])
   return workspaceWithSystems(base, source, destination, [], {
     orbitRadii: {
@@ -203,31 +202,31 @@ test('transfer clears only cross-owner route attachments and Station links in bo
   const source: StarSystem = {
     ...sourceBase,
     objects: [
-      object('transfer-root', { kind: 'system', x: 0.5, y: 0.5 }, { subtype: 'star', locationKey: 'STAR-01' }),
+      object('transfer-root', { kind: 'system', x: 0.5, y: 0.5 }, { subtype: 'star' }),
       object('moved-station', { kind: 'orbit', orbitId: 'transfer-ring' }, {
-        family: 'Installation', subtype: 'station', locationKey: 'ST-01',
+        family: 'Installation', subtype: 'station',
       }),
       object('moved-jp-outgoing', { kind: 'orbit', orbitId: 'transfer-ring' }, {
-        family: 'JumpPoint', subtype: 'jump-point', locationKey: 'JP-01', jumpStationId: 'station-stays',
+        family: 'JumpPoint', subtype: 'jump-point', jumpStationId: 'station-stays',
       }),
       object('moved-jp-internal', { kind: 'orbit', orbitId: 'transfer-ring' }, {
-        family: 'JumpPoint', subtype: 'jump-point', locationKey: 'JP-02', jumpStationId: 'moved-station',
+        family: 'JumpPoint', subtype: 'jump-point', jumpStationId: 'moved-station',
       }),
       object('source-jp-incoming', { kind: 'system', x: 0.3, y: 0.4 }, {
-        family: 'JumpPoint', subtype: 'jump-point', locationKey: 'JP-03', jumpStationId: 'moved-station',
+        family: 'JumpPoint', subtype: 'jump-point', jumpStationId: 'moved-station',
       }),
       object('source-jp-stable', { kind: 'system', x: 0.7, y: 0.4 }, {
-        family: 'JumpPoint', subtype: 'jump-point', locationKey: 'JP-04', jumpStationId: 'station-stays',
+        family: 'JumpPoint', subtype: 'jump-point', jumpStationId: 'station-stays',
       }),
       object('station-stays', { kind: 'system', x: 0.7, y: 0.7 }, {
-        family: 'Installation', subtype: 'station', locationKey: 'ST-02',
+        family: 'Installation', subtype: 'station',
       }),
     ],
     orbits: [{ id: 'transfer-ring', hostId: 'transfer-root', order: 1 }],
   }
   const destination = secondSystem(base, [
     object('destination-jp', { kind: 'system', x: 0.4, y: 0.5 }, {
-      family: 'JumpPoint', subtype: 'jump-point', locationKey: 'JP-01',
+      family: 'JumpPoint', subtype: 'jump-point',
     }),
   ])
   const sourceId = source.id
@@ -320,10 +319,10 @@ test('prototype-looking legacy entity IDs remain map keys through branch angle c
   const source: StarSystem = {
     ...sourceBase,
     objects: [
-      object('legacy-sun', { kind: 'system', x: 0.5, y: 0.5 }, { subtype: 'star', locationKey: 'STAR-01' }),
-      object('__proto__', { kind: 'orbit', orbitId: 'legacy-parent' }, { locationKey: 'PL-01' }),
-      object('constructor', { kind: 'orbit', orbitId: 'legacy-parent' }, { locationKey: 'PL-02' }),
-      object('legacy-nested', { kind: 'orbit', orbitId: 'legacy-root-ring' }, { subtype: 'moon', locationKey: 'MO-01' }),
+      object('legacy-sun', { kind: 'system', x: 0.5, y: 0.5 }, { subtype: 'star' }),
+      object('__proto__', { kind: 'orbit', orbitId: 'legacy-parent' }),
+      object('constructor', { kind: 'orbit', orbitId: 'legacy-parent' }),
+      object('legacy-nested', { kind: 'orbit', orbitId: 'legacy-root-ring' }, { subtype: 'moon' }),
     ],
     orbits: [
       { id: 'legacy-parent', hostId: 'legacy-sun', order: 1 },
@@ -331,8 +330,8 @@ test('prototype-looking legacy entity IDs remain map keys through branch angle c
     ],
   }
   const destination = secondSystem(base, [
-    object('legacy-destination-host', { kind: 'system', x: 0.25, y: 0.3 }, { subtype: 'star', locationKey: 'STAR-01' }),
-    object('legacy-destination-occupant', { kind: 'orbit', orbitId: 'legacy-destination-ring' }, { locationKey: 'PL-01' }),
+    object('legacy-destination-host', { kind: 'system', x: 0.25, y: 0.3 }, { subtype: 'star' }),
+    object('legacy-destination-occupant', { kind: 'orbit', orbitId: 'legacy-destination-ring' }),
   ], [{ id: 'legacy-destination-ring', hostId: 'legacy-destination-host', order: 1 }])
   const workspace = workspaceWithSystems(base, source, destination, [], {
     orbitRadii: {
@@ -355,8 +354,7 @@ test('prototype-looking legacy entity IDs remain map keys through branch angle c
   const next = applySystemObjectTransfer(workspace, request)
   const sourceAfter = objectPositions(next.cluster.systems[0]!, geometryOf(next))
 
-  expect(next.cluster.systems[1]!.objects.find(candidate => candidate.id === '__proto__')?.locationKey)
-    .toBe('PL-01')
+  expect(next.cluster.systems[1]!.objects.map(object => object.id)).toContain('__proto__')
   expect(Object.hasOwn(next.layout.objectAngles, '__proto__')).toBe(true)
   expect(next.layout.objectAngles['__proto__']).toBe(2.3)
   expect(Object.hasOwn(next.layout.objectAngles, 'constructor')).toBe(true)
@@ -383,8 +381,7 @@ test('a Zone Orbit occupant carries its complete branch across Jump Routes and b
     landing: { kind: 'route', routeId: route.id, progression: 1 },
   })
   const inTransit = departure.previewWorkspace
-  expect(routeContentsFor(inTransit.cluster, route.id)?.objects.map(object => [object.id, object.locationKey]))
-    .toEqual([['root', 'PL-01'], ['moon', 'MO-01'], ['nested', 'MO-02']])
+  expect(routeContentsFor(inTransit.cluster, route.id)?.objects.map(object => object.id)).toEqual(['root', 'moon', 'nested'])
   expect(routeContentsFor(inTransit.cluster, route.id)?.objects[0]?.placement).toEqual({ kind: 'route', progression: 1 })
   expect(objectPositions(inTransit.cluster.systems[0]!, geometryOf(inTransit)).get('source-survivor'))
     .toEqual(before.get('source-survivor'))
@@ -422,10 +419,10 @@ test('a Zone Orbit occupant carries its complete branch across Jump Routes and b
 
 test('a hosted route object can land as a root on its own Jump Route @pure', () => {
   const { workspace, route, root, orbit, occupant, branch } = workspaceWithRouteObjects()
-  const sibling = { ...occupant, id: 'sibling', locationKey: 'VE-77' }
+  const sibling = { ...occupant, id: 'sibling' }
   const carriedOrbit = { id: 'carried-orbit', hostId: occupant.id, order: 1 }
   const carried = {
-    ...occupant, id: 'carried-object', locationKey: 'VE-78',
+    ...occupant, id: 'carried-object',
     placement: { kind: 'orbit' as const, orbitId: carriedOrbit.id },
   }
   branch.objects.push(sibling, carried)

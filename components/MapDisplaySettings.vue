@@ -31,7 +31,7 @@
         </div>
       </div>
     </div>
-    <UFormField label="Label density" description="Compact shows object names and Location keys for selected objects.">
+    <UFormField label="Label density" description="Compact shows names for selected objects.">
       <USelect
         class="w-full max-w-72"
         :model-value="props.display.labels"

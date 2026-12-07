@@ -134,8 +134,6 @@ test('standalone system review preserves an unrelated chart draft and adds an in
   await expect(review).toContainText('Map objects: 2')
   await expect(review).toContainText('Orbits: 1')
   await expect(review).toContainText('Jump Routes: 0')
-  await expect(review.getByRole('heading', { name: 'Location key replacements' })).toBeVisible()
-  await expect(review).toContainText('PL-01 → PL-02')
   await expect(page.getByRole('dialog', { name: 'Edit Jump Cluster details', exact: true })).toHaveCount(0)
   await resolveImportReview(review, 'cancel')
   await expect(review).toBeHidden()
@@ -168,7 +166,7 @@ test('standalone system review preserves an unrelated chart draft and adds an in
   expect(exported.cluster?.systems.map(system => system.name)).toEqual(['Vesper', 'Incoming Vesper'])
   const importedSystem = exported.cluster?.systems.find(system => system.name === 'Incoming Vesper')
   expect(importedSystem?.id).not.toBe(incoming.systemId)
-  expect(importedSystem?.objects.some(object => object.locationKey === 'PL-02')).toBe(true)
+  expect(importedSystem?.objects).toHaveLength(2)
   expect(importedSystem && exported.layout.systemPositions?.[importedSystem.id]).toEqual(acceptedPlacement.anchor)
   const importedOrbit = importedSystem?.orbits[0]
   expect(importedOrbit).toBeDefined()

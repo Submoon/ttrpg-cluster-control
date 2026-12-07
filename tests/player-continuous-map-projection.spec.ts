@@ -99,7 +99,6 @@ test('player continuous geometry keeps generic anchors and projects only public 
     name: 'Pilgrim World',
     position: { x: 280, y: 200 },
     scenePosition: { x: 860, y: 484 },
-    locationKey: '',
   })
   expect(revealed?.geometry?.orbits[0]).toMatchObject({
     id: 'orbit-1',

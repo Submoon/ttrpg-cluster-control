@@ -105,7 +105,6 @@ function createObjectOrbitWorkspace(): { workspace: LocalWorkspace; objectId: st
     publication: 'known-type' as const,
     family: 'CelestialBody' as const,
     subtype: 'planet',
-    locationKey: 'B',
     name: 'Test Planet',
     description: '',
     playerText: '',
@@ -948,11 +947,11 @@ test('a continuous direct resize cannot overwrite an Orbit adjustment published 
   harness.dispose()
 })
 
-test('Add allocates a Location key across systems and retains it through Undo and Redo @pure', async () => {
+test('Add preserves object identity through Undo and Redo @pure', async () => {
   setActivePinia(createPinia())
   const initial = addStarSystem(createLocalWorkspace('Kestrel Reach', 'Vesper'), 'Harrow').workspace
   const remoteSystem = initial.cluster.systems[1]!
-  remoteSystem.objects.push({ ...createSystemObject(remoteSystem, 'planet'), locationKey: 'PL-01' })
+  remoteSystem.objects.push(createSystemObject(remoteSystem, 'planet'))
   const harness = createHistoryHarness(initial)
   const controller = createSystemCreationController(harness.workspace, harness.history)
 
@@ -963,7 +962,7 @@ test('Add allocates a Location key across systems and retains it through Undo an
     }])).toBe(true)
 
     const added = harness.workspace.value?.cluster.systems[0]?.objects.find(object => object.subtype === 'planet')
-    expect(added?.locationKey).toBe('PL-02')
+    expect(added?.id).toBeDefined()
     expect((await harness.history.undo()).status).toBe('applied')
     expect(harness.workspace.value?.cluster.systems[0]?.objects.some(object => object.id === added?.id)).toBe(false)
     expect((await harness.history.redo()).status).toBe('applied')

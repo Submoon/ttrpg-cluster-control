@@ -20,7 +20,6 @@ const star: SystemObject = {
   id: 'star',
   family: 'CelestialBody',
   subtype: 'star',
-  locationKey: 'STAR1',
   name: 'Primary',
   publication: 'known-type',
   description: '',
@@ -32,7 +31,6 @@ const star: SystemObject = {
 const offCenterStar: SystemObject = {
   ...star,
   id: 'far-star',
-  locationKey: 'STAR2',
   name: 'Outer Lamp',
   placement: { kind: 'system', x: 1.4, y: -0.35 },
 }
@@ -48,7 +46,6 @@ function systemWithContents(): StarSystem {
     id: 'planet',
     family: 'CelestialBody',
     subtype: 'planet',
-    locationKey: 'PL1',
     name: 'Distant world',
     placement: { kind: 'orbit', orbitId: 'inner' },
   }
@@ -56,7 +53,6 @@ function systemWithContents(): StarSystem {
     ...star,
     id: 'moon',
     subtype: 'moon',
-    locationKey: 'MO1',
     name: 'Far moon',
     placement: { kind: 'orbit', orbitId: 'outer' },
   }
@@ -210,7 +206,7 @@ test('the shared projection accepts resolved detached geometry without a source 
     id: 'public-system',
     name: 'Public Reach',
     anchor: { x: 300, y: 200 },
-    objects: [{ id: 'public-object', name: 'Visible World', locationKey: 'PL1', position: { x: 700, y: 140 } }],
+    objects: [{ id: 'public-object', name: 'Visible World', position: { x: 700, y: 140 } }],
     orbits: [{ id: 'public-orbit', center: { x: 480, y: 280 }, radii: { horizontal: 90, vertical: 35 }, rotation: 41 }],
   }, 0.5)
 

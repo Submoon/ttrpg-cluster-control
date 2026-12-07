@@ -30,7 +30,6 @@ export interface SystemMapProjectionSource<P extends CataloguePlacement = Object
   readonly objects: readonly {
     readonly id: string
     readonly name: string
-    readonly locationKey: string
     readonly subtype: string
     readonly placement: P
   }[]

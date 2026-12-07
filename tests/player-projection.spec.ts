@@ -121,7 +121,6 @@ test('hidden distant systems and private source extensions do not affect the pub
             objects: system.objects.map(object => ({
               ...object,
               id: 'SECRET OBJECT ID',
-              locationKey: 'SECRET LOCATION KEY',
               name: 'SECRET OBJECT NAME',
               description: 'SECRET DESCRIPTION',
               customFieldValues: { SECRET_FIELD_ID: 'SECRET FIELD VALUE' },
@@ -230,7 +229,7 @@ test('a Hidden required host publishes orbital motion with generic disclosure @p
   branch.objects = [
     { ...root, publication: 'hidden' },
     { ...occupant, publication: 'hidden' },
-    { ...occupant, id: 'public-descendant', locationKey: 'ECHO-2', name: 'Public Echo', publication: 'revealed', isStatic: true,
+    { ...occupant, id: 'public-descendant', name: 'Public Echo', publication: 'revealed', isStatic: true,
       placement: { kind: 'orbit', orbitId: nestedOrbitId } },
   ]
   branch.orbits.push({ id: nestedOrbitId, hostId: occupant.id, order: 1 })
@@ -255,7 +254,7 @@ test('a shared route publishes only admitted branch content and reorients progre
   branch.objects = [
     { ...root, publication: 'known-type' },
     { ...occupant, publication: 'unknown' },
-    { ...root, id: 'private-cargo', locationKey: 'VE-77', name: 'Secret cargo', publication: 'hidden' },
+    { ...root, id: 'private-cargo', name: 'Secret cargo', publication: 'hidden' },
   ]
   const document = projectPlayerCluster(workspace)
   expect(document.routes).toMatchObject([{
@@ -285,7 +284,7 @@ test('a shared route publishes only admitted branch content and reorients progre
   const variant = privateVariant.cluster.routeContents[route.id]!
   variant.orbits.push({ id: 'hidden-orbit', order: 1, hostId: 'private-cargo' })
   variant.objects.push({
-    ...occupant, id: 'hidden-occupant', locationKey: 'AN-77', placement: { kind: 'orbit', orbitId: 'hidden-orbit' }, publication: 'hidden',
+    ...occupant, id: 'hidden-occupant', placement: { kind: 'orbit', orbitId: 'hidden-orbit' }, publication: 'hidden',
   })
   privateVariant.layout.orbitRadii['hidden-orbit'] = { horizontal: 80_000, vertical: 50_000 }
   privateVariant.layout.systemFrames = { [workspace.cluster.systems[0]!.id]: { left: 1024, right: 1024, top: 1024, bottom: 1024 } }

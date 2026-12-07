@@ -52,7 +52,6 @@
           <g v-if="props.captionOffsets ? props.captionOffsets.has(mark.captionId) : !props.compactLabels || mark.selected"
             :transform="captionTransform(mark.captionId)"
           >
-            <text class="warden-route-object-key" text-anchor="middle" y="-14" aria-hidden="true">{{ mark.locationKey }}</text>
             <text class="warden-route-object-name" text-anchor="middle" aria-hidden="true">{{ mark.name }}</text>
           </g>
           <WardenMapPublicationBadge
@@ -170,7 +169,6 @@ const positionedMarks = computed(() => renderedContents.value.objects.flatMap(ob
         id: object.id,
         point,
         name: object.name,
-        locationKey: object.locationKey,
         markerColor: object.markerColor,
         publication: object.publication,
         publicationIdentity: `route-object-${props.routeId}-${object.id}`,
@@ -223,11 +221,6 @@ const marks = computed(() => positionedMarks.value.filter(mark =>
 .continuous-warden-map-svg .warden-route-object-glyph {
   pointer-events: none;
   font-size: 16px;
-}
-.continuous-warden-map-svg .warden-route-object-key {
-  fill: var(--map-unresolved);
-  font: 9px Consolas, monospace;
-  pointer-events: none;
 }
 .continuous-warden-map-svg .warden-route-object-name {
   fill: var(--map-text);

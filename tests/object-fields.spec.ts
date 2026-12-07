@@ -15,7 +15,7 @@ test('removing an assigned Field choice clears the reviewed value', async ({ pag
   await importCampaignWorkspace(page)
   const hierarchy = await openWorkspaceHierarchy(page)
   await hierarchy.getByRole('treeitem', { name: 'Vesper Prime', exact: true }).click()
-  const planet = hierarchy.getByRole('treeitem', { name: /Select PL-01, Iria in Vesper Prime/ })
+  const planet = hierarchy.getByRole('treeitem', { name: /Select Iria in Vesper Prime/ })
   await planet.click()
   await addCustomFieldThroughDialog(page, 'Survey status', 'single-select', 'Pending\nDone')
 

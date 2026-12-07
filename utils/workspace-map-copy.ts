@@ -9,7 +9,7 @@ import { routeContentsFor } from '../domain/workspace-route-objects'
 import { isLocalWorkspace } from '../domain/workspace-schema'
 import { isSystemFrameInsets, setWorkspaceSystemFrame, workspaceSystemFrame } from '../domain/workspace-system-frames'
 import { isPoint, isRecord } from '../domain/workspace-validation'
-import type { JsonImportSummary, LocalWorkspace, ObjectFieldSettings, Orbit, Point, RouteObject, StarSystem, StarSystemExport, SystemFrameInsets, SystemObject } from '../domain/workspace-model'
+import type { LocalWorkspace, ObjectFieldSettings, Orbit, Point, RouteObject, StarSystem, StarSystemExport, SystemFrameInsets, SystemObject } from '../domain/workspace-model'
 import { isSafeClusterScenePoint } from './cluster-map-geometry'
 import { CONTINUOUS_MAP_LOCAL_ORIGIN, CONTINUOUS_MAP_SYSTEM_SCALE, projectWardenSystem, systemFrameInsetsFromRect, unprojectWardenClusterAnchor, unprojectWardenSystemMapPoint } from './continuous-map-projection'
 import type { ContinuousMapRouteGeometry } from './continuous-map-route-geometry'
@@ -43,7 +43,6 @@ export interface MapPasteProposal {
   target: { kind: 'zone' | 'objects' | 'route'; id: string; objectIds: string[]; name: string }
     | { kind: 'annotations'; annotationIds: string[]; systemId: string | null }
   detached: string[]
-  keyChanges: JsonImportSummary['locationKeyReplacements']
   fieldChanges: string[]
 }
 
@@ -116,7 +115,7 @@ function prepareAnnotationPaste(workspace: LocalWorkspace, annotations: unknown,
   if (!isLocalWorkspace(next)) throw new Error('The annotations could not be placed safely.')
   return {
     workspace: next, target: { kind: 'annotations', annotationIds: marks.map(mark => mark.id), systemId },
-    detached: [], keyChanges: [], fieldChanges: [],
+    detached: [], fieldChanges: [],
   }
 }
 
@@ -257,7 +256,7 @@ export function captureMapCopy(
   detached.push(...omittedRoutes(workspace, null, new Set(objects.map(object => object.id))))
 
   const data: StarSystemExport = {
-    format: 'ttrpg-cluster-control-map', version: 6, type: 'system',
+    format: 'ttrpg-cluster-control-map', version: 7, type: 'system',
     system: { id: crypto.randomUUID(), name: 'Copied objects', publication: 'hidden', objects, orbits, annotations: [] },
     objectFieldSettings: copiedFields(workspace.objectFieldSettings, objects),
     layout,
@@ -265,14 +264,14 @@ export function captureMapCopy(
   return { kind: 'objects', data, detached }
 }
 
-/** Prepares one detached candidate through the same identity, key and Field rules as Zone import. */
+/** Prepares one detached candidate through the same identity and Field rules as Zone import. */
 export function prepareMapPaste(workspace: LocalWorkspace, value: unknown, destination: MapPasteDestination): MapPasteProposal {
   if (!isPoint(destination.point) || !isSafeClusterScenePoint(destination.point)) {
     throw new Error('Choose a valid position on the map.')
   }
   if (isRecord(value) && value.kind === 'annotations') return prepareAnnotationPaste(workspace, value.annotations, destination)
   if (!isRecord(value) || (value.kind !== 'zone' && value.kind !== 'objects')
-    || !isRecord(value.data) || value.data.type !== 'system' || value.data.version !== 6
+    || !isRecord(value.data) || value.data.type !== 'system' || (value.data.version !== 6 && value.data.version !== 7)
     || (value.frame !== undefined && (value.kind !== 'zone' || !isSystemFrameInsets(value.frame)))
     || !Array.isArray(value.detached) || !value.detached.every(item => typeof item === 'string')) throw new Error(invalidCopy)
   if (destination.annotationSystemId !== undefined) throw new Error('Switch to the Objects tool to paste this map copy.')
@@ -281,7 +280,7 @@ export function prepareMapPaste(workspace: LocalWorkspace, value: unknown, desti
   const copy = next.cluster.systems.at(-1)!
   const objectIds = copy.objects.map(object => object.id)
   const common = {
-    detached: value.detached, keyChanges: inserted.summary.locationKeyReplacements,
+    detached: value.detached,
     fieldChanges: pastedFieldChanges(workspace.objectFieldSettings, next.objectFieldSettings),
   }
   if (value.kind === 'zone') {

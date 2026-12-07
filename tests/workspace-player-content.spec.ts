@@ -31,12 +31,12 @@ test('the Warden plays Orbits directly and can make a shared object Static', asy
   iria.publication = 'revealed'
   zone.objects[2]!.publication = 'revealed'
   zone.objects.push({
-    ...zone.objects[2]!, id: 'private-test-moon', locationKey: 'MO-02', name: 'Private Moon', publication: 'hidden',
+    ...zone.objects[2]!, id: 'private-test-moon', name: 'Private Moon', publication: 'hidden',
   })
   await importCampaignWorkspace(page, exportJumpCluster(campaign), { width: 1440, height: 900 })
   const hierarchy = await openWorkspaceHierarchy(page)
   await hierarchy.getByRole('treeitem', { name: 'Vesper Prime', exact: true }).click()
-  await hierarchy.getByRole('treeitem', { name: /Select PL-01, Iria in Vesper Prime/ }).click()
+  await hierarchy.getByRole('treeitem', { name: /Select Iria in Vesper Prime/ }).click()
   await editMapObject(page)
   const inspector = page.getByRole('region', { name: 'Object inspector', exact: true })
   const isStatic = inspector.getByRole('checkbox', { name: /^Static$/i })
@@ -47,9 +47,9 @@ test('the Warden plays Orbits directly and can make a shared object Static', asy
 
   await page.getByRole('button', { name: 'Center selected target', exact: true }).click()
   const editorMap = wardenMap(page)
-  const editorIria = editorMap.getByRole('button', { name: 'Select PL-01, Iria', exact: true })
-  const editorNix = editorMap.getByRole('button', { name: 'Select MO-01, Nix', exact: true })
-  const editorPrivateMoon = editorMap.getByRole('button', { name: 'Select MO-02, Private Moon', exact: true })
+  const editorIria = editorMap.getByRole('button', { name: 'Select Iria', exact: true })
+  const editorNix = editorMap.getByRole('button', { name: 'Select Nix', exact: true })
+  const editorPrivateMoon = editorMap.getByRole('button', { name: 'Select Private Moon', exact: true })
   await expect(editorNix).toBeVisible()
   await expect(editorPrivateMoon).toBeVisible()
   const savedIria = (await editorIria.getAttribute('transform'))!
@@ -326,10 +326,10 @@ test('a mixed discovery changes newly generated player links while original link
   await selectDraftPublication(chart, 'Hidden')
   await chart.getByRole('button', { name: 'Apply details', exact: true }).click()
 
-  await hierarchy.getByRole('treeitem', { name: /Select PL-01, Iria in Vesper Prime/ }).click()
+  await hierarchy.getByRole('treeitem', { name: /Select Iria in Vesper Prime/ }).click()
   await page.getByRole('button', { name: 'Center selected target', exact: true }).click()
   const map = wardenMap(page)
-  const objectMark = map.getByRole('button', { name: 'Select PL-01, Iria', exact: true })
+  const objectMark = map.getByRole('button', { name: 'Select Iria', exact: true })
   await expect(objectMark).toBeVisible()
   const badgeIdentity = `object-${await objectMark.getAttribute('data-system-id')}-${await objectMark.getAttribute('data-object-id')}`
   const badge = map.locator(`[data-publication-identity="${badgeIdentity}"]`)
@@ -388,13 +388,13 @@ test('a mixed discovery changes newly generated player links while original link
   await expect(preparation.getByRole('button', { name: 'Discovery', exact: true })).toContainText('Arrival at Vesper')
   await savePlannedChange('Shared with players')
   await route.getByRole('button', { name: 'Expand Jump Level 1', exact: true }).click()
-  const routeObject = hierarchy.getByRole('treeitem', { name: /Select VES-01, Survey vessel/ })
+  const routeObject = hierarchy.getByRole('treeitem', { name: /Select Survey vessel/ })
   await routeObject.click()
   await inspector.getByRole('button', { name: 'Add to discovery', exact: true }).click()
   await savePlannedChange('Revealed', true)
 
   await hierarchy.getByRole('treeitem', { name: 'Harrow', exact: true }).click()
-  await stageFromMenu(hierarchy.getByRole('treeitem', { name: /Select A, Survey cache in Harrow/ }))
+  await stageFromMenu(hierarchy.getByRole('treeitem', { name: /Select Survey cache in Harrow/ }))
   await savePlannedChange('Hidden')
 
   const currentPreview = await openPlayerPreview(page)

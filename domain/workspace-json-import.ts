@@ -21,12 +21,7 @@ import type {
 } from './workspace-model'
 import { routeContentsFor } from './workspace-route-objects'
 import { initialClusterSystemPosition } from './workspace-cluster'
-import {
-  clusterObjects,
-  nextLocationKey,
-  objectLocationKeyPrefix,
-  validLocationKeyAssignments,
-} from './workspace-location-keys'
+import { withoutLegacyLocationKeys } from './workspace-legacy-location-keys'
 import {
   hasCurrentOrbitLayout,
   isLocalWorkspace,
@@ -40,14 +35,14 @@ import {
 import { minimumOrbitRadius, normalizeOrbitRadii, normalizeOrbitRotations, orbitRadiiMeetMinimum } from './workspace-orbits'
 import { isObjectFieldSettings, isPoint, isRecord, objectFieldValidationError } from './workspace-validation'
 
-const invalidMapMessage = 'Choose a valid version 1 through 10 Jump Cluster or version 1 through 6 Zone JSON export.'
+const invalidMapMessage = 'Choose a valid version 1 through 11 Jump Cluster or version 1 through 7 Zone JSON export.'
 
 type ImportableMap =
   | JumpClusterExport
-  | (Omit<StarSystemExport, 'version'> & { version: 1 | 2 | 3 | 4 | 5 | 6 })
+  | (Omit<StarSystemExport, 'version'> & { version: 1 | 2 | 3 | 4 | 5 | 6 | 7 })
 
 /**
- * Validates a migrated Cluster or version 1 through 6 standalone-system export.
+ * Validates a migrated Cluster or version 1 through 7 standalone-system export.
  * @param value Unknown parsed JSON value.
  * @returns True only when the export and every saved map-specific value satisfy current domain rules.
  */
@@ -57,7 +52,7 @@ function isImportedMap(value: unknown): value is ImportableMap {
   const layout = value.layout
   if (
     value.format !== 'ttrpg-cluster-control-map'
-    || (value.version !== 1 && value.version !== 2 && value.version !== 3 && value.version !== 4 && value.version !== 5 && value.version !== 6 && value.version !== 10)
+    || (value.version !== 1 && value.version !== 2 && value.version !== 3 && value.version !== 4 && value.version !== 5 && value.version !== 6 && value.version !== 7 && value.version !== 11)
     || !isObjectFieldSettings(settings)
     || !isRecord(layout)
     || layout.version !== 1
@@ -66,12 +61,12 @@ function isImportedMap(value: unknown): value is ImportableMap {
   }
 
   if (value.type === 'cluster') {
-    if (value.version !== 10) return false
+    if (value.version !== 11) return false
     const cluster = value.cluster
     if (!isRecord(cluster)) return false
 
     const candidate = {
-      version: 10,
+      version: 11,
       id: clusterValidationId(cluster, settings),
       cluster,
       objectFieldSettings: settings,
@@ -93,7 +88,7 @@ function isImportedMap(value: unknown): value is ImportableMap {
   }
 
   const system = value.system
-  if (value.type !== 'system' || value.version === 10 || Object.hasOwn(value, 'routeContents') || layout.systemFrames !== undefined || !isStarSystem(system)) return false
+  if (value.type !== 'system' || value.version === 11 || Object.hasOwn(value, 'routeContents') || layout.systemFrames !== undefined || !isStarSystem(system)) return false
   const entityIds = new Set([
     system.id,
     ...system.objects.map(object => object.id),
@@ -105,8 +100,6 @@ function isImportedMap(value: unknown): value is ImportableMap {
     entityIds.add(annotation.id)
   }
   if (system.objects.some(object => Object.hasOwn(object, 'legacyZonePlacement'))) return false
-  if (!validLocationKeyAssignments(system.objects)
-    || (value.version < 5 && system.objects.some(object => Object.hasOwn(object, 'legacyLocationKey')))) return false
   if (!isRecord(layout.orbitRadii) || !isRecord(layout.objectAngles)
     || (value.version >= 5 && !hasCurrentOrbitLayout(layout))) return false
 
@@ -255,14 +248,14 @@ function prepareImportedMap(value: unknown): unknown {
     }
   }
   if (!isRecord(normalized)) return normalized
-  if (normalized.type === 'system'
-    && (sourceVersion === 1 || sourceVersion === 2 || sourceVersion === 3 || sourceVersion === 4 || sourceVersion === 5)
-    && isRecord(normalized.system)) {
-    return { ...normalized, system: { ...normalized.system, annotations: [] } }
+  if (normalized.type === 'system' && typeof sourceVersion === 'number'
+    && sourceVersion >= 1 && sourceVersion <= 6 && isRecord(normalized.system)) {
+    const system = sourceVersion === 6 ? normalized.system : { ...normalized.system, annotations: [] }
+    return { ...normalized, system: withoutLegacyLocationKeys(system) }
   }
   if (normalized.type !== 'cluster'
     || (normalized.version !== 5 && normalized.version !== 6
-      && normalized.version !== 7 && normalized.version !== 8 && normalized.version !== 9)) return normalized
+      && normalized.version !== 7 && normalized.version !== 8 && normalized.version !== 9 && normalized.version !== 10)) return normalized
   const layout = normalized.layout
   const cluster = normalized.cluster
   const settings = normalized.objectFieldSettings
@@ -366,14 +359,12 @@ function unionCustomFieldApplicability(
  * @param system Validated source system.
  * @param ids New IDs for system, object, Orbit, and host/placement references.
  * @param fieldIds New or reused IDs for custom-field definitions.
- * @param replacementKeys Reviewed changes to copied objects' keys.
  * @returns A detached system copy whose internal references target the imported copy.
  */
 function remapImportedSystem(
   system: StarSystem,
   ids: Map<string, string>,
   fieldIds: Map<string, string>,
-  replacementKeys: ReadonlyMap<string, string>,
 ): StarSystem {
   return {
     ...system,
@@ -389,7 +380,6 @@ function remapImportedSystem(
         ...object,
         id: ids.get(object.id)!,
         ...copyEncounterTableData(object),
-        locationKey: replacementKeys.get(object.id) ?? object.locationKey,
         placement: object.placement.kind === 'orbit'
           ? { kind: 'orbit', orbitId: ids.get(object.placement.orbitId)! }
           : object.placement,
@@ -410,7 +400,6 @@ function remapImportedSystem(
             : fieldIds.get(fieldId)!,
         ),
       }
-      delete copy.legacyLocationKey
       if (object.legacyZonePlacement) {
         const retained = object.legacyZonePlacement
         copy.legacyZonePlacement = {
@@ -437,7 +426,7 @@ function remapImportedSystem(
 export function restoreJumpClusterBackup(value: unknown): LocalWorkspace {
   const map = prepareImportedMap(value)
   if (!isImportedMap(map) || map.type !== 'cluster') {
-    throw new Error('Choose a valid version 1 through 10 Jump Cluster JSON backup.')
+    throw new Error('Choose a valid version 1 through 11 Jump Cluster JSON backup.')
   }
 
   const entityIds = new Set<string>([
@@ -460,7 +449,7 @@ export function restoreJumpClusterBackup(value: unknown): LocalWorkspace {
   while (entityIds.has(localId)) localId = crypto.randomUUID()
 
   const workspace: LocalWorkspace = {
-    version: 10,
+    version: 11,
     id: localId,
     cluster: map.cluster,
     objectFieldSettings: map.objectFieldSettings,
@@ -555,43 +544,17 @@ export function prepareJsonImport(
       })
       for (const sourceObject of sourceSystem.objects) {
         const matchingObjects = existingSystem.objects.filter(object =>
-          object.name.toLowerCase() === sourceObject.name.toLowerCase()
-          || object.locationKey.toLowerCase() === sourceObject.locationKey.toLowerCase(),
+          object.name.toLowerCase() === sourceObject.name.toLowerCase(),
         )
         for (const existingObject of matchingObjects) {
-          const sameName = existingObject.name.toLowerCase() === sourceObject.name.toLowerCase()
-          const sameKey = existingObject.locationKey.toLowerCase() === sourceObject.locationKey.toLowerCase()
           possibleMatches.push({
             entity: `${sourceObject.subtype} "${sourceObject.name}"`,
             name: existingObject.name,
             existingSystem: existingSystem.name,
-            reason: sameName && sameKey
-              ? `same name and location key (${existingObject.locationKey})`
-              : sameName
-                ? 'same name'
-                : `same location key (${existingObject.locationKey})`,
+            reason: 'same name',
           })
         }
       }
-    }
-  }
-
-  const locationKeyReplacements: JsonImportSummary['locationKeyReplacements'] = []
-  const usedKeys = new Set(clusterObjects(workspace.cluster).map(object => object.locationKey))
-  // Reserve source keys before allocating replacements so an earlier conflict cannot take a later free key.
-  const reservedKeys = new Set([...usedKeys, ...sourceSystems.flatMap(system => system.objects.map(object => object.locationKey))])
-  const replacementKeys = new Map<string, string>()
-  for (const system of sourceSystems) {
-    for (const object of system.objects) {
-      const key = object.locationKey
-      if (!usedKeys.has(key)) {
-        usedKeys.add(key)
-        continue
-      }
-      const replacementKey = nextLocationKey(objectLocationKeyPrefix(object), reservedKeys)
-      reservedKeys.add(replacementKey)
-      replacementKeys.set(object.id, replacementKey)
-      locationKeyReplacements.push({ name: object.name, system: system.name, originalKey: key, replacementKey })
     }
   }
 
@@ -603,7 +566,6 @@ export function prepareJsonImport(
     routes: sourceRoutes.length,
     customFields: sourceSettings.customFields.length,
     idCollisions,
-    locationKeyReplacements,
     possibleMatches,
   }
 
@@ -658,7 +620,7 @@ export function prepareJsonImport(
   }
 
   const importedSystems = sourceSystems.map(system => {
-    const copy = remapImportedSystem(system, ids, fieldIds, replacementKeys)
+    const copy = remapImportedSystem(system, ids, fieldIds)
     if (nativeFieldScope === 'copied-values') {
       copy.objects = copy.objects.map(object => ({
         ...object,

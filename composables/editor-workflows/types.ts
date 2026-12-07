@@ -67,7 +67,6 @@ export interface WorkspaceDeletionReview {
 
 /** String-backed form values owned above the object Inspector's presentation lifetime. */
 export interface ObjectDraft {
-  locationKey: string
   name: string
   description: string
   playerText: string

@@ -15,7 +15,7 @@ import type {
 function mapObjectLabel(object: CatalogueObject): string {
   const label = catalogueTypes.find(type => type.value === object.subtype && type.family === object.family)?.label
     ?? object.subtype
-  return `${object.name} (${label}, ${object.locationKey})`
+  return `${object.name} (${label})`
 }
 
 function orbitLabel(branch: { objects: CatalogueObject[] }, orbit: Orbit): string {

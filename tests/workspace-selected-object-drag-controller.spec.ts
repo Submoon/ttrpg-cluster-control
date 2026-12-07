@@ -16,7 +16,6 @@ function makeObject(id: string, placement: SystemObject['placement']): SystemObj
     publication: 'known-type',
     family: 'Installation',
     subtype: 'station',
-    locationKey: id,
     name: id,
     description: '',
     playerText: '',

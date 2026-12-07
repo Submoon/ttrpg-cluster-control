@@ -60,7 +60,7 @@ test('current workspaces reject missing publication fields and unsupported versi
   expect(isLocalWorkspace(malformedObjectMode)).toBe(false)
   expect(restoreLocalWorkspace(missingObjectMode)).toBeNull()
   expect(restoreLocalWorkspace(malformedObjectMode)).toBeNull()
-  expect(restoreLocalWorkspace({ ...workspace, version: 11 })).toBeNull()
+  expect(restoreLocalWorkspace({ ...workspace, version: 12 })).toBeNull()
   expect(restoreLocalWorkspace({ ...workspace, version: 1 })).toBeNull()
   expect(restoreLocalWorkspace({
     ...workspace,
@@ -92,10 +92,10 @@ test('version 10 Cluster exports and v6 standalone exports preserve publication 
   const systemExport = exportStarSystem(published, sourceSystem.id)
   const savedSnapshot = createWorkspaceSnapshot(published)
 
-  expect(clusterExport.version).toBe(10)
+  expect(clusterExport.version).toBe(11)
   expect(clusterExport.layout.version).toBe(1)
   expect(clusterExport.cluster.playerTitle).toBe('Aster Reach')
-  expect(systemExport.version).toBe(6)
+  expect(systemExport.version).toBe(7)
   expect(systemExport.system.publication).toBe('revealed')
   expect(savedSnapshot.cluster.playerTitle).toBe('Aster Reach')
   expect(savedSnapshot.cluster.systems[0]?.publication).toBe('revealed')
@@ -157,7 +157,7 @@ test('version 10 Cluster exports and v6 standalone exports preserve publication 
   }
   malformedV2.version = 2
   delete malformedV2.system.publication
-  expect(() => prepareJsonImport(destination, malformedV2)).toThrow(/version 1 through 10/)
+  expect(() => prepareJsonImport(destination, malformedV2)).toThrow(/version 1 through 11/)
 
   const malformedV2Cluster = JSON.parse(JSON.stringify(clusterExport)) as {
     version: number
@@ -165,7 +165,7 @@ test('version 10 Cluster exports and v6 standalone exports preserve publication 
   }
   malformedV2Cluster.version = 2
   delete malformedV2Cluster.cluster.playerTitle
-  expect(() => prepareJsonImport(destination, malformedV2Cluster)).toThrow(/version 1 through 10/)
+  expect(() => prepareJsonImport(destination, malformedV2Cluster)).toThrow(/version 1 through 11/)
 
   const invalidV2SystemPublication = JSON.parse(JSON.stringify(clusterExport)) as {
     version: number
@@ -177,7 +177,7 @@ test('version 10 Cluster exports and v6 standalone exports preserve publication 
     delete object.publication
   }
   expect(() => prepareJsonImport(destination, invalidV2SystemPublication))
-    .toThrow(/version 1 through 10/)
+    .toThrow(/version 1 through 11/)
 
   const malformedV3Object = JSON.parse(JSON.stringify(clusterExport)) as {
     version: number
@@ -185,7 +185,7 @@ test('version 10 Cluster exports and v6 standalone exports preserve publication 
   }
   malformedV3Object.version = 3
   delete malformedV3Object.cluster.systems[0]?.objects[0]?.publication
-  expect(() => prepareJsonImport(destination, malformedV3Object)).toThrow(/version 1 through 10/)
+  expect(() => prepareJsonImport(destination, malformedV3Object)).toThrow(/version 1 through 11/)
 
   const invalidV3Object = JSON.parse(JSON.stringify(clusterExport)) as {
     version: number
@@ -193,5 +193,5 @@ test('version 10 Cluster exports and v6 standalone exports preserve publication 
   }
   invalidV3Object.version = 3
   invalidV3Object.cluster.systems[0]!.objects[0]!.publication = 'classified'
-  expect(() => prepareJsonImport(destination, invalidV3Object)).toThrow(/version 1 through 10/)
+  expect(() => prepareJsonImport(destination, invalidV3Object)).toThrow(/version 1 through 11/)
 })

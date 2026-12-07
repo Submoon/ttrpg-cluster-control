@@ -50,7 +50,7 @@ _Avoid_: Centerless Orbit (the center still exists)
 A catalogue object that keeps its published placement during player map playback. On an Orbit, its position stays fixed relative to the Orbit as the center follows its host.
 
 **Location key**:
-A short marker linking a map object to its Warden-facing keyed description. Newly assigned keys are unique throughout the Jump Cluster; existing duplicate keys in older maps may be retained.
+A short Warden-facing marker used to match a map object to a keyed description. Older maps can contain duplicate assignments. [Retirement decision](docs/adr/0008-retire-location-keys.md)
 
 **Custom field applicability**:
 The catalogue objects a reusable custom field applies to: all objects by default, or selected catalogue categories and subtypes.

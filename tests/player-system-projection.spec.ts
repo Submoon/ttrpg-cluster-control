@@ -15,7 +15,6 @@ function object(
     publication,
     family: 'CelestialBody',
     subtype: 'planet',
-    locationKey: `PRIVATE-${id}`,
     name: `PRIVATE NAME ${id}`,
     description: `PRIVATE DESCRIPTION ${id}`,
     playerText: '',
@@ -48,7 +47,6 @@ test('object disclosure modes are allowlisted and remain saved when the system g
     ...object('SECRET-UNKNOWN-ID', 'unknown', { kind: 'system', x: 0.2, y: 0.2 }, {
       family: 'Vessel',
       subtype: 'vessel',
-      locationKey: 'SECRET-UNKNOWN-KEY',
       name: 'SECRET UNKNOWN NAME',
       description: 'SECRET UNKNOWN DESCRIPTION',
       customFieldValues: { 'SECRET-FIELD-ID': 'SECRET FIELD VALUE' },
@@ -58,14 +56,12 @@ test('object disclosure modes are allowlisted and remain saved when the system g
   const known = object('SECRET-KNOWN-ID', 'known-type', { kind: 'system', x: 0.4, y: 0.3 }, {
     family: 'CelestialBody',
     subtype: 'moon',
-    locationKey: 'SECRET-KNOWN-KEY',
     name: 'SECRET KNOWN NAME',
     description: 'SECRET KNOWN DESCRIPTION',
   })
   const revealed = object('SECRET-REVEALED-ID', 'revealed', { kind: 'system', x: 0.6, y: 0.4 }, {
     family: 'JumpPoint',
     subtype: 'jump-point',
-    locationKey: 'SECRET-REVEALED-KEY',
     name: 'Public Jump Point',
     description: 'SECRET REVEALED DESCRIPTION',
     jumpStationId: station.id,
@@ -170,7 +166,6 @@ test('published objects retain full-source default geometry and only their requi
     id: 'SECRET-STAR-ID',
     publication: 'hidden',
     name: 'SECRET STAR NAME',
-    locationKey: 'SECRET STAR KEY',
   }
   const siblingOrbit = (id: string, order: number, hostId = star.id): Orbit => ({ id, order, hostId })
   const publicOrbit = siblingOrbit('SECRET-PUBLIC-ORBIT-ID', 3)

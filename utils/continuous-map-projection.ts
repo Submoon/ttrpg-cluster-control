@@ -78,7 +78,6 @@ export function wardenStarHaloRadius(pixelsPerLocalUnit: number): number {
 export interface ResolvedContinuousObjectGeometry {
   id: string
   name: string
-  locationKey: string
   position: Point
 }
 
@@ -229,7 +228,7 @@ export function projectWardenSystem(
   const localObjects = system.objects.map(object => {
     const position = systemObjectPositions.get(object.id)
     if (!position) throw new Error(`No local position exists for object "${object.id}".`)
-    return { id: object.id, name: object.name, locationKey: object.locationKey, position }
+    return { id: object.id, name: object.name, position }
   })
   const localOrbits = system.orbits.map(orbit => ({
     id: orbit.id,
@@ -331,7 +330,7 @@ export function projectContinuousSystemGeometry(
   const objects = resolved.objects.map(object => ({ ...object, scenePosition: projectLocalPoint(object.position) }))
   for (const object of objects) {
     const worldPosition = object.scenePosition
-    const labelHalfWidth = Math.max(14, object.name.length * 3.6, object.locationKey.length * 2.8)
+    const labelHalfWidth = Math.max(14, object.name.length * 3.6)
     includeRect(bounds, {
       x: worldPosition.x - labelHalfWidth,
       y: worldPosition.y - 4,

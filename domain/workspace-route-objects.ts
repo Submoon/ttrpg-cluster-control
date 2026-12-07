@@ -1,7 +1,6 @@
 import type {
   CatalogueObject, CatalogueSubtype, JumpCluster, LocalWorkspace, RouteContents, RouteObject, SystemObjectChanges,
 } from './workspace-model'
-import { clusterObjects } from './workspace-location-keys'
 import { createCatalogueObject, updateCatalogueObject } from './workspace-system-objects'
 import { validName } from './workspace-validation'
 
@@ -23,7 +22,7 @@ export function routeContentsFor(cluster: Pick<JumpCluster, 'routeContents'>, ro
   return Object.hasOwn(cluster.routeContents, routeId) ? cluster.routeContents[routeId] : undefined
 }
 
-/** Creates a new catalogue root on an existing route with a Cluster-wide Location key. */
+/** Creates a new catalogue root on an existing route. */
 export function createWorkspaceRouteObject(
   workspace: LocalWorkspace,
   routeId: string,
@@ -37,7 +36,7 @@ export function createWorkspaceRouteObject(
   const placement = routePlacement(progression)
   const label = subtype === 'other' && otherType !== undefined ? validName(otherType, 'Object type') : undefined
   const contents = routeContentsFor(workspace.cluster, routeId) ?? { objects: [], orbits: [] }
-  const generated = createCatalogueObject(contents.objects, subtype, placement, clusterObjects(workspace.cluster))
+  const generated = createCatalogueObject(contents.objects, subtype, placement)
   const object = label ? { ...generated, subtype: label } : generated
   return {
     object,
@@ -61,7 +60,7 @@ export function updateWorkspaceRouteObject(
   }
   const placement = progression === undefined ? object.placement : routePlacement(progression)
   const updated = updateCatalogueObject(
-    contents.objects, object, authored, workspace.objectFieldSettings, clusterObjects(workspace.cluster), placement,
+    contents.objects, object, authored, workspace.objectFieldSettings, placement,
   )
   return replaceRouteContents(workspace, routeId, {
     ...contents,
@@ -94,6 +93,14 @@ export function catalogueBranches(cluster: JumpCluster) {
         ...contents,
       }] : []
     }),
+  ]
+}
+
+/** Enumerates the objects in all Zones and route branches. */
+export function clusterObjects(cluster: Pick<JumpCluster, 'systems' | 'routeContents'>): CatalogueObject[] {
+  return [
+    ...cluster.systems.flatMap(system => system.objects),
+    ...Object.values(cluster.routeContents).flatMap(contents => contents.objects),
   ]
 }
 
