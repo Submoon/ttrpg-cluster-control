@@ -2,7 +2,7 @@
  * Cluster operations keep route references and workspace layout aligned with system changes.
  */
 import { catalogueBranches } from './workspace-route-objects'
-import { defaultObjectFieldSettings } from './workspace-model'
+import { defaultObjectFieldSettings, workspaceFormatVersion } from './workspace-model'
 import type {
   JumpCluster,
   JumpPointReference,
@@ -70,7 +70,7 @@ export function createLocalWorkspace(clusterName: string, systemName: string): L
   const system = initialZone(systemName)
 
   return {
-    version: 11,
+    version: workspaceFormatVersion,
     id: crypto.randomUUID(),
     cluster: {
       id: crypto.randomUUID(),

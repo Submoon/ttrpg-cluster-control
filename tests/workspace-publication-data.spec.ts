@@ -79,7 +79,7 @@ test('current workspaces reject missing publication fields and unsupported versi
   })).toBeNull()
 })
 
-test('version 10 Cluster exports and v6 standalone exports preserve publication while v1/v2 imports use safe object defaults @pure', () => {
+test('current Cluster and standalone Zone exports preserve publication while v1/v2 imports use safe object defaults @pure', () => {
   const source = createWorkspaceWithPrimaryStar('Source Reach', 'Iria')
   const sourceSystem = source.cluster.systems[0]!
   const published = updateChartDetails(source, sourceSystem.id, {

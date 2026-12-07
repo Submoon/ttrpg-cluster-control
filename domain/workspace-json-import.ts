@@ -1,7 +1,7 @@
 /**
  * Validates and prepares an independent copy, remapping map IDs and merging compatible reusable field definitions.
  */
-import { customFieldApplicabilityTargetKey, nativePlayerFieldIds } from './workspace-model'
+import { customFieldApplicabilityTargetKey, nativePlayerFieldIds, workspaceFormatVersion, zoneExportVersion } from './workspace-model'
 import { annotationKindName, cloneAnnotationGeometry } from './map-annotations'
 import { copyEncounterTableData } from './encounter-tables'
 import type {
@@ -35,11 +35,12 @@ import {
 import { minimumOrbitRadius, normalizeOrbitRadii, normalizeOrbitRotations, orbitRadiiMeetMinimum } from './workspace-orbits'
 import { isObjectFieldSettings, isPoint, isRecord, objectFieldValidationError } from './workspace-validation'
 
-const invalidMapMessage = 'Choose a valid version 1 through 11 Jump Cluster or version 1 through 7 Zone JSON export.'
+const invalidMapMessage = `Choose a valid version 1 through ${workspaceFormatVersion} Jump Cluster or version 1 through ${zoneExportVersion} Zone JSON export.`
 
 type ImportableMap =
   | JumpClusterExport
-  | (Omit<StarSystemExport, 'version'> & { version: 1 | 2 | 3 | 4 | 5 | 6 | 7 })
+  | StarSystemExport
+  | (Omit<StarSystemExport, 'version'> & { version: 1 | 2 | 3 | 4 | 5 | 6 })
 
 /**
  * Validates a migrated Cluster or version 1 through 7 standalone-system export.
@@ -52,7 +53,6 @@ function isImportedMap(value: unknown): value is ImportableMap {
   const layout = value.layout
   if (
     value.format !== 'ttrpg-cluster-control-map'
-    || (value.version !== 1 && value.version !== 2 && value.version !== 3 && value.version !== 4 && value.version !== 5 && value.version !== 6 && value.version !== 7 && value.version !== 11)
     || !isObjectFieldSettings(settings)
     || !isRecord(layout)
     || layout.version !== 1
@@ -61,12 +61,12 @@ function isImportedMap(value: unknown): value is ImportableMap {
   }
 
   if (value.type === 'cluster') {
-    if (value.version !== 11) return false
+    if (value.version !== workspaceFormatVersion) return false
     const cluster = value.cluster
     if (!isRecord(cluster)) return false
 
     const candidate = {
-      version: 11,
+      version: workspaceFormatVersion,
       id: clusterValidationId(cluster, settings),
       cluster,
       objectFieldSettings: settings,
@@ -88,7 +88,9 @@ function isImportedMap(value: unknown): value is ImportableMap {
   }
 
   const system = value.system
-  if (value.type !== 'system' || value.version === 11 || Object.hasOwn(value, 'routeContents') || layout.systemFrames !== undefined || !isStarSystem(system)) return false
+  if (value.type !== 'system' || Object.hasOwn(value, 'routeContents') || layout.systemFrames !== undefined || !isStarSystem(system)) return false
+  if (value.version !== 1 && value.version !== 2 && value.version !== 3 && value.version !== 4
+    && value.version !== 5 && value.version !== 6 && value.version !== zoneExportVersion) return false
   const entityIds = new Set([
     system.id,
     ...system.objects.map(object => object.id),
@@ -426,7 +428,7 @@ function remapImportedSystem(
 export function restoreJumpClusterBackup(value: unknown): LocalWorkspace {
   const map = prepareImportedMap(value)
   if (!isImportedMap(map) || map.type !== 'cluster') {
-    throw new Error('Choose a valid version 1 through 11 Jump Cluster JSON backup.')
+    throw new Error(`Choose a valid version 1 through ${workspaceFormatVersion} Jump Cluster JSON backup.`)
   }
 
   const entityIds = new Set<string>([
@@ -449,7 +451,7 @@ export function restoreJumpClusterBackup(value: unknown): LocalWorkspace {
   while (entityIds.has(localId)) localId = crypto.randomUUID()
 
   const workspace: LocalWorkspace = {
-    version: 11,
+    version: workspaceFormatVersion,
     id: localId,
     cluster: map.cluster,
     objectFieldSettings: map.objectFieldSettings,

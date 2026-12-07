@@ -1,7 +1,7 @@
 /**
  * Versioned export projections preserve durable map layout without temporary view state.
  */
-import type { JumpClusterExport, LocalWorkspace, StarSystemExport } from './workspace-model'
+import { workspaceFormatVersion, zoneExportVersion, type JumpClusterExport, type LocalWorkspace, type StarSystemExport } from './workspace-model'
 
 /**
  * Projects the complete Cluster and durable workspace layout into the version 11 JSON export shape.
@@ -11,7 +11,7 @@ import type { JumpClusterExport, LocalWorkspace, StarSystemExport } from './work
 export function exportJumpCluster(workspace: LocalWorkspace): JumpClusterExport {
   return {
     format: 'ttrpg-cluster-control-map',
-    version: 11,
+    version: workspaceFormatVersion,
     type: 'cluster',
     cluster: workspace.cluster,
     objectFieldSettings: workspace.objectFieldSettings,
@@ -43,7 +43,7 @@ export function exportStarSystem(workspace: LocalWorkspace, systemId: string): S
   // A standalone system carries only its own Orbit/object layout, never Cluster routes or system positions.
   return {
     format: 'ttrpg-cluster-control-map',
-    version: 7,
+    version: zoneExportVersion,
     type: 'system',
     system: {
       ...system,

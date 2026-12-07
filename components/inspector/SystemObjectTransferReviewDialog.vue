@@ -225,8 +225,7 @@ const sourceObjectsById = computed(() => new Map((props.session?.sourceWorkspace
 )
 
 function objectReference(objectId: string): string {
-  const entry = sourceObjectsById.value.get(objectId)
-  return entry ? `${entry.object.name}` : 'Jump Point'
+  return sourceObjectsById.value.get(objectId)?.object.name ?? 'Jump Point'
 }
 
 function ownerName(systemId: string | null): string {
@@ -261,8 +260,8 @@ function routeAttachmentDescription(attachment: SystemObjectTransferRouteAttachm
 function stationLinkDescription(link: SystemObjectTransferStationLink): string {
   const jumpPoint = sourceObjectsById.value.get(link.objectId)
   const station = sourceObjectsById.value.get(link.stationId)
-  const jumpPointName = jumpPoint ? `${jumpPoint.object.name}` : 'Jump Point'
-  const stationName = station ? `${station.object.name}` : 'Station'
+  const jumpPointName = jumpPoint?.object.name ?? 'Jump Point'
+  const stationName = station?.object.name ?? 'Station'
   const jumpPointOwner = jumpPoint?.system.name ?? ownerName(props.session?.sourceSystemId ?? null)
   const stationOwner = station?.system.name ?? jumpPointOwner
   const movingEnd = link.direction === 'outgoing' ? 'The Jump Point moves.' : 'The Station moves.'
