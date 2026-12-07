@@ -40,6 +40,10 @@ test('clipboard copies survive reload, preserve native text editing, and undo in
   await review.screenshot({ path: testInfo.outputPath('paste-review-compact.png') })
   await page.setViewportSize({ width: 1440, height: 900 })
   await review.getByRole('button', { name: 'Paste copy' }).click()
+  await expect(undo).toBeEnabled()
+  // The compact layout can collapse Zone detail at the current zoom.
+  await map.getByRole('button', { name: `Select ${systemName}`, exact: true }).click()
+  await centerWorkspaceSelection(page)
   await expect(objects).toHaveCount(2)
   const pasted = objects.and(map.locator(`.continuous-warden-object:not([data-object-id="${primaryObjectId}"])`))
   const target = fromNormalizedMapPoint(clicked)

@@ -15,7 +15,7 @@ import type { SvgViewportRect } from './map-zoom'
 import type { OrbitalFrame } from './orbital-motion'
 
 export const CONTINUOUS_MAP_DETAIL_MOTION_MS = 200
-export const WARDEN_DETAIL_ZOOM_DEFAULT = 75
+export const WARDEN_DETAIL_ZOOM_DEFAULT = 50
 export const WARDEN_DETAIL_ZOOM_MIN = 25
 export const WARDEN_DETAIL_ZOOM_MAX = 200
 
