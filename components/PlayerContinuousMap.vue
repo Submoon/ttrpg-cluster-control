@@ -322,10 +322,12 @@
         :read-only="!props.inspectionEnabled"
         @inspect="(branchId, target) => emit('inspect-branch', branchId, target)"
       />
-      <g v-if="framedObjectPoint" class="player-frame-halo" :transform="screenMarkTransform(framedObjectPoint)" aria-hidden="true" pointer-events="none">
-        <circle r="21" stroke="var(--map-bg)" stroke-width="6" />
-        <circle r="21" stroke="var(--map-selected)" stroke-width="3" />
-      </g>
+      <PlayerFrameReticle
+        v-if="framedObjectPoint && !cameraInFlight"
+        :key="frameVisit"
+        :transform="screenMarkTransform(framedObjectPoint)"
+        @finished="clearFrameReticle"
+      />
     </svg>
     <div v-if="$slots.overlay" class="player-continuous-map-overlay">
       <slot name="overlay" />
@@ -441,6 +443,7 @@ const {
   canZoomIn,
   canZoomOut,
   cancelCameraFlight,
+  cameraInFlight,
   fitPlayerMap,
   frameBounds,
   frameView,
@@ -539,7 +542,7 @@ const routeBranchLayers = computed(() => props.document.routeBranches.flatMap(br
 const hasSelection = computed(() => props.selectedSystemId !== null || props.selectedRouteId != null || props.selectedBranchId != null)
 const displayedRouteId = computed(() => props.highlightedRouteId === undefined ? props.selectedRouteId ?? null : props.highlightedRouteId)
 const framedObject = shallowRef<Extract<PresentationCue, { objectId: string }> | null>(null)
-let haloTimeout: number | undefined
+const frameVisit = ref(0)
 const framedObjectPoint = computed(() => {
   const cue = framedObject.value
   if (!cue) return null
@@ -620,7 +623,7 @@ let pendingDetailFocusHandoff: {
 } | null = null
 
 watch(() => props.document, () => {
-  clearFrameHalo()
+  clearFrameReticle()
   suppressDetailFocusHandoff = true
   pendingDetailFocusHandoff = null
   detailSystemIds.value = new Set()
@@ -671,7 +674,6 @@ onMounted(() => {
   resizeObserver.observe(element)
 })
 onBeforeUnmount(() => resizeObserver?.disconnect())
-onBeforeUnmount(clearFrameHalo)
 
 function detailIsInteractive(systemId: string): boolean {
   return detailSystemIds.value.has(systemId) && detailMotion.progressFor(systemId) === 1
@@ -1026,15 +1028,13 @@ function describeRoute(routeId: string) {
   return routeDescriptors.value.find(route => route.id === routeId)
 }
 
-function clearFrameHalo(): void {
-  if (haloTimeout !== undefined) window.clearTimeout(haloTimeout)
-  haloTimeout = undefined
+function clearFrameReticle(): void {
   framedObject.value = null
 }
 
 function framePresentation(cue: PresentationCue, document: PlayerClusterDocument): boolean {
   if (!props.active || props.document !== document) return false
-  clearFrameHalo()
+  clearFrameReticle()
   if (cue.kind === 'view') return frameView(cue.bounds)
   if (cue.kind === 'zone') return centerSystem(cue.id, true)
   if (cue.kind === 'route') return centerRoute(cue.id, true)
@@ -1043,7 +1043,7 @@ function framePresentation(cue: PresentationCue, document: PlayerClusterDocument
   const framed = cue.kind === 'zone-object' ? centerTarget(target, cue.id, true) : centerBranch(cue.id, document, target, true)
   if (framed) {
     framedObject.value = cue
-    haloTimeout = window.setTimeout(clearFrameHalo, 2200)
+    frameVisit.value += 1
   }
   return framed
 }
@@ -1090,11 +1090,10 @@ function captureImageViewport(expectedDocument: PlayerClusterDocument): PlayerIm
   }
 }
 
-defineExpose({ cancelCameraFlight, captureImageViewport, centerBranch, centerRoute: centerRouteForDocument, centerSystem: centerSystemForDocument, clearFrameHalo, describeRoute, fitPlayerMap, framePresentation, revealTarget })
+defineExpose({ cancelCameraFlight, captureImageViewport, centerBranch, centerRoute: centerRouteForDocument, centerSystem: centerSystemForDocument, clearFrameReticle, describeRoute, fitPlayerMap, framePresentation, revealTarget })
 </script>
 
 <style scoped>
-.player-frame-halo { fill: none; }
 .player-continuous-map {
   position: relative;
   display: flex;

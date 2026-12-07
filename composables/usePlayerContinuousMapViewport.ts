@@ -57,7 +57,8 @@ export function usePlayerContinuousMapViewport(options: PlayerContinuousMapViewp
   let wheelFrame: number | undefined
   let pendingWheelCamera: MapViewport | undefined
   let applyingCamera = false
-  let cameraFlight: number | undefined
+  const cameraFlight = ref<number>()
+  const cameraInFlight = computed(() => cameraFlight.value !== undefined)
 
   onMounted(() => {
     attachZoom()
@@ -153,8 +154,8 @@ export function usePlayerContinuousMapViewport(options: PlayerContinuousMapViewp
   }
 
   function cancelCameraFlight(): void {
-    if (cameraFlight !== undefined) cancelAnimationFrame(cameraFlight)
-    cameraFlight = undefined
+    if (cameraFlight.value !== undefined) cancelAnimationFrame(cameraFlight.value)
+    cameraFlight.value = undefined
   }
 
   function startMousePan(event: PointerEvent): void {
@@ -386,18 +387,18 @@ export function usePlayerContinuousMapViewport(options: PlayerContinuousMapViewp
     const duration = Math.max(280, Math.min(850, Math.abs(interpolate.duration)))
     const started = performance.now()
     const advance = (time: number) => {
-      cameraFlight = undefined
       const progress = Math.max(0, (time - started) / duration)
       if (progress >= 1 || motionPreference.matches) {
         applyCamera(destination)
+        cameraFlight.value = undefined
         return
       }
       const [x, y, width] = interpolate(easeCubicInOut(progress))
       const k = Math.min(MAP_ZOOM_MAX_SCALE, Math.max(minimumScale.value, span / width))
       applyCamera({ x: cx - x * k, y: cy - y * k, k })
-      cameraFlight = requestAnimationFrame(advance)
+      cameraFlight.value = requestAnimationFrame(advance)
     }
-    cameraFlight = requestAnimationFrame(advance)
+    cameraFlight.value = requestAnimationFrame(advance)
     return true
   }
 
@@ -460,6 +461,7 @@ export function usePlayerContinuousMapViewport(options: PlayerContinuousMapViewp
 
   return {
     camera,
+    cameraInFlight,
     canZoomIn,
     canZoomOut,
     cancelCameraFlight,

@@ -263,7 +263,7 @@ async function receive(event: MessageEvent<unknown>): Promise<void> {
     // A framing cue can repeat the current projection. Keep its identity so it leaves playback alone.
     const sameDocument = samePlayerContent(current.document, publicDocument)
     if (sameDocument) publicDocument = current.document
-    if (message.selectionChanges || message.cancelElementFrame === true) map.value?.clearFrameHalo()
+    if (message.selectionChanges || message.cancelElementFrame === true) map.value?.clearFrameReticle()
     if (!sameDocument || message.selectionChanges) reconcileInspection(publicDocument, message.selectionChanges)
   }
   const next = {
