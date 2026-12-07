@@ -216,7 +216,8 @@
                   :starting="playerPresentationStarting"
                   :target-kind="playerPresentationTarget?.kind ?? null"
                   @start="startPlayerPresentation"
-                  @frame-element="showPlayerPresentationTarget"
+                  @frame-element="showPlayerPresentationTarget()"
+                  @open-object="showPlayerPresentationTarget(true)"
                   @frame-view="framePlayerPresentationView"
                 />
               </template>

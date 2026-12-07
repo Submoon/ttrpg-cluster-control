@@ -4,7 +4,7 @@ import type { PresentationSelectionChanges } from './player-presentation-selecti
 
 export type PresentationTarget =
   | { kind: 'zone' | 'route'; id: string }
-  | { kind: 'zone-object' | 'branch-object'; id: string; objectId: string }
+  | { kind: 'zone-object' | 'branch-object'; id: string; objectId: string; openDetails?: true }
 
 export type PresentationCue = PresentationTarget | { kind: 'view'; bounds: SvgViewportRect }
 
@@ -43,7 +43,7 @@ export function readPresentationCue(value: unknown): PresentationCue | null {
   const { kind, id } = value
   if (kind === 'zone' || kind === 'route') return { kind, id }
   if ((kind === 'zone-object' || kind === 'branch-object') && typeof value.objectId === 'string') {
-    return { kind, id, objectId: value.objectId }
+    return { kind, id, objectId: value.objectId, ...(value.openDetails === true ? { openDetails: true } : {}) }
   }
   return null
 }

@@ -21,7 +21,7 @@ const props = defineProps<{
   starting: boolean
   targetKind: 'zone' | 'route' | 'zone-object' | 'branch-object' | null
 }>()
-const emit = defineEmits<{ start: []; 'frame-view': []; 'frame-element': [] }>()
+const emit = defineEmits<{ start: []; 'frame-view': []; 'frame-element': []; 'open-object': [] }>()
 const items = computed<DropdownMenuItem[]>(() => [
   {
     label: props.starting ? 'Connecting presentation…' : props.active ? 'Presentation active' : 'Start presentation',
@@ -40,6 +40,12 @@ const items = computed<DropdownMenuItem[]>(() => [
     icon: props.targetKind === 'route' ? 'i-lucide-route' : 'i-lucide-crosshair',
     disabled: !props.active || !props.targetKind,
     onSelect: () => emit('frame-element'),
+  },
+  {
+    label: 'Center selection and open object',
+    icon: 'i-lucide-scan-eye',
+    disabled: !props.active || (props.targetKind !== 'zone-object' && props.targetKind !== 'branch-object'),
+    onSelect: () => emit('open-object'),
   },
 ])
 </script>

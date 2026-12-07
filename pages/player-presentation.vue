@@ -40,7 +40,8 @@
         ref="map"
         :document="screen.document"
         :selected-system-id="selectedZone?.id ?? null"
-        :selected-route-id="screen.highlightedRouteId"
+        :selected-route-id="selection?.kind === 'route' ? selection.id : null"
+        :highlighted-route-id="screen.highlightedRouteId"
         :selected-branch-id="selectedBranch?.id"
         :selected-object-id="selectedObject?.id"
         :selected-orbit-id="selectedOrbit?.id"
@@ -262,6 +263,7 @@ async function receive(event: MessageEvent<unknown>): Promise<void> {
     // A framing cue can repeat the current projection. Keep its identity so it leaves playback alone.
     const sameDocument = samePlayerContent(current.document, publicDocument)
     if (sameDocument) publicDocument = current.document
+    if (message.selectionChanges || message.cancelElementFrame === true) map.value?.clearFrameHalo()
     if (!sameDocument || message.selectionChanges) reconcileInspection(publicDocument, message.selectionChanges)
   }
   const next = {
@@ -273,6 +275,18 @@ async function receive(event: MessageEvent<unknown>): Promise<void> {
   if (message.cancelElementFrame === true) map.value?.cancelCameraFlight()
   const target = readPresentationCue(message.target)
   if (!target) return
+  if ('objectId' in target && target.openDetails) {
+    const requested = continuePresentationSelection({
+      kind: target.kind === 'zone-object' ? 'zone' : 'branch',
+      id: target.id,
+      target: { kind: 'object', id: target.objectId },
+    }, null, publicDocument)
+    if (!requested) return
+    selection.value = requested
+    panel.value = 'details'
+    inspectionVisit.value += 1
+    returnFocus = null
+  }
 
   await nextTick()
   if (screen.value !== next || !map.value) return
