@@ -37,7 +37,7 @@ test('compact landscape workspace menu keeps Help, Settings, theme, privacy, and
   await expect(settings.getByRole('tab', { name: 'Display', exact: true })).toHaveAttribute('aria-selected', 'true')
   const threshold = settings.getByRole('slider', { name: 'Minimum zoom for map details' })
   const numericThreshold = settings.getByRole('spinbutton', { name: 'Minimum zoom for map details' })
-  await expect(threshold).toHaveAttribute('aria-valuetext', '75%')
+  await expect(threshold).toHaveAttribute('aria-valuetext', '50%')
   await numericThreshold.fill('83')
   await numericThreshold.press('Tab')
   await expect(threshold).toHaveAttribute('aria-valuetext', '83%')
