@@ -550,10 +550,32 @@ const placementItems = computed(() => [
     value: `orbit:${orbit.id}`,
   })),
 ])
-const stationChoices = computed<StoredSelectOption[]>(() => physicalStations.value.map(station => ({
-  label: station.name,
-  storedValue: station.id,
-})))
+const stationChoices = computed<StoredSelectOption[]>(() => {
+  const branch = props.routeObjectContext?.contents ?? selectedSystem.value
+  const counts = new Map<string, number>()
+  const occurrences = new Map<string, number>()
+  for (const { name } of physicalStations.value) counts.set(name, (counts.get(name) ?? 0) + 1)
+  const percent = new Intl.NumberFormat(undefined, { style: 'percent', maximumFractionDigits: 2 })
+
+  return physicalStations.value.map(({ id, name, placement }) => {
+    const count = counts.get(name) ?? 1
+    if (count === 1) return { label: name, storedValue: id }
+
+    const occurrence = (occurrences.get(name) ?? 0) + 1
+    occurrences.set(name, occurrence)
+    let position: string
+    if (placement.kind === 'route') {
+      position = `${percent.format(placement.progression)} along the route`
+    } else if (placement.kind === 'system') {
+      position = `X ${percent.format(placement.x)}, Y ${percent.format(placement.y)}`
+    } else {
+      const orbit = branch?.orbits.find(candidate => candidate.id === placement.orbitId)
+      const host = branch?.objects.find(candidate => candidate.id === orbit?.hostId)
+      position = orbit ? `Orbit ${orbit.order} around ${host?.name ?? 'unoccupied center'}` : 'Orbit'
+    }
+    return { label: `${name} (${position}, ${occurrence} of ${count})`, storedValue: id }
+  })
+})
 const stationItems = computed(() => encodeSelectItems('station', stationChoices.value, 'No physical Station'))
 const stationSelectValue = computed(() => encodeSelectedValue('station', stationChoices.value, objectDraft.value.jumpStationId))
 const atmosphereChoices = computed<StoredSelectOption[]>(() => props.workspace.objectFieldSettings.atmosphereOptions.map(option => ({

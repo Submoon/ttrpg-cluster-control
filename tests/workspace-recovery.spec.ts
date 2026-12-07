@@ -1,4 +1,5 @@
 import { expect, test } from './fixtures'
+import { createSystemObject, isLocalWorkspace } from '../domain/workspace'
 import { createSingleSystemWorkspace, openChartDetailsEditor, waitForWorkspaceSaved, waitForWorkspaceStartup, overwriteWorkspaceRecord, wardenMap } from './helpers'
 
 const workspaceStorageModulePath = `/_nuxt/@fs/${decodeURIComponent(
@@ -35,7 +36,7 @@ async function readCurrentWorkspace(page: import('@playwright/test').Page): Prom
   return readWorkspaceRecord(page, 'current')
 }
 
-test('recover the last valid workspace after the current snapshot becomes unreadable', async ({ page }) => {
+test('recover a keyed legacy workspace after the current snapshot becomes unreadable', async ({ page }) => {
   const { clusterName } = await createSingleSystemWorkspace(page)
   const editor = await openChartDetailsEditor(page)
   await editor.getByLabel('Jump Cluster', { exact: true }).fill('Current Reach')
@@ -44,6 +45,18 @@ test('recover the last valid workspace after the current snapshot becomes unread
 
   const backup = await readWorkspaceRecord(page, 'last-valid')
   expect(backup).toMatchObject({ cluster: { name: clusterName } })
+  if (!isLocalWorkspace(backup)) throw new Error('Expected the previous workspace to be recoverable.')
+  const zone = backup.cluster.systems[0]!
+  const station = { ...createSystemObject(zone, 'station'), name: 'Relay', description: '  See ST-02.\n' }
+  const gate = { ...createSystemObject(zone, 'jump-point'), name: 'Gate', jumpStationId: station.id }
+  await overwriteWorkspaceRecord(page, 'last-valid', {
+    ...backup,
+    version: 10,
+    cluster: {
+      ...backup.cluster,
+      systems: [{ ...zone, objects: [{ ...station, locationKey: 'ST-02' }, { ...gate, locationKey: 'JP-01' }] }],
+    },
+  })
   expect(await readCurrentWorkspace(page)).toMatchObject({ cluster: { name: 'Current Reach' } })
   await overwriteWorkspaceRecord(page, 'current', { damaged: true })
   await page.reload()
@@ -53,7 +66,10 @@ test('recover the last valid workspace after the current snapshot becomes unread
   const map = wardenMap(page)
   await expect(map).toHaveAccessibleName(`${clusterName} continuous map`)
   await expect(map.getByRole('button', { name: 'Select Vesper', exact: true }).first()).toBeVisible()
-  await expect.poll(() => readCurrentWorkspace(page)).toMatchObject({ cluster: { name: clusterName } })
+  const recovered = await readCurrentWorkspace(page)
+  if (!isLocalWorkspace(recovered)) throw new Error('Expected recovery to save the migrated workspace.')
+  expect(recovered.cluster.systems[0]?.objects).toEqual([station, gate])
+  expect(recovered.layout).toEqual(backup.layout)
 
   await page.reload()
   await waitForWorkspaceStartup(page)

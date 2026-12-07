@@ -1,7 +1,7 @@
 /**
  * Validate workspace structure and normalize supported legacy layouts and field formats on restore.
  */
-import { defaultObjectFieldSettings, nativePlayerFieldIds } from './workspace-model'
+import { defaultObjectFieldSettings, nativePlayerFieldIds, workspaceFormatVersion } from './workspace-model'
 import { isMapAnnotationCollection } from './map-annotations'
 import type { CatalogueObject, RouteContents, Orbit, JumpCluster, JumpRoute, LocalWorkspace, ObjectFieldSettings, Point, StarSystem, SystemFrameInsets } from './workspace-model'
 import {
@@ -342,7 +342,7 @@ function isStoredLocalWorkspace(
 ): value is StoredLocalWorkspace {
   if (
     !isRecord(value)
-    || value.version !== 11
+    || value.version !== workspaceFormatVersion
     || typeof value.id !== 'string'
     || !value.id
     || (!allowLegacyLayout && value.objectFieldSettings === undefined)
@@ -866,7 +866,7 @@ export function restoreLocalWorkspace(value: unknown): LocalWorkspace | null {
       },
     }
   } else if (!isVersionThree && version !== 4 && version !== 5 && version !== 6
-    && version !== 7 && version !== 8 && version !== 9 && version !== 10 && version !== 11) {
+    && version !== 7 && version !== 8 && version !== 9 && version !== 10 && version !== workspaceFormatVersion) {
     return null
   }
 
@@ -881,9 +881,9 @@ export function restoreLocalWorkspace(value: unknown): LocalWorkspace | null {
   const hasSavedZonePlacements = version === 6 || hasRouteContents
   const routeShape = version === 5 || hasSavedZonePlacements ? restored : migrateLegacyWorkspaceRouteShape(restored)
   const routeContentsShape = hasRouteContents ? routeShape : addLegacyRouteContents(routeShape)
-  const featureShape = version === 10 || version === 11
+  const featureShape = version === 10 || version === workspaceFormatVersion
     ? routeContentsShape : migrateLegacyWorkspaceFeatures(routeContentsShape, version)
-  const current = version === 11 ? featureShape : retireLocationKeys(featureShape)
+  const current = version === workspaceFormatVersion ? featureShape : retireLocationKeys(featureShape)
   if (!current || !isStoredLocalWorkspace(current, isUnversionedLegacy)) {
     return null
   }
@@ -902,7 +902,7 @@ function retireLocationKeys(value: unknown): unknown {
   if (!Array.isArray(cluster.systems) || !isRecord(cluster.routeContents)) return null
   return {
     ...value,
-    version: 11,
+    version: workspaceFormatVersion,
     cluster: {
       ...cluster,
       systems: cluster.systems.map(withoutLegacyLocationKeys),

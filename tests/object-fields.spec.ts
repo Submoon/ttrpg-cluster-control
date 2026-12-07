@@ -1,6 +1,8 @@
 import { expect, test } from './fixtures'
+import { createLocalWorkspace, createSystemObject, exportJumpCluster } from '../domain/workspace'
 import {
   addCustomFieldThroughDialog,
+  downloadJson,
   editFieldDefinition,
   editMapObject,
   openFieldDefinitionDialog,
@@ -48,4 +50,31 @@ test('removing an assigned Field choice clears the reviewed value', async ({ pag
   await definitions.getByRole('button', { name: 'Close settings' }).click()
   await waitForWorkspaceSaved(page)
   await expect(status).toHaveText('Not recorded')
+})
+
+test('a Jump Point can target the intended Station when two Stations share a name', async ({ page }) => {
+  const workspace = createLocalWorkspace('Reach', 'Vesper')
+  const zone = workspace.cluster.systems[0]!
+  const first = {
+    ...createSystemObject(zone, 'station'), name: 'Relay', placement: { kind: 'system' as const, x: 0.25, y: 0.5 },
+  }
+  const second = {
+    ...createSystemObject(zone, 'station'), name: 'Relay', placement: { kind: 'system' as const, x: 0.75, y: 0.5 },
+  }
+  const point = { ...createSystemObject(zone, 'jump-point'), name: 'Gate' }
+  zone.objects = [first, second, point]
+  await importCampaignWorkspace(page, exportJumpCluster(workspace))
+
+  const hierarchy = await openWorkspaceHierarchy(page)
+  await hierarchy.getByRole('button', { name: 'Expand Vesper', exact: true }).click()
+  await hierarchy.getByRole('treeitem', { name: 'Select Gate in Vesper', exact: true }).click()
+  await editMapObject(page)
+  const association = page.getByLabel('Physical Station association', { exact: true })
+  await selectInspectorOption(association, { label: /Relay.*X 75\s*%/ })
+  await saveMapObject(page)
+  await waitForWorkspaceSaved(page)
+
+  const saved = await downloadJson(page, 'Export Jump Cluster JSON')
+  const savedPoint = saved.cluster?.systems[0]?.objects.find(object => object.id === point.id)
+  expect(savedPoint).toMatchObject({ jumpStationId: second.id })
 })

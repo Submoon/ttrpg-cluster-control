@@ -4,6 +4,9 @@
 import type { MapAnnotation } from './map-annotations'
 import type { ComparablePlayerProjection } from './player-correspondence'
 
+export const workspaceFormatVersion = 11
+export const zoneExportVersion = 7
+
 export interface Point {
   x: number
   y: number
@@ -254,7 +257,7 @@ export interface JumpPointReference {
  * Durable local campaign map; temporary view/zoom state is intentionally kept outside this shape.
  */
 export interface LocalWorkspace {
-  version: 11
+  version: typeof workspaceFormatVersion
   id: string
   cluster: JumpCluster
   layout: {
@@ -289,7 +292,7 @@ export interface ExportedLayout {
 
 export type JumpClusterExport = {
   format: 'ttrpg-cluster-control-map'
-  version: 11
+  version: typeof workspaceFormatVersion
   type: 'cluster'
   cluster: JumpCluster
   objectFieldSettings: ObjectFieldSettings
@@ -298,7 +301,7 @@ export type JumpClusterExport = {
 
 export type StarSystemExport = {
   format: 'ttrpg-cluster-control-map'
-  version: 7
+  version: typeof zoneExportVersion
   type: 'system'
   system: StarSystem
   objectFieldSettings: ObjectFieldSettings

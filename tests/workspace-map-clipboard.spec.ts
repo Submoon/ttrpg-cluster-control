@@ -1,6 +1,7 @@
 import { expect, test } from './fixtures'
-import { createSystemObject, exportJumpCluster } from '../domain/workspace'
+import { createLocalWorkspace, createSystemObject, exportJumpCluster } from '../domain/workspace'
 import { fromNormalizedMapPoint } from '../domain/workspace-map-coordinates'
+import { captureMapCopy, writeMapCopyText } from '../utils/workspace-map-copy'
 import { importCampaignWorkspace } from './scenarios/campaign-workspace'
 import { workspaceWithRouteObjects } from './support/route-objects-fixture'
 import {
@@ -50,8 +51,21 @@ test('clipboard copies survive reload, preserve native text editing, and undo in
   await original.focus()
   await page.keyboard.press('ControlOrMeta+c')
   await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toContain('TTRPG Cluster Control map copy')
+
+  const clipboardSource = createLocalWorkspace('Clipboard source', 'Departure')
+  const sourceZone = clipboardSource.cluster.systems[0]!
+  const station = { ...createSystemObject(sourceZone, 'station'), name: 'Relay' }
+  sourceZone.objects = [station]
+  const gate = { ...createSystemObject(sourceZone, 'jump-point'), name: 'Departure gate', jumpStationId: station.id }
+  sourceZone.objects.push(gate)
+  const linkedCopy = captureMapCopy(clipboardSource, { kind: 'objects', ids: [gate.id] })
+  await page.evaluate(text => navigator.clipboard.writeText(text), writeMapCopyText(linkedCopy))
+
   await original.click({ button: 'right' })
   await menu.getByRole('menuitem', { name: 'Paste', exact: true }).click()
+  await expect(review.getByRole('region', { name: 'External references omitted' })).toContainText('Station link to Relay')
+  await expect(objects).toHaveCount(1)
+  await review.getByRole('button', { name: 'Paste copy', exact: true }).click()
   await expect(objects).toHaveCount(2)
   await waitForWorkspaceSaved(page)
   await undo.click()
