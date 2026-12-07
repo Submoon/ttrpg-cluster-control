@@ -496,7 +496,6 @@ function systemDetailTextBounds(
     }
     return [
       textBounds('⚠', 20, 'Consolas, monospace', outputBaseline(8)),
-      textBounds(object.locationKey, 9, 'Consolas, monospace', outputBaseline(31)),
       textBounds(object.name, 12, 'Georgia, serif', outputBaseline(46)),
     ]
   })

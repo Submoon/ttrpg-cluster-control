@@ -14,7 +14,6 @@ function object(id: string, placement: SystemObject['placement']): SystemObject 
     publication: 'revealed',
     family: 'CelestialBody',
     subtype: 'planet',
-    locationKey: id,
     name: id,
     description: '',
     playerText: '',

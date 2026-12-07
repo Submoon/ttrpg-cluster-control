@@ -10,7 +10,6 @@ test('a Warden downloads the Cluster overview and the named Zone interior', asyn
   const campaign = restoreJumpClusterBackup(campaignBaselineFixture)
   const { branch, root } = workspaceWithRouteObjects()
   const routeId = campaign.cluster.routes[0]!.id
-  root.locationKey = 'VES-99'
   campaign.cluster.routeContents[routeId] = branch
   campaign.cluster.annotations.push(
     {
@@ -78,7 +77,7 @@ test('a Warden downloads the Cluster overview and the named Zone interior', asyn
   expect(routePaint).toEqual({
     marks: [{
       owner: routeId,
-      name: 'VES-99, Survey vessel (Vessel)',
+      name: 'Survey vessel (Vessel)',
       visibleName: 'Survey vessel',
       color: 'rgb(34, 153, 255)',
       radius: '14',

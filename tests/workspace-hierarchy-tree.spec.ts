@@ -193,10 +193,10 @@ freshTest('a Warden edits an object and moves a group onto an Orbit in Select', 
 
   const hierarchy = await openWorkspaceHierarchy(page, 'Jump Cluster contents')
   const sourceRow = hierarchy.getByRole('treeitem', {
-    name: `Select ${sourceObject.locationKey}, ${sourceObject.name} in ${sourceOwner.name}`, exact: true, selected: true,
+    name: `Select ${sourceObject.name} in ${sourceOwner.name}`, exact: true, selected: true,
   })
   const otherRow = hierarchy.getByRole('treeitem', {
-    name: `Select ${otherOwnerObject.locationKey}, ${otherOwnerObject.name} in ${otherOwner.name}`, exact: true, selected: true,
+    name: `Select ${otherOwnerObject.name} in ${otherOwner.name}`, exact: true, selected: true,
   })
   await expect(sourceRow).toBeVisible()
   await expect(otherRow).toBeVisible()
@@ -211,10 +211,10 @@ freshTest('a Warden edits an object and moves a group onto an Orbit in Select', 
   const unrelatedOther = otherOwner.objects.find(object => object.name === 'Primary Star')
   if (!unrelatedSource || !unrelatedOther) throw new Error('The group fixture needs unrelated records in both owners.')
   const unrelatedSourceRow = hierarchy.getByRole('treeitem', {
-    name: `Select ${unrelatedSource.locationKey}, ${unrelatedSource.name} in ${sourceOwner.name}`, exact: true, includeHidden: true,
+    name: `Select ${unrelatedSource.name} in ${sourceOwner.name}`, exact: true, includeHidden: true,
   })
   const unrelatedOtherRow = hierarchy.getByRole('treeitem', {
-    name: `Select ${unrelatedOther.locationKey}, ${unrelatedOther.name} in ${otherOwner.name}`, exact: true, includeHidden: true,
+    name: `Select ${unrelatedOther.name} in ${otherOwner.name}`, exact: true, includeHidden: true,
   })
   await expect(unrelatedSourceRow).toHaveCount(0)
   await expect(unrelatedOtherRow).toHaveCount(0)
@@ -223,7 +223,7 @@ freshTest('a Warden edits an object and moves a group onto an Orbit in Select', 
   const moon = sourceOwner.objects.find(object => object.name === 'Nix')
   if (!moon) throw new Error('The hierarchy fixture needs an unselected nested Moon.')
   const moonRow = hierarchy.getByRole('treeitem', {
-    name: `Select ${moon.locationKey}, ${moon.name} in ${sourceOwner.name}`, exact: true, includeHidden: true,
+    name: `Select ${moon.name} in ${sourceOwner.name}`, exact: true, includeHidden: true,
   })
   await expect(moonRow).toHaveCount(0)
 

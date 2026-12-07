@@ -6,7 +6,7 @@ import { routeContentsFor,
   type LocalWorkspace,
   type MapDeletionPlan,
 } from '../../domain/workspace'
-import { clusterObjects } from '../../domain/workspace-location-keys'
+import { clusterObjects } from '../../domain/workspace-route-objects'
 import type { EditorUiSelection, InspectedMapTarget, useEditorUiStore } from '../../stores/editor-ui'
 import type { EntityCommand, MapHistoryTarget, MapInteractionMode, SearchPresentationSettlement, TransitionOptions } from './types'
 import { isAnnotationMode } from './types'

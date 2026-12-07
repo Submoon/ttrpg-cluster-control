@@ -6,7 +6,7 @@ import { createLocalWorkspace } from '../domain/workspace'
 import { searchWorkspace, type WorkspaceSearchCriteria } from '../utils/workspace-search'
 import { mapObjectTypeKey } from '../utils/map-type-filters'
 
-test('Search finds a hosted anomaly by Location key and shared Warden criteria under its Jump Route @pure', () => {
+test('Search finds a hosted anomaly by name and shared Warden criteria under its Jump Route @pure', () => {
   const { workspace, route, occupant } = workspaceWithRouteObjects()
   workspace.objectFieldSettings.customFields = [{
     id: 'signal', name: 'Signal', playerShared: false, type: 'text',
@@ -18,7 +18,7 @@ test('Search finds a hosted anomaly by Location key and shared Warden criteria u
     publicationModes: ['revealed'],
     fieldConditions: [{ fieldId: 'signal', type: 'text', operator: 'contains', value: 'distress' }],
   } satisfies WorkspaceSearchCriteria
-  const result = searchWorkspace(workspace, occupant.locationKey, criteria)
+  const result = searchWorkspace(workspace, occupant.name, criteria)
   expect(result).toHaveLength(1)
   expect(result[0]).toMatchObject({
     name: 'Captured echo',
@@ -84,12 +84,12 @@ test('duplicate names remain distinct and receive deterministic result-only occu
   expect(new Set(results.map(result => result.key)).size).toBe(3)
 })
 
-test('workspace search finds objects by name and Location key in unopened systems @pure', () => {
+test('workspace search finds objects by name in unopened systems @pure', () => {
   const workspace = createWorkspaceWithPrimaryStar('Reach', 'Vesper')
   const firstSystem = workspace.cluster.systems[0]
   const template = firstSystem?.objects[0]
   if (!firstSystem || !template) throw new Error('The local workspace did not create its first system object.')
-  const remoteObject = { ...template, id: 'remote-beacon', name: 'Distant Beacon', locationKey: 'FAR-09' }
+  const remoteObject = { ...template, id: 'remote-beacon', name: 'Distant Beacon' }
   const remoteSystem = {
     ...firstSystem,
     id: 'unopened-harrow',
@@ -108,21 +108,20 @@ test('workspace search finds objects by name and Location key in unopened system
     systemId: remoteSystem.id,
     objectId: remoteObject.id,
   }])
-  expect(keyResult.map(result => result.target)).toEqual(nameResult.map(result => result.target))
+  expect(keyResult).toEqual([])
   expect(nameResult[0]).toMatchObject({ name: 'Distant Beacon', contextLabel: 'Zone: Harrow' })
 })
 
 
 
-test('object matches are ranked once by their strongest name or Location key match @pure', () => {
+test('object matches are ranked once by their strongest name match @pure', () => {
   const workspace = createWorkspaceWithPrimaryStar('Reach', 'Vesper')
   const system = workspace.cluster.systems[0]
   const firstObject = system?.objects[0]
   if (!system || !firstObject) throw new Error('The local workspace did not create its first system object.')
   firstObject.name = 'Far Echo'
-  firstObject.locationKey = 'ECHO'
-  const exactNameObject = { ...firstObject, id: 'object-exact-name', name: 'Echo', locationKey: 'ECH-02' }
-  const substringObject = { ...firstObject, id: 'object-substring-name', name: 'The Echo', locationKey: 'OTHER' }
+  const exactNameObject = { ...firstObject, id: 'object-exact-name', name: 'Echo' }
+  const substringObject = { ...firstObject, id: 'object-substring-name', name: 'The Echo' }
   system.objects.push(exactNameObject, substringObject)
 
   const results = searchWorkspace(workspace, 'echo')
@@ -185,7 +184,6 @@ test('text and criteria combine with AND while text ranking and duplicate occurr
     family,
     subtype,
     publication: 'revealed' as const,
-    locationKey: 'B-01',
     customFieldValues: { 'field-alert': value },
   })
   system.objects = [

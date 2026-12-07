@@ -348,7 +348,7 @@ test('continuous Search frames a route occupant without assigning it a Zone or c
     }
     const search = harness.workflows.search
     search.open.value = true
-    search.query.value = occupant.locationKey
+    search.query.value = occupant.name
     const result = search.results.value[0]!
 
     expect(await search.reveal(result.target)).toEqual({ status: 'revealed' })
@@ -411,7 +411,6 @@ test('continuous Inspector Apply commits the source draft before selecting the d
       ...sourceObject,
       id: 'continuous-inspector-apply-destination',
       name: 'Destination World',
-      locationKey: 'VEIL-05',
     }
     system.objects.push(destinationObject)
     harness.store.setSelection({ activeView: 'cluster' })
@@ -1114,17 +1113,15 @@ test('search follows applied object edits through Undo and Redo without adding h
     const object = system?.objects[0]
     if (!system || !object) throw new Error('The local workspace did not create its first system object.')
     const originalName = object.name
-    const originalKey = object.locationKey
     harness.store.setSelection({ activeView: 'system', selectedSystemId: system.id })
     const search = harness.workflows.search
-    search.query.value = 'VEIL-09'
+    search.query.value = 'New Marker Object'
     expect(search.results.value.some(result => result.target.kind === 'object')).toBe(false)
 
     const applied = await harness.history.execute({
       action: { kind: 'rename', label: 'Rename object for search', target: { kind: 'object', id: object.id, systemId: system.id } },
       prepare: current => updateWorkspaceObject(current, system.id, object.id, {
         name: 'New Marker Object',
-        locationKey: 'VEIL-09',
       }),
     })
     expect(applied.status).toBe('applied')
@@ -1132,12 +1129,12 @@ test('search follows applied object edits through Undo and Redo without adding h
 
     await harness.history.undo()
     expect(search.results.value.some(result => result.target.kind === 'object')).toBe(false)
-    search.query.value = originalKey
+    search.query.value = originalName
     expect(search.results.value.find(result => result.target.kind === 'object')?.name).toBe(originalName)
 
     await harness.history.redo()
-    search.query.value = 'veil-09'
-    expect(search.results.value.find(result => result.target.kind === 'object')?.locationKey).toBe('VEIL-09')
+    search.query.value = 'new marker object'
+    expect(search.results.value.find(result => result.target.kind === 'object')?.name).toBe('New Marker Object')
     expect(harness.history.getStatus().totalActions).toBe(1)
   } finally {
     harness.dispose()
@@ -1194,7 +1191,7 @@ test('clearing Search criteria keeps its query and map criteria; full reset clea
 
     mapFilters.setTypes([mapType.value])
     search.open.value = true
-    search.query.value = 'VEIL-09'
+    search.query.value = 'New Marker Object'
     searchFilters.setTypes([mapType.value])
     searchFilters.setFieldConditions([{
       fieldId: nativePlayerFieldIds.atmosphere,
@@ -1208,7 +1205,7 @@ test('clearing Search criteria keeps its query and map criteria; full reset clea
     searchFilters.clearAll()
     expect(searchFilters.criteria.value).toEqual({ types: [], publicationModes: [], fieldConditions: [] })
     expect(searchFilters.invalidationNotice.value).toBeNull()
-    expect(search.query.value).toBe('VEIL-09')
+    expect(search.query.value).toBe('New Marker Object')
     expect(search.open.value).toBe(true)
     expect(mapFilters.criteria.value.types).toEqual([mapType.value])
     expect(Object.keys(harness.store.searchTypeFilterOptionLabels).length).toBeGreaterThan(0)
@@ -1308,8 +1305,8 @@ test('a refused cross-system reveal preserves the destination map visit @pure', 
     const targetSystem = harness.workspace.value.cluster.systems.find(system => system.name === 'Altair')
     const sourceObject = sourceSystem?.objects[0]
     if (!sourceSystem || !targetSystem || !sourceObject) throw new Error('The search fixture did not create both systems.')
-    const targetObject = { ...sourceObject, id: 'cross-system-visit-target', name: 'Hidden Away', locationKey: 'AWAY-01' }
-    const rememberedObject = { ...sourceObject, id: 'remembered-visit-selection', name: 'Remembered World', locationKey: 'AWAY-02' }
+    const targetObject = { ...sourceObject, id: 'cross-system-visit-target', name: 'Hidden Away' }
+    const rememberedObject = { ...sourceObject, id: 'remembered-visit-selection', name: 'Remembered World' }
     targetSystem.objects.push(targetObject, rememberedObject)
 
     const destinationKey = `system:${harness.workspace.value.cluster.id}:${targetSystem.id}`
@@ -1338,7 +1335,7 @@ test('a refused cross-system reveal preserves the destination map visit @pure', 
 
     const search = harness.workflows.search
     search.open.value = true
-    search.query.value = targetObject.locationKey
+    search.query.value = targetObject.name
     const target = {
       workspaceId: harness.workspace.value.id,
       clusterId: harness.workspace.value.cluster.id,
@@ -1359,7 +1356,7 @@ test('a refused cross-system reveal preserves the destination map visit @pure', 
     expect(harness.store.selectedSystemId).toBe(sourceSystem.id)
     expect(harness.workflows.placement.clusterSystem.clusterAddType.value).toBe('system')
     expect(search.open.value).toBe(true)
-    expect(search.query.value).toBe(targetObject.locationKey)
+    expect(search.query.value).toBe(targetObject.name)
   } finally {
     ready.resolve(false)
     harness.dispose()
@@ -1374,7 +1371,7 @@ test('an unsettled search presentation restores the source context without frami
     const targetSystem = harness.workspace.value.cluster.systems.find(system => system.name === 'Altair')
     const sourceObject = sourceSystem?.objects[0]
     if (!sourceSystem || !targetSystem || !sourceObject) throw new Error('The search fixture did not create both systems.')
-    const targetObject = { ...sourceObject, id: 'unsettled-search-target', name: 'Hidden Away', locationKey: 'AWAY-03' }
+    const targetObject = { ...sourceObject, id: 'unsettled-search-target', name: 'Hidden Away' }
     targetSystem.objects.push(targetObject)
     harness.store.setSelection({ activeView: 'cluster', selectedSystemId: sourceSystem.id })
     harness.workflows.placement.clusterSystem.armSystemAdd()
@@ -1389,7 +1386,7 @@ test('an unsettled search presentation restores the source context without frami
 
     const search = harness.workflows.search
     search.open.value = true
-    search.query.value = targetObject.locationKey
+    search.query.value = targetObject.name
     const target = {
       workspaceId: harness.workspace.value.id,
       clusterId: harness.workspace.value.cluster.id,
@@ -1403,7 +1400,7 @@ test('an unsettled search presentation restores the source context without frami
     expect(harness.store.selectedSystemId).toBe(sourceSystem.id)
     expect(harness.workflows.placement.clusterSystem.clusterAddType.value).toBe('system')
     expect(search.open.value).toBe(true)
-    expect(search.query.value).toBe(targetObject.locationKey)
+    expect(search.query.value).toBe(targetObject.name)
     expect(frameCount).toBe(0)
   } finally {
     harness.dispose()
@@ -1419,7 +1416,7 @@ test('accepted search cleanup does not end a newer destination Add session @pure
     const targetSystem = harness.workspace.value.cluster.systems.find(system => system.name === 'Altair')
     const sourceObject = sourceSystem?.objects[0]
     if (!sourceSystem || !targetSystem || !sourceObject) throw new Error('The search fixture did not create both systems.')
-    const targetObject = { ...sourceObject, id: 'new-add-search-target', name: 'Hidden Away', locationKey: 'AWAY-04' }
+    const targetObject = { ...sourceObject, id: 'new-add-search-target', name: 'Hidden Away' }
     targetSystem.objects.push(targetObject)
     harness.store.setSelection({ activeView: 'system', selectedSystemId: sourceSystem.id })
     expect(await harness.workflows.placement.creation.chooseCreationType({ kind: 'orbit' })).toBe(true)
@@ -1436,7 +1433,7 @@ test('accepted search cleanup does not end a newer destination Add session @pure
 
     const search = harness.workflows.search
     search.open.value = true
-    search.query.value = targetObject.locationKey
+    search.query.value = targetObject.name
     const target = {
       workspaceId: harness.workspace.value.id,
       clusterId: harness.workspace.value.cluster.id,
@@ -1476,7 +1473,6 @@ test('an accepted source-draft Apply survives deletion of the later search targe
       ...sourceObject,
       id: 'apply-before-cross-system-delete',
       name: 'Later Target',
-      locationKey: 'AWAY-05',
       placement: { kind: 'system' as const, x: 0.34, y: 0.61 },
     }
     targetSystem.objects.push(targetObject)
@@ -1499,7 +1495,7 @@ test('an accepted source-draft Apply survives deletion of the later search targe
 
     const search = harness.workflows.search
     search.open.value = true
-    search.query.value = targetObject.locationKey
+    search.query.value = targetObject.name
     const target = {
       workspaceId: harness.workspace.value.id,
       clusterId: harness.workspace.value.cluster.id,
@@ -1533,7 +1529,7 @@ test('an accepted source-draft Apply survives deletion of the later search targe
     expect(harness.store.selectedSystemId).toBe(sourceSystem.id)
     expect(harness.store.selectedObjectId).toBe(sourceObject.id)
     expect(search.open.value).toBe(true)
-    expect(search.query.value).toBe(targetObject.locationKey)
+    expect(search.query.value).toBe(targetObject.name)
     expect(harness.history.getStatus().totalActions).toBe(2)
     expect(frameCount).toBe(0)
   } finally {
@@ -1565,7 +1561,7 @@ test('compact object reveal hides the Inspector while preserving its matching di
     })
     const search = harness.workflows.search
     search.open.value = true
-    search.query.value = object.locationKey
+    search.query.value = object.name
     const objectResult = search.results.value.find(result => result.target.kind === 'object')
     if (!objectResult) throw new Error('The selected object did not produce a search result.')
 
@@ -1594,7 +1590,7 @@ test('invalid object-draft Apply cannot partly select a different search result 
     const system = harness.workspace.value.cluster.systems[0]
     const selectedObject = system?.objects[0]
     if (!system || !selectedObject) throw new Error('The local workspace did not create its first system object.')
-    const targetObject = { ...selectedObject, id: 'invalid-apply-target', name: 'Distant World', locationKey: 'VEIL-05' }
+    const targetObject = { ...selectedObject, id: 'invalid-apply-target', name: 'Distant World' }
     system.objects.push(targetObject)
     harness.store.setSelection({ activeView: 'system', selectedSystemId: system.id, selectedObjectId: selectedObject.id })
     await harness.workflows.inspector.beginObjectEdit()
@@ -1603,7 +1599,7 @@ test('invalid object-draft Apply cannot partly select a different search result 
     session.draft.name = '   '
     const search = harness.workflows.search
     search.open.value = true
-    search.query.value = 'VEIL-05'
+    search.query.value = 'Distant World'
     const objectResult = search.results.value.find(result => result.target.kind === 'object')
     if (!objectResult || objectResult.target.kind !== 'object' || objectResult.target.objectId !== targetObject.id) {
       throw new Error('The other object did not produce the captured result.')
@@ -1629,7 +1625,7 @@ test('invalid object-draft Apply cannot partly select a different search result 
     expect(harness.workflows.inspector.entitySession.value?.id).toBe(session.id)
     expect(harness.workflows.inspector.hasModifiedEntitySession.value).toBe(true)
     expect(search.open.value).toBe(true)
-    expect(search.query.value).toBe('VEIL-05')
+    expect(search.query.value).toBe('Distant World')
   } finally {
     harness.dispose()
   }
@@ -1655,7 +1651,7 @@ test('a hidden modified Orbit draft still guards an object result in compact vie
     harness.store.setCompactPanel(null)
     const search = harness.workflows.search
     search.open.value = true
-    search.query.value = object.locationKey
+    search.query.value = object.name
     const objectResult = search.results.value.find(result => result.target.kind === 'object')
     if (!objectResult || objectResult.target.kind !== 'object' || objectResult.target.objectId !== object.id) {
       throw new Error('The hosted object did not produce the captured result.')
@@ -1677,7 +1673,7 @@ test('a hidden modified Orbit draft still guards an object result in compact vie
       ? harness.workflows.inspector.entitySession.value.draft.horizontalRadius
       : null).toBe('244')
     expect(search.open.value).toBe(true)
-    expect(search.query.value).toBe(object.locationKey)
+    expect(search.query.value).toBe(object.name)
   } finally {
     harness.dispose()
   }
@@ -1693,7 +1689,7 @@ test('removing a captured object while its map is ready restores only the still-
     const system = harness.workspace.value.cluster.systems[0]
     const startingObject = system?.objects[0]
     if (!system || !startingObject) throw new Error('The local workspace did not create its first system object.')
-    const targetObject = { ...startingObject, id: 'search-removal-target', name: 'Fading World', locationKey: 'VEIL-06' }
+    const targetObject = { ...startingObject, id: 'search-removal-target', name: 'Fading World' }
     system.objects.push(targetObject)
     harness.store.setSelection({ activeView: 'system', selectedSystemId: system.id, selectedObjectId: startingObject.id })
     harness.store.setMode('move')
@@ -1710,7 +1706,7 @@ test('removing a captured object while its map is ready restores only the still-
     })
     const search = harness.workflows.search
     search.open.value = true
-    search.query.value = 'VEIL-06'
+    search.query.value = 'Fading World'
     const objectResult = search.results.value.find(result => result.target.kind === 'object')
     if (!objectResult || objectResult.target.kind !== 'object' || objectResult.target.objectId !== targetObject.id) {
       throw new Error('The target object did not produce the captured result.')
@@ -1733,7 +1729,7 @@ test('removing a captured object while its map is ready restores only the still-
     expect(harness.store.selectedObjectId).toBe(startingObject.id)
     expect(harness.store.mapMode).toBe('move')
     expect(search.open.value).toBe(true)
-    expect(search.query.value).toBe('VEIL-06')
+    expect(search.query.value).toBe('Fading World')
     expect(search.results.value.some(result => result.target.kind === 'object')).toBe(false)
     expect(frameCount).toBe(0)
     expect(focusCount).toBe(0)
@@ -1751,12 +1747,12 @@ test('continuous Search rollback keeps selected members whose original focused o
     const [focusedSystem, memberSystem] = harness.workspace.value.cluster.systems
     const focusedObject = focusedSystem?.objects[0]
     if (!focusedSystem || !memberSystem || !focusedObject) throw new Error('Expected a focused system and a group member owner.')
-    const memberB = { ...focusedObject, id: 'search-rollback-group-b', name: 'Member B', locationKey: 'GROUP-B' }
+    const memberB = { ...focusedObject, id: 'search-rollback-group-b', name: 'Member B' }
     const thirdSystem = {
       ...focusedSystem,
       id: 'search-rollback-third-system',
       name: 'Rigel',
-      objects: [{ ...focusedObject, id: 'search-rollback-group-c', name: 'Member C', locationKey: 'GROUP-C' }],
+      objects: [{ ...focusedObject, id: 'search-rollback-group-c', name: 'Member C' }],
       orbits: [],
     }
     memberSystem.objects = [memberB]
@@ -1816,8 +1812,8 @@ test('continuous membership survives deletion of the focused owner @pure', async
     const [focusedSystem, remainingSystem] = harness.workspace.value.cluster.systems
     const focusedObject = focusedSystem?.objects[0]
     if (!focusedSystem || !remainingSystem || !focusedObject) throw new Error('Expected two systems and a focused object.')
-    const memberB = { ...focusedObject, id: 'deleted-focus-member-b', name: 'Member B', locationKey: 'GROUP-B' }
-    const memberC = { ...focusedObject, id: 'deleted-focus-member-c', name: 'Member C', locationKey: 'GROUP-C' }
+    const memberB = { ...focusedObject, id: 'deleted-focus-member-b', name: 'Member B' }
+    const memberC = { ...focusedObject, id: 'deleted-focus-member-c', name: 'Member C' }
     remainingSystem.objects = [memberB, memberC]
     harness.store.setSelection({ activeView: 'cluster' })
     expect(await harness.workflows.navigation.inspectContinuousTarget({
@@ -1854,7 +1850,7 @@ test('reopening Search invalidates deletion rollback during object-map readiness
     const system = harness.workspace.value.cluster.systems[0]
     const startingObject = system?.objects[0]
     if (!system || !startingObject) throw new Error('The local workspace did not create its first system object.')
-    const targetObject = { ...startingObject, id: 'search-aba-target', name: 'Fading Echo', locationKey: 'VEIL-07' }
+    const targetObject = { ...startingObject, id: 'search-aba-target', name: 'Fading Echo' }
     system.objects.push(targetObject)
     harness.store.setSelection({ activeView: 'system', selectedSystemId: system.id, selectedObjectId: startingObject.id })
     harness.store.setMode('move')
@@ -1871,7 +1867,7 @@ test('reopening Search invalidates deletion rollback during object-map readiness
     })
     const search = harness.workflows.search
     search.open.value = true
-    search.query.value = 'VEIL-07'
+    search.query.value = 'Fading Echo'
     const objectResult = search.results.value.find(result => result.target.kind === 'object')
     if (!objectResult || objectResult.target.kind !== 'object' || objectResult.target.objectId !== targetObject.id) {
       throw new Error('The target object did not produce the captured result.')
@@ -1895,7 +1891,7 @@ test('reopening Search invalidates deletion rollback during object-map readiness
     expect(harness.store.selectedObjectId).toBeNull()
     expect(harness.store.mapMode).toBe('select')
     expect(search.open.value).toBe(false)
-    expect(search.query.value).toBe('VEIL-07')
+    expect(search.query.value).toBe('Fading Echo')
     expect(frameCount).toBe(0)
     expect(focusCount).toBe(0)
   } finally {
@@ -1992,7 +1988,7 @@ test('a hidden modified chart-name draft guards an object result and Stay leaves
     const system = harness.workspace.value.cluster.systems[0]
     const selectedObject = system?.objects[0]
     if (!system || !selectedObject) throw new Error('The local workspace did not create its first system object.')
-    const targetObject = { ...selectedObject, id: 'chart-stay-target', name: 'Destination World', locationKey: 'VEIL-11' }
+    const targetObject = { ...selectedObject, id: 'chart-stay-target', name: 'Destination World' }
     system.objects.push(targetObject)
     harness.store.setSelection({ activeView: 'system', selectedSystemId: system.id, selectedObjectId: selectedObject.id })
     harness.store.setMode('move')
@@ -2006,7 +2002,7 @@ test('a hidden modified chart-name draft guards an object result and Stay leaves
     })
     const search = harness.workflows.search
     search.open.value = true
-    search.query.value = 'VEIL-11'
+    search.query.value = 'Destination World'
     const objectResult = search.results.value.find(result => result.target.kind === 'object')
     if (!objectResult || objectResult.target.kind !== 'object' || objectResult.target.objectId !== targetObject.id) {
       throw new Error('The destination object did not produce the captured result.')
@@ -2030,7 +2026,7 @@ test('a hidden modified chart-name draft guards an object result and Stay leaves
     expect(harness.workflows.charts.editing.value).toBe(true)
     expect(harness.workflows.charts.dialogOpen.value).toBe(false)
     expect(search.open.value).toBe(true)
-    expect(search.query.value).toBe('VEIL-11')
+    expect(search.query.value).toBe('Destination World')
   } finally {
     harness.dispose()
   }
@@ -2042,7 +2038,7 @@ test('invalid Apply on a hidden chart-name draft cannot partly select an object 
     const system = harness.workspace.value.cluster.systems[0]
     const selectedObject = system?.objects[0]
     if (!system || !selectedObject) throw new Error('The local workspace did not create its first system object.')
-    const targetObject = { ...selectedObject, id: 'chart-apply-target', name: 'Destination World', locationKey: 'VEIL-12' }
+    const targetObject = { ...selectedObject, id: 'chart-apply-target', name: 'Destination World' }
     system.objects.push(targetObject)
     harness.store.setSelection({ activeView: 'system', selectedSystemId: system.id, selectedObjectId: selectedObject.id })
     harness.store.setMode('move')
@@ -2056,7 +2052,7 @@ test('invalid Apply on a hidden chart-name draft cannot partly select an object 
     })
     const search = harness.workflows.search
     search.open.value = true
-    search.query.value = 'VEIL-12'
+    search.query.value = 'Destination World'
     const objectResult = search.results.value.find(result => result.target.kind === 'object')
     if (!objectResult || objectResult.target.kind !== 'object' || objectResult.target.objectId !== targetObject.id) {
       throw new Error('The destination object did not produce the captured result.')
@@ -2076,7 +2072,7 @@ test('invalid Apply on a hidden chart-name draft cannot partly select an object 
     expect(harness.store.selectedObjectId).toBe(selectedObject.id)
     expect(harness.store.mapMode).toBe('move')
     expect(search.open.value).toBe(true)
-    expect(search.query.value).toBe('VEIL-12')
+    expect(search.query.value).toBe('Destination World')
   } finally {
     harness.dispose()
   }
@@ -2191,7 +2187,7 @@ test('reopening search while overlay teardown is pending prevents stale framing,
     })
     const search = harness.workflows.search
     search.open.value = true
-    search.query.value = object.locationKey
+    search.query.value = object.name
     const result = search.results.value.find(candidate => candidate.target.kind === 'object')
     if (!result) throw new Error('The applied object was not searchable.')
 
@@ -2204,7 +2200,7 @@ test('reopening search while overlay teardown is pending prevents stale framing,
 
     expect(await reveal).toEqual({ status: 'rejected', reason: 'stale' })
     expect(search.open.value).toBe(true)
-    expect(search.query.value).toBe(object.locationKey)
+    expect(search.query.value).toBe(object.name)
     expect(presentationAborted).toBe(true)
     expect(frameCount).toBe(0)
     expect(focusCount).toBe(0)
@@ -2253,7 +2249,7 @@ test('replacing the ready destination map during Search presentation rejects wit
 
     const search = harness.workflows.search
     search.open.value = true
-    search.query.value = object.locationKey
+    search.query.value = object.name
     const result = search.results.value.find(candidate => candidate.target.kind === 'object')
     if (!result) throw new Error('The first system object was not searchable.')
 
@@ -2272,7 +2268,7 @@ test('replacing the ready destination map during Search presentation rejects wit
     expect(harness.store.selectedObjectId).toBe(object.id)
     expect(harness.store.clusterSelectedSystemId).toBeNull()
     expect(search.open.value).toBe(false)
-    expect(search.query.value).toBe(object.locationKey)
+    expect(search.query.value).toBe(object.name)
     expect(oldMap.events).toEqual(['ready', `prepare:${object.id}`])
     expect(replacementMap.events).toEqual([])
 

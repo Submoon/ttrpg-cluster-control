@@ -22,7 +22,6 @@ function unresolvedWorkspace() {
     publication: 'known-type',
     family: 'JumpPoint',
     subtype: 'jump-point',
-    locationKey: 'JP1',
     name: 'North Gate',
     description: '', playerText: '', playerFieldMasks: [] as string[],
     placement: { kind: 'system', x: 0.5, y: 0.5 },
@@ -72,7 +71,6 @@ test('workspace validation rejects orphaned, resolved, malformed, and numericall
     id: 'point-b',
     family: 'JumpPoint',
     subtype: 'jump-point',
-    locationKey: 'JP2',
     name: 'South Gate',
   }
 
@@ -117,7 +115,7 @@ test('workspace validation rejects finite exit anchors whose shared scene bounds
 
   expect(restoreLocalWorkspace(oppositeFiniteExits)).toBeNull()
   expect(() => prepareJsonImport(createLocalWorkspace('Other Reach', 'Other system'), imported))
-    .toThrow('Choose a valid version 1 through 10 Jump Cluster or version 1 through 6 Zone JSON export.')
+    .toThrow('Choose a valid version 1 through 11 Jump Cluster or version 1 through 7 Zone JSON export.')
 })
 
 test('workspace validation rejects finite coordinates outside the SVG renderer numeric range', { tag: '@pure' }, () => {
@@ -262,7 +260,6 @@ test('deleting a Jump Point detaches route endpoints and system deletion removes
   const destinationPoint = {
     ...point,
     id: 'point-b',
-    locationKey: 'JP2',
     name: 'Harrow Entry',
   }
   const knownRoute = {

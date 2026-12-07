@@ -70,7 +70,7 @@ export function createLocalWorkspace(clusterName: string, systemName: string): L
   const system = initialZone(systemName)
 
   return {
-    version: 10,
+    version: 11,
     id: crypto.randomUUID(),
     cluster: {
       id: crypto.randomUUID(),

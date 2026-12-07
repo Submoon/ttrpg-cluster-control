@@ -218,7 +218,7 @@ test('version 4 route restoration infers systems and preserves route identity an
   const restored = restoreLocalWorkspace(legacy)
 
   expect(restored).toMatchObject({
-    version: 10,
+    version: 11,
     cluster: {
       routes: [
         {
@@ -476,7 +476,25 @@ test('the default Warden map restores complete backups with retained layout and 
     Object.assign(migrated.layout.orbitRadii, routeWorkspace.layout.orbitRadii)
     Object.assign(migrated.layout.orbitRotations, routeWorkspace.layout.orbitRotations)
     Object.assign(migrated.layout.objectAngles, routeWorkspace.layout.objectAngles)
-    const retryPreview = await reviewJumpClusterBackup(page, 'route-campaign.json', JSON.stringify(exportJumpCluster(migrated)))
+    const backup = exportJumpCluster(migrated)
+    const oldBackup = {
+      ...backup,
+      version: 10,
+      cluster: {
+        ...backup.cluster,
+        routeContents: {
+          [routeId]: {
+            ...routeBranch,
+            objects: routeBranch.objects.map((object, index) => ({
+              ...object,
+              description: object.id === root.id ? '  See LEGACY-1 before boarding.\n' : object.description,
+              locationKey: `LEGACY-${index}`,
+            })),
+          },
+        },
+      },
+    }
+    const retryPreview = await reviewJumpClusterBackup(page, 'route-campaign.json', JSON.stringify(oldBackup))
     await resolveJumpClusterRestoreReview(retryPreview, 'confirm', true)
     await expect(retryPreview).toBeHidden()
     await waitForWorkspaceSaved(page)
@@ -512,7 +530,7 @@ test('the default Warden map restores complete backups with retained layout and 
 
     await fitWorkspaceMap(page)
     const restoredMap = wardenMap(page)
-    const mark = restoredMap.getByRole('button', { name: /Select VES-01, Survey vessel/ })
+    const mark = restoredMap.getByRole('button', { name: /Select Survey vessel/ })
     const path = restoredMap.locator(`.cluster-route[data-route-id="${routeId}"] .cluster-route-line`)
     const cubic = (await path.getAttribute('d'))!.match(/-?\d+(?:\.\d+)?(?:e[+-]?\d+)?/gi)!.map(Number)
     const routePoint = {
@@ -533,7 +551,7 @@ test('the default Warden map restores complete backups with retained layout and 
     await routeInspector.getByLabel('Name', { exact: true }).fill('Patrol vessel')
     await routeInspector.getByRole('button', { name: /apply changes/i }).click()
     await waitForWorkspaceSaved(page)
-    await expect(restoredMap.getByRole('button', { name: /Select VES-01, Patrol vessel/ })).toBeVisible()
+    await expect(restoredMap.getByRole('button', { name: /Select Patrol vessel/ })).toBeVisible()
     expect((await readWorkspaceRecoveryRecords(page)).current).toMatchObject({
       layout: { orbitRadii: { [orbit.id]: { horizontal: 92, vertical: 45 } } },
     })
@@ -564,7 +582,7 @@ test('the default Warden map restores complete backups with retained layout and 
   await expect(map).toHaveAccessibleName('Kestrel Reach Prime continuous map')
   await expect(map.locator('.cluster-route[data-route-id="campaign-baseline-route"]')).toBeVisible()
   await expect(map.locator('.cluster-route[data-route-id="legacy-loop-route"]')).toHaveCount(0)
-  await expect(map.getByRole('button', { name: /Select VES-01, Patrol vessel/ })).toBeVisible()
+  await expect(map.getByRole('button', { name: /Select Patrol vessel/ })).toBeVisible()
 
   const importedExport = await downloadJson(page, 'Export Jump Cluster JSON')
   expect(importedExport.cluster).toMatchObject({ lastGeneratedPlayer: { document: generated } })
@@ -596,7 +614,7 @@ test('the default Warden map restores complete backups with retained layout and 
   expect(importedExport.layout.objectAngles).toMatchObject(campaignBaselineFixture.layout.objectAngles)
   expect(importedExport.cluster?.routeContents?.['campaign-baseline-route']).toMatchObject({
     objects: [
-      { id: 'route-vessel', name: 'Patrol vessel', placement: { kind: 'route', progression: 0.25 } },
+      { id: 'route-vessel', name: 'Patrol vessel', description: '  See LEGACY-1 before boarding.\n', placement: { kind: 'route', progression: 0.25 } },
       { id: 'route-anomaly', placement: { kind: 'orbit', orbitId: 'route-vessel-orbit' } },
     ],
     orbits: [{ id: 'route-vessel-orbit', hostId: 'route-vessel' }],
@@ -604,7 +622,7 @@ test('the default Warden map restores complete backups with retained layout and 
 
   const importedHierarchy = await openWorkspaceHierarchy(page)
   await importedHierarchy.getByRole('treeitem', { name: 'Vesper Prime', exact: true }).click()
-  await importedHierarchy.getByRole('treeitem', { name: /Select PL-01, Iria/ }).click()
+  await importedHierarchy.getByRole('treeitem', { name: /Select Iria/ }).click()
   await expect(page.getByLabel('Warden notes')).toHaveValue('Existing campaign record.')
 
   const independent = await browser.newContext({ baseURL })

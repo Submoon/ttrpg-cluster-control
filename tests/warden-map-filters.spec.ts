@@ -14,7 +14,6 @@ function object(overrides: Partial<SystemObject> = {}): SystemObject {
     publication: 'revealed',
     family: 'CelestialBody',
     subtype: 'planet',
-    locationKey: 'PL-01',
     name: 'Aurelia',
     description: '',
     playerText: '',

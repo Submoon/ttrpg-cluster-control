@@ -1139,10 +1139,6 @@ export function renderSystemMap({
       .text(objectMark(object))
     paintObjectMarkerColor(this, object.markerColor ?? null)
 
-    mark.append('text')
-      .attr('class', 'object-key')
-      .attr('y', 31)
-      .text(object.locationKey)
     const nameLabel = mark.append('text')
       .attr('class', 'object-name')
       .attr('y', 46)

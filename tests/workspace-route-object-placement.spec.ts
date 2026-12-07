@@ -31,7 +31,7 @@ test('any catalogue subtype can be created directly on a route with a Cluster-wi
   }
   const objects = [...workspace.cluster.systems.flatMap(system => system.objects),
     ...routeContentsFor(workspace.cluster, routeId)!.objects]
-  expect(new Set(objects.map(object => object.locationKey)).size).toBe(objects.length)
+  expect(new Set(objects.map(object => object.id)).size).toBe(objects.length)
   expect(workspace.cluster.systems).toEqual(seeded.cluster.systems)
 })
 

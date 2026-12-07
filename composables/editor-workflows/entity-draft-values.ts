@@ -20,7 +20,6 @@ export function objectDraftValuesFor(
   }))
 
   return {
-    locationKey: object?.locationKey ?? '',
     name: object?.name ?? '',
     description: object?.description ?? '',
     playerText: object ? object.playerText : '',

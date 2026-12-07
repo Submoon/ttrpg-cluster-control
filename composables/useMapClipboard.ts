@@ -78,7 +78,7 @@ export function useMapClipboard(options: MapClipboardOptions) {
       checkPasteContext()
       const proposal = prepareMapPaste(workspace, readMapCopyText(text), destination)
       const request = { proposal, current }
-      if (proposal.detached.length || proposal.keyChanges.length || proposal.fieldChanges.length) {
+      if (proposal.detached.length || proposal.fieldChanges.length) {
         pending = request
         review.value = proposal
         return

@@ -44,7 +44,6 @@ function sourceClusterExport(options: {
         id: primaryStarId,
         family: 'CelestialBody',
         subtype: 'star',
-        locationKey: 'A',
         name: 'Primary Star',
         description: '',
         publication: 'known-type',
@@ -56,7 +55,6 @@ function sourceClusterExport(options: {
         id: 'source-station',
         family: 'Installation',
         subtype: 'station',
-        locationKey: 'ST-01',
         name: 'Relay Station',
         description: '',
         publication: 'known-type',
@@ -68,7 +66,6 @@ function sourceClusterExport(options: {
         id: 'source-origin-point',
         family: 'JumpPoint',
         subtype: 'jump-point',
-        locationKey: 'JP-01',
         name: 'Alpha Gate',
         description: '',
         publication: 'known-type',
@@ -81,7 +78,6 @@ function sourceClusterExport(options: {
         id: 'source-planet',
         family: 'CelestialBody',
         subtype: 'planet',
-        locationKey: 'PL-01',
         name: 'Iria',
         description: '',
         publication: 'known-type',
@@ -94,7 +90,6 @@ function sourceClusterExport(options: {
         id: 'source-moon',
         family: 'CelestialBody',
         subtype: 'moon',
-        locationKey: 'MO-01',
         name: 'Nix',
         description: '',
         publication: 'known-type',
@@ -117,7 +112,6 @@ function sourceClusterExport(options: {
       id: 'source-destination-point',
       family: 'JumpPoint',
       subtype: 'jump-point',
-      locationKey: 'JP-02',
       name: 'Beta Gate',
       description: '',
       publication: 'known-type',
@@ -130,7 +124,7 @@ function sourceClusterExport(options: {
 
   return {
     format: 'ttrpg-cluster-control-map',
-    version: 10,
+    version: 11,
     type: 'cluster',
     cluster: {
       id: 'source-cluster',
@@ -229,7 +223,6 @@ function workspaceWithOriginalRecords(): LocalWorkspace {
     id: 'local-existing-planet',
     family: 'CelestialBody',
     subtype: 'planet',
-    locationKey: 'PL-01',
     name: 'Local World',
     description: '',
     publication: 'known-type',
@@ -242,7 +235,6 @@ function workspaceWithOriginalRecords(): LocalWorkspace {
     id: 'local-origin-point',
     family: 'JumpPoint',
     subtype: 'jump-point',
-    locationKey: 'JP-01',
     name: 'Local Gate',
     description: '',
     publication: 'known-type',
@@ -250,7 +242,7 @@ function workspaceWithOriginalRecords(): LocalWorkspace {
     playerFieldMasks: [] as string[],
     placement: { kind: 'system', x: 0.72, y: 0.4 },
   } as const
-  const destination = { ...origin, id: 'local-destination-point', locationKey: 'JP-02', name: 'Other Gate' }
+  const destination = { ...origin, id: 'local-destination-point', name: 'Other Gate' }
   const originalSystem = {
     ...home,
     objects: [
@@ -473,7 +465,6 @@ test('version 4 cluster import migrates point routes, preserves sharing, and rem
   alpha.objects.push({
     ...originPoint,
     id: 'source-return-point',
-    locationKey: 'JP-03',
     name: 'Alpha Return',
   })
   legacyExport.cluster.routes = legacyExport.cluster.routes.map(route => {
@@ -654,10 +645,10 @@ test('invalid version and foreign layout reject without changing the destination
   }
 
   expect(() => prepareJsonImport(destination, invalidVersion))
-    .toThrow('Choose a valid version 1 through 10 Jump Cluster or version 1 through 6 Zone JSON export.')
+    .toThrow('Choose a valid version 1 through 11 Jump Cluster or version 1 through 7 Zone JSON export.')
   expect(destination).toEqual(before)
   expect(() => prepareJsonImport(destination, foreignSystemLayout))
-    .toThrow('Choose a valid version 1 through 10 Jump Cluster or version 1 through 6 Zone JSON export.')
+    .toThrow('Choose a valid version 1 through 11 Jump Cluster or version 1 through 7 Zone JSON export.')
   expect(destination).toEqual(before)
 })
 

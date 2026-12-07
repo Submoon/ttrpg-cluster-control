@@ -629,7 +629,7 @@ function fitMap(usableRect?: SvgViewportRect): void {
 
 function measureVisibleObjectGlyphBounds(mark: SVGGElement): SvgViewportRect | undefined {
   const visibleChildren = [...mark.querySelectorAll<SVGGraphicsElement>(
-    '.system-object-glyph, .object-glyph-halo, .object-key, .object-name, .object-type-mark',
+    '.system-object-glyph, .object-glyph-halo, .object-name, .object-type-mark',
   )]
   let bounds: SvgViewportRect | undefined
   for (const child of visibleChildren) {
@@ -1055,7 +1055,6 @@ defineExpose({
 
 .system-object.is-dimmed .object-glyph-halo,
 .system-object.is-dimmed .system-object-glyph,
-.system-object.is-dimmed .object-key,
 .system-object.is-dimmed .object-name,
 .system-object.is-dimmed .object-type-mark,
 .system-object-publication.is-dimmed {
@@ -1156,13 +1155,6 @@ defineExpose({
   .system-object-selection-dashes {
     animation: none;
   }
-}
-
-.object-key {
-  fill: var(--map-unresolved);
-  font: 9px Consolas, monospace;
-  text-anchor: middle;
-  pointer-events: none;
 }
 
 .object-name {
