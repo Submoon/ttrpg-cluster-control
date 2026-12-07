@@ -141,12 +141,12 @@ test('viewport export follows route detail, selected-object reveal and applied f
   expect(branch?.objects[1]?.point.y).toBeCloseTo(branch!.objects[0]!.point.y + 18.4)
 
   const beforeReveal = prepareContinuousWardenImageScene({
-    ...request, viewport: { ...request.viewport, k: 3 }, svgPixelScale: 1.5,
+    ...request, viewport: { ...request.viewport, k: 2.4 }, svgPixelScale: 1.5,
   }, measurements)
   expect(beforeReveal.routes[0]?.branch?.detailed).toBe(false)
   expect(beforeReveal.routes[0]?.branch?.objects.map(({ object }) => object.id)).toEqual([root.id])
   const loweredThreshold = prepareContinuousWardenImageScene({
-    ...request, viewport: { ...request.viewport, k: 3 }, svgPixelScale: 1.5, detailZoomPercent: 55,
+    ...request, viewport: { ...request.viewport, k: 2.4 }, svgPixelScale: 1.5, detailZoomPercent: 45,
   }, measurements)
   expect(loweredThreshold.routes[0]?.branch?.detailed).toBe(true)
 
