@@ -42,7 +42,7 @@ const items = computed<DropdownMenuItem[]>(() => [
     onSelect: () => emit('frame-element'),
   },
   {
-    label: 'Center selection and open object',
+    label: 'Frame on element and open details',
     icon: 'i-lucide-scan-eye',
     disabled: !props.active || (props.targetKind !== 'zone-object' && props.targetKind !== 'branch-object'),
     onSelect: () => emit('open-object'),

@@ -122,8 +122,8 @@ presentationTest('only explicit public cues frame the presentation and withdrawa
   await vesperItem.click()
   await hierarchy.getByRole('treeitem', { name: /Select MO-01, Nix in Vesper Prime/ }).click()
   await presentationMenu(page).click()
-  await expect(page.getByRole('menuitem', { name: 'Frame on element' })).toBeDisabled()
-  const openForPlayers = page.getByRole('menuitem', { name: 'Center selection and open object', exact: true })
+  await expect(page.getByRole('menuitem', { name: 'Frame on element', exact: true })).toBeDisabled()
+  const openForPlayers = page.getByRole('menuitem', { name: 'Frame on element and open details', exact: true })
   await expect(openForPlayers).toBeDisabled()
   await expect(page.getByRole('menuitem', { name: 'Frame on view' })).toBeEnabled()
   await page.keyboard.press('Escape')
@@ -131,7 +131,7 @@ presentationTest('only explicit public cues frame the presentation and withdrawa
 
   await hierarchy.getByRole('treeitem', { name: /Select PL-01, Iria in Vesper Prime/ }).click()
   await presentationMenu(page).click()
-  await page.getByRole('menuitem', { name: 'Frame on element' }).click()
+  await page.getByRole('menuitem', { name: 'Frame on element', exact: true }).click()
   await expect(presentationMenu(page)).toBeFocused()
   await expect(map.getByRole('button', { name: 'Inspect Iria', exact: true })).toBeVisible()
   await expect(map.locator('.player-frame-halo')).toBeVisible()
@@ -155,7 +155,7 @@ presentationTest('only explicit public cues frame the presentation and withdrawa
   await page.bringToFront()
   await hierarchy.getByRole('treeitem', { name: /^Select Jump Level 1:/ }).click()
   await presentationMenu(page).click()
-  await page.getByRole('menuitem', { name: 'Frame on element' }).click()
+  await page.getByRole('menuitem', { name: 'Frame on element', exact: true }).click()
   await expect(presentationMenu(page)).toBeFocused()
   await expect(camera).not.toHaveAttribute('data-camera-transform', panned)
   await expect(map.locator('.cluster-route.is-selected')).toHaveCount(1)
@@ -232,7 +232,7 @@ presentationTest('the second screen can consult published details and browse the
   await zone.click()
   await wardenHierarchy.getByRole('treeitem', { name: /Select PL-01, Iria in Vesper Prime/ }).click()
   await presentationMenu(page).click()
-  await page.getByRole('menuitem', { name: 'Frame on element' }).click()
+  await page.getByRole('menuitem', { name: 'Frame on element', exact: true }).click()
   const marker = map.getByRole('button', { name: 'Inspect Iria', exact: true })
   // The SVG group also bounds the offset caption. Click the marker's painted hit area.
   const markerTarget = marker.locator('.player-continuous-object-hit-target')
@@ -326,7 +326,7 @@ presentationTest('empty space clears consultation and the Warden can animate the
   })
   try {
     await presentationMenu(page).click()
-    await expect(page.getByRole('menuitem', { name: 'Frame on element' })).toBeDisabled()
+    await expect(page.getByRole('menuitem', { name: 'Frame on element', exact: true })).toBeDisabled()
     await page.getByRole('menuitem', { name: 'Frame on view' }).click()
     await expect.poll(() => frames.evaluate(({ values }) => values.size)).toBeGreaterThan(2)
     await expect.poll(async () => {
