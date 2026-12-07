@@ -1,5 +1,17 @@
 import { expect, test } from '@playwright/test'
 import { fitPlayerMapToViewport, revealPlayerMapPoint } from '../utils/player-map-fit'
+import { fitMapViewport, mapViewBounds } from '../utils/map-zoom'
+
+test('a shared Warden view keeps its scale on a matched screen and fits on a narrower screen', { tag: '@pure' }, () => {
+  const warden = { x: 40, y: 50, width: 400, height: 200 }
+  const camera = { x: -40, y: 10, k: 2 }
+  const bounds = mapViewBounds(camera, warden)!
+
+  expect(bounds).toEqual({ x: 40, y: 20, width: 200, height: 100 })
+  expect(fitMapViewport(bounds, warden, Number.MIN_VALUE, 0)).toEqual(camera)
+  expect(fitMapViewport(bounds, { x: 0, y: 0, width: 300, height: 300 }, Number.MIN_VALUE, 0))
+    .toEqual({ x: -60, y: 45, k: 1.5 })
+})
 
 test('a sparse player map keeps at most one CSS pixel per scene unit when fitted', { tag: '@pure' }, () => {
   const content = { left: 430, top: 250, width: 36, height: 36 }
