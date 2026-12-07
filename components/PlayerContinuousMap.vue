@@ -69,7 +69,7 @@
         :routes="routeMarks"
         :geometries="routeGeometries"
         :detail-system-ids="detailSystemIds"
-        :selected-route-id="props.selectedRouteId ?? null"
+        :selected-route-id="displayedRouteId"
         :read-only="!props.inspectionEnabled"
         :viewport="camera"
         :viewport-rect="nameViewport"
@@ -294,7 +294,7 @@
           v-for="route in anonymousRoutes"
           :key="route.id"
           :data-player-destination-route-id="route.id"
-          :class="{ 'is-selected': route.id === props.selectedRouteId }"
+          :class="{ 'is-selected': route.id === displayedRouteId }"
           :transform="screenMarkTransform(route.end)"
         >
           <text
@@ -322,6 +322,10 @@
         :read-only="!props.inspectionEnabled"
         @inspect="(branchId, target) => emit('inspect-branch', branchId, target)"
       />
+      <g v-if="framedObjectPoint" class="player-frame-halo" :transform="screenMarkTransform(framedObjectPoint)" aria-hidden="true" pointer-events="none">
+        <circle r="21" stroke="var(--map-bg)" stroke-width="6" />
+        <circle r="21" stroke="var(--map-selected)" stroke-width="3" />
+      </g>
     </svg>
     <div v-if="$slots.overlay" class="player-continuous-map-overlay">
       <slot name="overlay" />
@@ -380,6 +384,7 @@ const props = withDefaults(defineProps<{
   orbitalPlaybackEnabled?: boolean
   selectedSystemId: string | null
   selectedRouteId?: string | null
+  highlightedRouteId?: string | null
   selectedBranchId?: string | null
   dimmedBranchObjects: ReadonlyMap<string, ReadonlySet<string>>
   selectedObjectId?: string | null
@@ -532,6 +537,19 @@ const routeBranchLayers = computed(() => props.document.routeBranches.flatMap(br
   return geometry ? [{ branchId: branch.id, geometry }] : []
 }))
 const hasSelection = computed(() => props.selectedSystemId !== null || props.selectedRouteId != null || props.selectedBranchId != null)
+const displayedRouteId = computed(() => props.highlightedRouteId === undefined ? props.selectedRouteId ?? null : props.highlightedRouteId)
+const framedObject = shallowRef<Extract<PresentationCue, { objectId: string }> | null>(null)
+let haloTimeout: number | undefined
+const framedObjectPoint = computed(() => {
+  const cue = framedObject.value
+  if (!cue) return null
+  if (cue.kind === 'zone-object') {
+    return displayedSystems.value.find(system => system.id === cue.id)?.geometry?.objects
+      .find(object => object.id === cue.objectId)?.scenePosition
+  }
+  return routeBranchLayers.value.find(layer => layer.branchId === cue.id)?.geometry.objects
+    .find(({ object }) => object.id === cue.objectId)?.point
+})
 const overviewNameLabels = computed(() => layoutPlayerContinuousNameLabels(
   nameSystems.value,
   camera.value,
@@ -586,7 +604,7 @@ const objectCaptionLayout = computed(() => {
   for (const route of anonymousRoutes.value) {
     objects.push({
       id: continuousMapDestinationCaptionId(route.id), point: toViewport(route.end), radius: 8 * routeUnit,
-      unit: routeUnit, name: route.destinationCaption, selected: route.id === props.selectedRouteId, preferRight: true,
+      unit: routeUnit, name: route.destinationCaption, selected: route.id === displayedRouteId.value, preferRight: true,
     })
   }
   return layoutContinuousMapObjectCaptions(objects, obstacles, nameViewport.value, svgPixelScale.value)
@@ -602,6 +620,7 @@ let pendingDetailFocusHandoff: {
 } | null = null
 
 watch(() => props.document, () => {
+  clearFrameHalo()
   suppressDetailFocusHandoff = true
   pendingDetailFocusHandoff = null
   detailSystemIds.value = new Set()
@@ -652,6 +671,7 @@ onMounted(() => {
   resizeObserver.observe(element)
 })
 onBeforeUnmount(() => resizeObserver?.disconnect())
+onBeforeUnmount(clearFrameHalo)
 
 function detailIsInteractive(systemId: string): boolean {
   return detailSystemIds.value.has(systemId) && detailMotion.progressFor(systemId) === 1
@@ -1006,14 +1026,26 @@ function describeRoute(routeId: string) {
   return routeDescriptors.value.find(route => route.id === routeId)
 }
 
+function clearFrameHalo(): void {
+  if (haloTimeout !== undefined) window.clearTimeout(haloTimeout)
+  haloTimeout = undefined
+  framedObject.value = null
+}
+
 function framePresentation(cue: PresentationCue, document: PlayerClusterDocument): boolean {
   if (!props.active || props.document !== document) return false
+  clearFrameHalo()
   if (cue.kind === 'view') return frameView(cue.bounds)
   if (cue.kind === 'zone') return centerSystem(cue.id, true)
   if (cue.kind === 'route') return centerRoute(cue.id, true)
-  if (cue.kind === 'zone-object') return centerTarget({ kind: 'object', id: cue.objectId }, cue.id, true)
-  if (cue.kind === 'branch-object') return centerBranch(cue.id, document, { kind: 'object', id: cue.objectId }, true)
-  return false
+  if (!('objectId' in cue)) return false
+  const target = { kind: 'object' as const, id: cue.objectId }
+  const framed = cue.kind === 'zone-object' ? centerTarget(target, cue.id, true) : centerBranch(cue.id, document, target, true)
+  if (framed) {
+    framedObject.value = cue
+    haloTimeout = window.setTimeout(clearFrameHalo, 2200)
+  }
+  return framed
 }
 
 function refreshNameViewport(): void {
@@ -1058,10 +1090,11 @@ function captureImageViewport(expectedDocument: PlayerClusterDocument): PlayerIm
   }
 }
 
-defineExpose({ cancelCameraFlight, captureImageViewport, centerBranch, centerRoute: centerRouteForDocument, centerSystem: centerSystemForDocument, describeRoute, fitPlayerMap, framePresentation, revealTarget })
+defineExpose({ cancelCameraFlight, captureImageViewport, centerBranch, centerRoute: centerRouteForDocument, centerSystem: centerSystemForDocument, clearFrameHalo, describeRoute, fitPlayerMap, framePresentation, revealTarget })
 </script>
 
 <style scoped>
+.player-frame-halo { fill: none; }
 .player-continuous-map {
   position: relative;
   display: flex;

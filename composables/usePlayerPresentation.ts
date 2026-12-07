@@ -146,13 +146,14 @@ export function usePlayerPresentation(
     displayedRouteId = null
   }
 
-  function showTarget(): void {
+  function showTarget(openDetails = false): void {
     const next = target.value
     if (!active.value || !next) return
+    if (openDetails && !('objectId' in next)) return
     const source = inspectedTarget.value
     framedSource = source
     highlightedSourceRoute = source?.kind === 'route' ? source.routeId : null
-    display(next)
+    display(openDetails && 'objectId' in next ? { ...next, openDetails: true } : next)
   }
 
   function showView(bounds: SvgViewportRect): void {
