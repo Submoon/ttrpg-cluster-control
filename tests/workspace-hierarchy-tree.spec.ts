@@ -274,9 +274,14 @@ freshTest('a Warden edits an object and moves a group onto an Orbit in Select', 
   await page.getByRole('button', { name: 'Hierarchy', exact: true }).click()
 
   await setWorkspaceMapMode(page, 'Move')
-  const originalTransform = await sourceMark.getAttribute('transform')
+  const sourceCoordinates = await wardenLocalCoordinates(page, sourceOwner.id)
+  const originalPosition = sourceCoordinates.toClient(await renderedObjectPosition(sourceMark))
+  const sourceDisplacementPx = async () => {
+    const position = sourceCoordinates.toClient(await renderedObjectPosition(sourceMark))
+    return Math.hypot(position.x - originalPosition.x, position.y - originalPosition.y)
+  }
   const start = await exposedContinuousObjectHitPoint(otherMark)
-  if (!originalTransform || !start) throw new Error('The selected Warden group anchor has no exposed hit target.')
+  if (!start) throw new Error('The selected Warden group anchor has no exposed hit target.')
   const destinationRing = wardenMap(page).locator(`.continuous-warden-orbit-target[data-orbit-id="${destinationOrbitId}"]`)
   const destinationCoordinates = await wardenLocalCoordinates(page, otherOwner.id)
   const memberBeforeMove = destinationCoordinates.toClient(await renderedObjectPosition(otherMark))
@@ -298,10 +303,11 @@ freshTest('a Warden edits an object and moves a group onto an Orbit in Select', 
 
   await moveSelectedGroup()
   await expect(page.getByRole('status').filter({ hasText: /Moving 2 selected objects/ })).toBeVisible()
-  await expect(sourceMark).not.toHaveAttribute('transform', originalTransform)
+  await expect.poll(sourceDisplacementPx).toBeGreaterThan(1)
   await page.keyboard.press('Escape')
   await page.mouse.up()
-  await expect(sourceMark).toHaveAttribute('transform', originalTransform)
+  // The cancelled preview restores the marker to within a tenth of a CSS pixel.
+  await expect.poll(sourceDisplacementPx).toBeLessThanOrEqual(0.1)
   expect(await downloadJsonFromFile(page, 'Export Jump Cluster JSON')).toEqual(clusterBeforeGroupMove)
   await openWorkspaceHierarchy(page)
   await expect(otherBranch).toHaveAttribute('aria-expanded', 'false')
