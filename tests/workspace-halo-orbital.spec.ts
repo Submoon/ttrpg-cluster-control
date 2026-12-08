@@ -128,16 +128,14 @@ function createTransferWorkspace() {
   const orbit = createOrbit(sourceWithRoot, root.id)
   const sourceWithOrbit = { ...sourceWithRoot, orbits: [...sourceWithRoot.orbits, orbit] }
   const child = { ...createSystemObject(sourceWithOrbit, 'jump-point', orbit.id), name: 'Nix' }
-  const sourceWithBranch = { ...sourceWithOrbit, objects: sourceWithOrbit.objects.map(object => object.id === root.id
-    ? { ...object, legacyLocationKey: { objectId: root.id, key: root.locationKey } }
-    : object).concat(child) }
+  const sourceWithBranch = { ...sourceWithOrbit, objects: [...sourceWithOrbit.objects, child] }
   const added = addStarSystem(initial, 'Helion')
   const destination = added.system
-  const conflict = { ...createSystemObject(destination, 'planet'), name: 'Existing Planet' }
-  const destinationWithConflict = { ...destination, objects: [...destination.objects, { ...conflict, legacyLocationKey: { objectId: conflict.id, key: conflict.locationKey } }] }
+  const existingPlanet = { ...createSystemObject(destination, 'planet'), name: 'Existing Planet' }
+  const destinationWithPlanet = { ...destination, objects: [...destination.objects, existingPlanet] }
   const systems = added.workspace.cluster.systems.map(system => system.id === source.id
     ? sourceWithBranch
-    : system.id === destination.id ? destinationWithConflict : system)
+    : system.id === destination.id ? destinationWithPlanet : system)
   return {
     workspace: {
       ...added.workspace,
@@ -168,11 +166,11 @@ function createTransferWorkspace() {
     root,
     child,
     orbit,
-    conflict,
+    existingPlanet,
   }
 }
 
-test('transferring a hosted branch reviews its route attachment and retains its Location keys', async ({ page }) => {
+test('transferring a hosted branch reviews its route attachment and retains its entities', async ({ page }) => {
   test.setTimeout(120_000)
   await captureMapExportBlobs(page)
   await createSingleSystemWorkspace(page, { viewport: { width: 1440, height: 900 } })
@@ -271,11 +269,10 @@ test('transferring a hosted branch reviews its route attachment and retains its 
   const appliedRootPosition = fromNormalizedMapPoint(movedRoot.placement)
   expect(appliedRootPosition.x).toBeCloseTo(landingRoot.x, 2)
   expect(appliedRootPosition.y).toBeCloseTo(landingRoot.y, 2)
-  expect(movedRoot?.locationKey).toBe(fixture.root.locationKey)
+  expect(movedRoot.name).toBe(fixture.root.name)
   expect(movedChild?.placement).toEqual({ kind: 'orbit', orbitId: fixture.orbit.id })
   expect(destinationAfter.orbits).toContainEqual({ ...fixture.orbit, hostId: fixture.root.id })
-  expect(destinationAfter.objects.find(object => object.id === fixture.conflict.id)?.locationKey)
-    .toBe(fixture.conflict.locationKey)
+  expect(destinationAfter.objects.find(object => object.id === fixture.existingPlanet.id)).toEqual(fixture.existingPlanet)
 
   await setWorkspaceMapMode(page, 'Move')
   const zoneRoot = wardenObjectMark(page, fixture.destination.id, fixture.root.id)
@@ -326,7 +323,6 @@ test('transferring a hosted branch reviews its route attachment and retains its 
     return Math.hypot(accepted.x - routeLanding.x, accepted.y - routeLanding.y)
   }).toBeLessThan(1)
   await fitWorkspaceMap(page)
-  await expect(routeRoot.locator('.warden-route-object-key')).toBeHidden()
   await expect(routeRoot.locator('.warden-route-object-name')).toBeHidden()
   await expect(routeRoot.locator('.gm-publication-badge')).toBeHidden()
   await routeRoot.press('Enter')
@@ -338,7 +334,6 @@ test('transferring a hosted branch reviews its route attachment and retains its 
   await expect(zoomIn).toBeDisabled()
   await navigation.click()
   await centerWorkspaceSelection(page)
-  await expect(routeRoot.locator('.warden-route-object-key')).toHaveText(fixture.root.locationKey)
   await expect(routeRoot.locator('.warden-route-object-name')).toHaveText('Herma')
   await expect(routeRoot.locator('.gm-publication-badge')).toBeVisible()
   const routeChild = map.locator(`[data-route-object-id="${fixture.child.id}"]`)

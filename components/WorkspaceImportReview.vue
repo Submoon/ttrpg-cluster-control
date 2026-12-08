@@ -34,7 +34,7 @@
 
           <div class="grid gap-1">
             <h3 class="m-0 text-sm font-semibold">
-              Possible existing matches by name or location key ({{ props.summary.possibleMatches.length }}):
+              Possible existing matches by name ({{ props.summary.possibleMatches.length }}):
             </h3>
             <ul class="m-0 grid gap-1 pl-5">
               <li v-if="!props.summary.possibleMatches.length">None</li>
@@ -44,19 +44,6 @@
                 class="break-words"
               >
                 {{ match.entity }} "{{ match.name }}" in "{{ match.existingSystem }}" ({{ match.reason }})
-              </li>
-            </ul>
-          </div>
-
-          <div v-if="props.summary.locationKeyReplacements.length" class="grid gap-1">
-            <h3 class="m-0 text-sm font-semibold">Location key replacements</h3>
-            <ul class="m-0 grid gap-1 pl-5">
-              <li
-                v-for="replacement in props.summary.locationKeyReplacements"
-                :key="replacement.replacementKey"
-                class="break-words"
-              >
-                {{ replacement.name }} in {{ replacement.system }} · {{ replacement.originalKey }} → {{ replacement.replacementKey }}
               </li>
             </ul>
           </div>

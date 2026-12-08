@@ -233,7 +233,7 @@
                   :data-system-id="projection.id"
                   role="button"
                   :tabindex="annotationMode ? -1 : 0"
-                  :aria-label="`Select ${object.locationKey}, ${object.name}`"
+                  :aria-label="`Select ${object.name}`"
                   :aria-pressed="isSelectedObject(projection.id, object.id)"
                 >
                   <circle
@@ -279,9 +279,6 @@
                     <g v-if="objectCaptionLayout.offsets.has(continuousMapObjectCaptionId(projection.id, object.id))"
                       :transform="captionTransform(objectCaptionLayout.offsets.get(continuousMapObjectCaptionId(projection.id, object.id))!)"
                     >
-                      <text class="continuous-warden-object-key" :y="-14 * detailTextPaintScale(projection)" text-anchor="middle">
-                        {{ object.locationKey }}
-                      </text>
                       <text class="continuous-warden-object-name" text-anchor="middle">{{ object.name }}</text>
                     </g>
                   </g>
@@ -418,9 +415,6 @@
                 <text class="continuous-warden-object-glyph" y="8" text-anchor="middle">
                   {{ landingObjectGlyph(object) }}
                 </text>
-                <text class="continuous-warden-object-key" y="31" text-anchor="middle">
-                  {{ object.locationKey }}
-                </text>
                 <text class="continuous-warden-object-name" y="46" text-anchor="middle">
                   {{ object.name }}
                 </text>
@@ -468,8 +462,7 @@
                   :transform="`translate(${object.position.x} ${object.position.y})`"
                 >
                   <circle r="5" />
-                  <text y="12" text-anchor="middle">{{ object.locationKey }}</text>
-                  <text y="24" text-anchor="middle">{{ object.name }}</text>
+                  <text y="12" text-anchor="middle">{{ object.name }}</text>
                 </g>
               </g>
             </g>
@@ -1946,7 +1939,7 @@ const objectCaptionLayout = computed(() => {
       reservePublication(point)
       objects.push({
         id: continuousMapObjectCaptionId(projection.id, object.id), point, radius: 19 * textUnit, unit: textUnit, selected,
-        name: showsCaption ? object.name : undefined, key: object.locationKey,
+        name: showsCaption ? object.name : undefined,
       })
     }
   }
@@ -1964,7 +1957,7 @@ const objectCaptionLayout = computed(() => {
       if (showRouteDetail.value) reservePublication(point)
       objects.push({
         id: continuousMapObjectCaptionId(id, object.id), point, radius: (routeObjectMarkerRadiusPixels + 1) * unit, unit, selected,
-        name: showsCaption ? object.name : undefined, key: object.locationKey,
+        name: showsCaption ? object.name : undefined,
       })
     }
   }
@@ -2446,7 +2439,7 @@ function frameEntityTarget(
   const orbitBounds = orbit
     ? rotatedEllipseBounds(center, orbit.sceneRadii, orbit.rotation, 2)
     : null
-  const halfWidth = object ? Math.max(18, object.name.length * 3.6, object.locationKey.length * 2.8) : 18
+  const halfWidth = object ? Math.max(18, object.name.length * 3.6) : 18
   const halfHeight = object ? 27 : 18
   const bounds = orbitBounds ?? {
     x: center.x - halfWidth,
@@ -2505,7 +2498,6 @@ function measureSearchBranchGlyphs(
     const halfWidth = Math.max(
       SEARCH_LOCATOR_LOCAL_RADIUS,
       textHalfWidth(object.name, 12, 'Georgia, serif') + 2,
-      textHalfWidth(object.locationKey, 9, 'Consolas, monospace') + 2,
     )
     // The glyph is centered on the mark. The name baseline is 46 local units below it.
     glyphs.set(id, {
@@ -2703,7 +2695,7 @@ function revealHistoryTarget(target: MapHistoryTarget, usableRect?: SvgViewportR
     const object = projection.objects.find(candidate => candidate.id === target.id)
     if (!object) return false
     const center = { x: object.scenePosition.x + delta.x, y: object.scenePosition.y + delta.y }
-    const halfWidth = Math.max(18, object.name.length * 3.6, object.locationKey.length * 2.8)
+    const halfWidth = Math.max(18, object.name.length * 3.6)
     bounds = { x: center.x - halfWidth, y: center.y - 27, width: halfWidth * 2, height: 54 }
     if (!detailSystemIds.value.has(projection.id)) {
       minimumScale = systemDetailScale(projection, false)
@@ -5757,7 +5749,6 @@ defineExpose({
 
 .continuous-warden-object.is-dimmed .continuous-warden-star-halo,
 .continuous-warden-object.is-dimmed .continuous-warden-object-glyph,
-.continuous-warden-object.is-dimmed .continuous-warden-object-key,
 .continuous-warden-object.is-dimmed .continuous-warden-object-name {
   opacity: 0.14;
 }
@@ -5822,11 +5813,6 @@ defineExpose({
   font: calc(20px * var(--map-object-text-scale, 1)) Consolas, monospace;
 }
 .continuous-warden-object-glyph:not([fill]) { fill: var(--map-text); }
-
-.continuous-warden-object-key {
-  fill: var(--map-unresolved);
-  font: calc(9px * var(--map-object-text-scale, 1)) Consolas, monospace;
-}
 
 .continuous-warden-object-name {
   fill: var(--map-text);

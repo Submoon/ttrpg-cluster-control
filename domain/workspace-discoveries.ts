@@ -1,6 +1,5 @@
-import { clusterObjects } from './workspace-location-keys'
 import type { LocalWorkspace, PreparedDiscovery, PreparedDiscoveryChange, PreparedDiscoveryTarget } from './workspace-model'
-import { mapCatalogueObjects } from './workspace-route-objects'
+import { clusterObjects, mapCatalogueObjects } from './workspace-route-objects'
 import { isArrayOf, isPublicationMode, isRecord, maxNameLength } from './workspace-validation'
 
 function isPreparedDiscoveryChange(value: unknown): value is PreparedDiscoveryChange {

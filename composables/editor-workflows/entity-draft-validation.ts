@@ -17,7 +17,6 @@ import {
   type SystemObject,
   type SystemObjectChanges,
 } from '../../domain/workspace'
-import { clusterObjects, locationKeyConflict } from '../../domain/workspace-location-keys'
 import type { ObjectDraft } from './types'
 
 interface ParsedObjectDraft {
@@ -87,13 +86,8 @@ function parseObjectDraft(
 ): ParsedObjectDraft {
   const errors: Record<string, string> = {}
   const changes: SystemObjectChanges = {}
-  const locationKey = draft.locationKey.trim()
   const name = draft.name.trim()
   const subtype = draft.subtype.trim()
-  const keyConflict = locationKeyConflict(clusterObjects(workspace.cluster), locationKey, object.locationKey)
-  if (!locationKey) errors.locationKey = 'Location key is required.'
-  else if (keyConflict) errors.locationKey = keyConflict
-  else if (locationKey !== initial.locationKey) changes.locationKey = locationKey
   if (!name) errors.name = 'Object name is required.'
   else if (name.length > 80) errors.name = 'Object name must be 80 characters or fewer.'
   else if (name !== initial.name) changes.name = name
@@ -258,7 +252,6 @@ export function projectObjectDraft(
     apply({ [key]: value } as SystemObjectChanges)
   }
 
-  applyField('locationKey')
   applyField('name')
   applyField('description')
   applyField('playerText')

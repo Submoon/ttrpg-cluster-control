@@ -255,15 +255,11 @@ function appendRouteBranch(
       name.textContent = object.name
       mark.append(leader, background, name)
     } else if (showDetail) {
-      const key = createScopedElement(parent, 'text', 'warden-route-object-key')
-      key.setAttribute('text-anchor', 'middle')
-      key.setAttribute('y', '27')
-      key.textContent = object.locationKey
       const name = createScopedElement(parent, 'text', 'warden-route-object-name')
       name.setAttribute('text-anchor', 'middle')
       name.setAttribute('y', '41')
       name.textContent = object.name
-      mark.append(key, name)
+      mark.append(name)
     }
     parent.append(mark)
   }
@@ -359,15 +355,11 @@ function appendSystemDetail(
     text.setAttribute('transform', `scale(${textScale})`)
     text.append(glyph)
     if (!captionIds || captionIds.has(object.id)) {
-      const key = createScopedElement(parent, 'text', 'continuous-warden-object-key')
-      key.setAttribute('y', '31')
-      key.setAttribute('text-anchor', 'middle')
-      key.textContent = object.locationKey
       const name = createScopedElement(parent, 'text', 'continuous-warden-object-name')
       name.setAttribute('y', '46')
       name.setAttribute('text-anchor', 'middle')
       name.textContent = object.name
-      text.append(key, name)
+      text.append(name)
     }
     mark.append(text)
     items.append(mark)

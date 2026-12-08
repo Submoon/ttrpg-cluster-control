@@ -92,9 +92,6 @@
                 <span class="workspace-search-result-name">{{ item.result.name }}</span>
                 <span class="workspace-search-result-context">
                   <span>{{ item.result.typeLabel }} · {{ item.result.contextLabel }}</span>
-                  <span v-if="item.result.locationKey" class="workspace-search-location-key">
-                    Location key: {{ item.result.locationKey }}
-                  </span>
                   <span v-if="item.result.occurrence !== null" class="workspace-search-occurrence">
                     Occurrence {{ item.result.occurrence }}
                   </span>
@@ -112,7 +109,7 @@
                 No objects match the Search filters.
               </p>
               <p v-else-if="hasFilterSlot" class="workspace-search-hint" role="status">
-                Enter a name or Location key, or select Search filters.
+                Enter a name, or select Search filters.
               </p>
             </template>
           </UCommandPalette>
@@ -174,7 +171,7 @@ const modalBodyClass = computed(() => hasFilterSlot.value
   : 'flex min-h-0 flex-col overflow-hidden')
 const dialogTitle = computed(() => props.title ?? 'Search workspace')
 const dialogDescription = computed(() => props.description
-  ?? 'Find the Jump Cluster or any Zone by name, or any object in the workspace by name or Location key.')
+  ?? 'Find the Jump Cluster or any Zone by name, or any object in the workspace by name.')
 const componentId = useId()
 const inputId = computed(() => props.idPrefix === undefined
   ? 'workspace-search-input'

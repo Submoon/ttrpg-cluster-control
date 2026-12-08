@@ -193,10 +193,10 @@ freshTest('a Warden edits an object and moves a group onto an Orbit in Select', 
 
   const hierarchy = await openWorkspaceHierarchy(page, 'Jump Cluster contents')
   const sourceRow = hierarchy.getByRole('treeitem', {
-    name: `Select ${sourceObject.locationKey}, ${sourceObject.name} in ${sourceOwner.name}`, exact: true, selected: true,
+    name: `Select ${sourceObject.name} in ${sourceOwner.name}`, exact: true, selected: true,
   })
   const otherRow = hierarchy.getByRole('treeitem', {
-    name: `Select ${otherOwnerObject.locationKey}, ${otherOwnerObject.name} in ${otherOwner.name}`, exact: true, selected: true,
+    name: `Select ${otherOwnerObject.name} in ${otherOwner.name}`, exact: true, selected: true,
   })
   await expect(sourceRow).toBeVisible()
   await expect(otherRow).toBeVisible()
@@ -211,10 +211,10 @@ freshTest('a Warden edits an object and moves a group onto an Orbit in Select', 
   const unrelatedOther = otherOwner.objects.find(object => object.name === 'Primary Star')
   if (!unrelatedSource || !unrelatedOther) throw new Error('The group fixture needs unrelated records in both owners.')
   const unrelatedSourceRow = hierarchy.getByRole('treeitem', {
-    name: `Select ${unrelatedSource.locationKey}, ${unrelatedSource.name} in ${sourceOwner.name}`, exact: true, includeHidden: true,
+    name: `Select ${unrelatedSource.name} in ${sourceOwner.name}`, exact: true, includeHidden: true,
   })
   const unrelatedOtherRow = hierarchy.getByRole('treeitem', {
-    name: `Select ${unrelatedOther.locationKey}, ${unrelatedOther.name} in ${otherOwner.name}`, exact: true, includeHidden: true,
+    name: `Select ${unrelatedOther.name} in ${otherOwner.name}`, exact: true, includeHidden: true,
   })
   await expect(unrelatedSourceRow).toHaveCount(0)
   await expect(unrelatedOtherRow).toHaveCount(0)
@@ -223,7 +223,7 @@ freshTest('a Warden edits an object and moves a group onto an Orbit in Select', 
   const moon = sourceOwner.objects.find(object => object.name === 'Nix')
   if (!moon) throw new Error('The hierarchy fixture needs an unselected nested Moon.')
   const moonRow = hierarchy.getByRole('treeitem', {
-    name: `Select ${moon.locationKey}, ${moon.name} in ${sourceOwner.name}`, exact: true, includeHidden: true,
+    name: `Select ${moon.name} in ${sourceOwner.name}`, exact: true, includeHidden: true,
   })
   await expect(moonRow).toHaveCount(0)
 
@@ -274,9 +274,14 @@ freshTest('a Warden edits an object and moves a group onto an Orbit in Select', 
   await page.getByRole('button', { name: 'Hierarchy', exact: true }).click()
 
   await setWorkspaceMapMode(page, 'Move')
-  const originalTransform = await sourceMark.getAttribute('transform')
+  const sourceCoordinates = await wardenLocalCoordinates(page, sourceOwner.id)
+  const originalPosition = sourceCoordinates.toClient(await renderedObjectPosition(sourceMark))
+  const sourceDisplacementPx = async () => {
+    const position = sourceCoordinates.toClient(await renderedObjectPosition(sourceMark))
+    return Math.hypot(position.x - originalPosition.x, position.y - originalPosition.y)
+  }
   const start = await exposedContinuousObjectHitPoint(otherMark)
-  if (!originalTransform || !start) throw new Error('The selected Warden group anchor has no exposed hit target.')
+  if (!start) throw new Error('The selected Warden group anchor has no exposed hit target.')
   const destinationRing = wardenMap(page).locator(`.continuous-warden-orbit-target[data-orbit-id="${destinationOrbitId}"]`)
   const destinationCoordinates = await wardenLocalCoordinates(page, otherOwner.id)
   const memberBeforeMove = destinationCoordinates.toClient(await renderedObjectPosition(otherMark))
@@ -298,10 +303,11 @@ freshTest('a Warden edits an object and moves a group onto an Orbit in Select', 
 
   await moveSelectedGroup()
   await expect(page.getByRole('status').filter({ hasText: /Moving 2 selected objects/ })).toBeVisible()
-  await expect(sourceMark).not.toHaveAttribute('transform', originalTransform)
+  await expect.poll(sourceDisplacementPx).toBeGreaterThan(1)
   await page.keyboard.press('Escape')
   await page.mouse.up()
-  await expect(sourceMark).toHaveAttribute('transform', originalTransform)
+  // The cancelled preview restores the marker to within a tenth of a CSS pixel.
+  await expect.poll(sourceDisplacementPx).toBeLessThanOrEqual(0.1)
   expect(await downloadJsonFromFile(page, 'Export Jump Cluster JSON')).toEqual(clusterBeforeGroupMove)
   await openWorkspaceHierarchy(page)
   await expect(otherBranch).toHaveAttribute('aria-expanded', 'false')

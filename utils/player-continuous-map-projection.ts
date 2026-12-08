@@ -59,7 +59,7 @@ export function playerContinuousDetailSystemIds(
 
 /**
  * Projects only permitted public anchors and Revealed interiors into the shared Cluster scene.
- * Public IDs remain scoped to their system by consumers; source Location keys are never accepted.
+ * Public IDs remain scoped to their system by consumers.
  */
 export function projectPlayerContinuousMap(document: PlayerClusterDocument): PlayerContinuousMapProjection {
   const renderableDocument: PlayerClusterDocument = {
@@ -84,7 +84,6 @@ export function projectPlayerContinuousMap(document: PlayerClusterDocument): Pla
       objects: system.map.objects.map(object => ({
         id: object.id,
         name: object.label,
-        locationKey: '',
         position: object.position,
       })),
       orbits: system.map.orbits.map(orbit => ({

@@ -6,9 +6,8 @@ import { useSystemObjectTransferDraft } from '../composables/useSystemObjectTran
 
 function transferWorkspace(): { workspace: LocalWorkspace; sourceId: string; destinationId: string; rootId: string } {
   const base = createWorkspaceWithPrimaryStar('Kestrel Reach', 'Source')
-  const sourceBase = base.cluster.systems[0]!
-  const root = sourceBase.objects[0]!
-  const source = { ...sourceBase, objects: [{ ...root, locationKey: 'STAR-01', legacyLocationKey: { objectId: root.id, key: 'STAR-01' } }] }
+  const source = base.cluster.systems[0]!
+  const root = source.objects[0]!
   const destination = {
     ...source,
     id: 'destination',
@@ -16,15 +15,12 @@ function transferWorkspace(): { workspace: LocalWorkspace; sourceId: string; des
     objects: [{
       ...root,
       id: 'destination-host',
-      locationKey: 'STAR-01',
-      legacyLocationKey: { objectId: 'destination-host', key: 'STAR-01' },
       name: 'Destination Star',
     }, {
       ...root,
       id: 'destination-occupant',
       family: 'CelestialBody',
       subtype: 'planet',
-      locationKey: 'PL-01',
       name: 'Destination Planet',
       placement: { kind: 'orbit' as const, orbitId: 'destination-ring' },
     } satisfies SystemObject],
@@ -47,7 +43,7 @@ function transferWorkspace(): { workspace: LocalWorkspace; sourceId: string; des
   }
 }
 
-test('transfer draft preserves a retained key in preview and acceptance @pure', () => {
+test('transfer draft preserves the moved object identity in preview and acceptance @pure', () => {
   const { workspace, sourceId, destinationId, rootId } = transferWorkspace()
   const currentWorkspace = ref(workspace)
   const draft = useSystemObjectTransferDraft(() => currentWorkspace.value, sourceId, rootId)
@@ -63,8 +59,8 @@ test('transfer draft preserves a retained key in preview and acceptance @pure', 
   expect(draft.canAccept.value).toBe(true)
 
   const accepted = draft.accept()
-  expect(accepted.cluster.systems[1]!.objects.find(object => object.id === rootId)?.locationKey)
-    .toBe('STAR-01')
+  expect(accepted.cluster.systems[1]!.objects.find(object => object.id === rootId)?.placement)
+    .toEqual({ kind: 'orbit', orbitId: 'destination-ring' })
   expect(currentWorkspace.value).toEqual(workspace)
 })
 
@@ -124,7 +120,7 @@ test('a transfer review cannot detach a route attachment added after the display
   const { workspace, sourceId, destinationId, rootId } = transferWorkspace()
   const source = workspace.cluster.systems[0]!
   source.objects = source.objects.map(object => object.id === rootId
-    ? { ...object, family: 'JumpPoint', subtype: 'jump-point', locationKey: 'JP-01' }
+    ? { ...object, family: 'JumpPoint', subtype: 'jump-point' }
     : object)
   const currentWorkspace = ref(workspace)
   const draft = useSystemObjectTransferDraft(() => currentWorkspace.value, sourceId, rootId)

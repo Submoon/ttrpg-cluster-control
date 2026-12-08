@@ -162,7 +162,6 @@
                 {{ catalogueFamilyLabel(item.row.object.family) }} / {{ catalogueSubtypeLabel(item.row.object) }}
               </small>
               <small v-if="item.kind === 'object'" class="mt-[0.18rem] block">
-                <span class="key-tag block min-w-0 [overflow-wrap:anywhere]">{{ item.row.object.locationKey }}</span>
                 <span class="block">{{ item.parentContext }}</span>
               </small>
               <small v-if="item.kind === 'object' || item.kind === 'orbit'" class="mt-[0.12rem] block">{{ item.ownerName }}</small>
@@ -317,7 +316,6 @@
                 Dimmed on map
               </small>
             </span>
-            <span class="key-tag col-start-1 row-start-2 block min-w-0 [overflow-wrap:anywhere]">{{ item.row.object.locationKey }}</span>
           </template>
           <template v-else-if="item.kind === 'orbit'">
             <span class="tree-copy col-start-1 row-span-2 block min-w-0 [overflow-wrap:anywhere]">
@@ -776,7 +774,7 @@ function buildHierarchyTreeItems(
             : props.continuousMap && ownerSystem ? `object:${ownerSystem.id}:${row.object.id}` : `object:${row.object.id}`,
           label: row.object.name,
           textValue: props.continuousMap && ownerName ? `${row.object.name}, ${ownerName}` : row.object.name,
-          ariaLabel: `Select ${row.object.locationKey}, ${row.object.name}${ownerSuffix}`,
+          ariaLabel: `Select ${row.object.name}${ownerSuffix}`,
           ariaDescription: `${catalogueFamilyLabel(row.object.family)} / ${catalogueSubtypeLabel(row.object)}. ${parentContext}. ${publicationDescription}${isDimmed ? ' Dimmed on map because it does not match the active filters.' : ''}`,
           isDimmed,
           parentContext,
@@ -1069,11 +1067,6 @@ function endHierarchyComposition(): void {
 .hierarchy-panel .tree-row {
   color: var(--text-secondary);
   font-size: 0.75rem;
-}
-
-.key-tag {
-  color: var(--map-muted);
-  font: 0.62rem/1.35 Consolas, monospace;
 }
 
 .orbit-row {

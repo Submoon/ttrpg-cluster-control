@@ -34,7 +34,6 @@ test('unresolved route geometry uses its saved scene target without clamping it'
     family: 'JumpPoint',
     subtype: 'jump-point',
     publication: 'known-type',
-    locationKey: 'JP1',
     name: 'North Gate',
     description: '', playerText: '', playerFieldMasks: [] as string[],
     placement: { kind: 'system', x: 0.5, y: 0.5 },
@@ -75,14 +74,13 @@ test('automatic unresolved targets stay near each origin and spread across all o
     family: 'JumpPoint',
     subtype: 'jump-point',
     publication: 'known-type',
-    locationKey: 'JP1',
     name: 'North Gate',
     description: '', playerText: '', playerFieldMasks: [] as string[],
     placement: { kind: 'system', x: 0.5, y: 0.5 },
   } as const
-  const leftPointB = { ...leftPointA, id: 'point-left-b', locationKey: 'JP2', name: 'South Gate' } as const
-  const rightPoint = { ...leftPointA, id: 'point-right', locationKey: 'JP1' } as const
-  const destinationPoint = { ...leftPointA, id: 'point-known', locationKey: 'JP9' } as const
+  const leftPointB = { ...leftPointA, id: 'point-left-b', name: 'South Gate' } as const
+  const rightPoint = { ...leftPointA, id: 'point-right' } as const
+  const destinationPoint = { ...leftPointA, id: 'point-known' } as const
   const jumpPoints = new Map<string, JumpPointReference>([
     [leftPointA.id, { point: leftPointA, system: leftSystem }],
     [leftPointB.id, { point: leftPointB, system: leftSystem }],
@@ -182,7 +180,6 @@ test('adjacent-row captions clear endpoint badges horizontally', { tag: '@pure' 
     family: 'JumpPoint',
     subtype: 'jump-point',
     publication: 'known-type',
-    locationKey: 'JP1',
     name: 'North Gate',
     description: '', playerText: '', playerFieldMasks: [] as string[],
     placement: { kind: 'system', x: 0.5, y: 0.5 },
@@ -218,7 +215,6 @@ test('negative-row endpoint captions stay above their source card', { tag: '@pur
     family: 'JumpPoint',
     subtype: 'jump-point',
     publication: 'known-type',
-    locationKey: 'JP1',
     name: 'North Gate',
     description: '', playerText: '', playerFieldMasks: [] as string[],
     placement: { kind: 'system', x: 0.5, y: 0.5 },
@@ -252,7 +248,6 @@ test('automatic targets follow source previews while manual and temporary target
     family: 'JumpPoint',
     subtype: 'jump-point',
     publication: 'known-type',
-    locationKey: 'JP1',
     name: 'North Gate',
     description: '', playerText: '', playerFieldMasks: [] as string[],
     placement: { kind: 'system', x: 0.5, y: 0.5 },
@@ -296,7 +291,6 @@ test('extreme but representable automatic origins keep the near-source defaults'
     family: 'JumpPoint',
     subtype: 'jump-point',
     publication: 'known-type',
-    locationKey: 'JP1',
     name: 'North Gate',
     description: '', playerText: '', playerFieldMasks: [] as string[],
     placement: { kind: 'system', x: 0.5, y: 0.5 },
@@ -336,7 +330,6 @@ test('scene geometry accepts distant points but rejects renderer-clamped coordin
     family: 'JumpPoint',
     subtype: 'jump-point',
     publication: 'known-type',
-    locationKey: 'JP1',
     name: 'North Gate',
     description: '', playerText: '', playerFieldMasks: [] as string[],
     placement: { kind: 'system', x: 0.5, y: 0.5 },

@@ -70,7 +70,6 @@ function createUnresolvedRouteWorkspace(): { workspace: LocalWorkspace; routeId:
     id: 'history-integration-jump-point',
     family: 'JumpPoint',
     subtype: 'jump-point',
-    locationKey: 'J',
     name: 'Far Gate',
     description: '',
     playerText: '',

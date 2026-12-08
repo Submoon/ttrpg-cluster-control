@@ -18,7 +18,7 @@ A Zone is a named local map. New Zones start empty. Use the catalogue to add sta
 - With the map focused, press **O** for **Objects** or **N** for **Annotations**. In **Annotations**, use **Add** to draw shapes or place text. Close a polygon by selecting its first vertex again, or use **Finish polygon**. **Hierarchy** lists annotations by Jump Cluster or Zone. Use **Edit** at the bottom of **Inspect** to edit a selected annotation. Right-click a selected mark on the map or in **Hierarchy** to set the selection to **Private** or **Shared** in one action.
 - In **Select**, Shift-, Ctrl-, or Cmd-click annotations to toggle their selection, drag a rectangle from empty space, or long-press on touch. Drag a selected annotation to move the group. In **Move**, you can also drag an unselected annotation on its own.
 - In **Edit**, select a vertex, then drag it. Use the arrow keys while the selected vertex has focus. Click an edge to insert a vertex. Rectangles become polygons and lines become polylines. Choose **Remove vertex** or press **Delete** on the map to remove the selected vertex when the shape has enough vertices left.
-- Use **Hierarchy** to browse Zones and objects, **Inspect** for the current selection, and **Search** to find the Jump Cluster, a Zone, or an object in the current workspace. Search matches object names and Location keys. Choose a result to reveal it on the continuous map. Press Ctrl+K or Cmd+K to open Search.
+- Use **Hierarchy** to browse Zones and objects, **Inspect** for the current selection, and **Search** to find the Jump Cluster, a Zone, or an object by name. Choose a result to reveal it on the continuous map. Press Ctrl+K or Cmd+K to open Search.
 - In Inspect, choose **Apply changes** or **Discard** to complete an edit. Deletions show their consequences before confirmation. Use **Undo** and **Redo** for applied changes.
 - Open **Fields** to manage reusable field definitions. The map filters and Search filters can narrow objects by type, publication, and field values.
 
@@ -33,7 +33,7 @@ A Zone is a named local map. New Zones start empty. Use the catalogue to add sta
 
 ### Publishing
 
-Set each Zone and object to **Hidden**, **Unknown presence**, **Known type**, or **Revealed**. Object publication is independent of Zone visibility. Edit **Player text** separately from private **GM notes**; choose which fields and individual values players can see. Share Jump Routes independently from the Zones they connect. The preview and reader contain only published text, values, and relationships; private notes, Location keys, and Warden-only data stay out of player files and images.
+Set each Zone and object to **Hidden**, **Unknown presence**, **Known type**, or **Revealed**. Object publication is independent of Zone visibility. Edit **Player text** separately from private **GM notes** and choose which fields and individual values players can see. Share Jump Routes independently from the Zones they connect. The preview, reader, and player exports use only published text, values, and relationships.
 
 A player link contains compressed public data in its URL fragment and does not require an account or map service. The hosted application is still required. The complete URL is limited to 8,192 UTF-8 bytes, which may exceed some messengers' limits. If a link is too large or compression is unavailable, export **player JSON** instead. Open a file in the standalone reader, or visit `/player` and choose the file. A file stays in that tab's memory and must be reopened after reload; reloading a generated link restores its snapshot.
 
@@ -41,7 +41,7 @@ A player link contains compressed public data in its URL fragment and does not r
 
 Applied changes save automatically in IndexedDB, separately for each browser profile and site origin. The app keeps a last-valid snapshot for recovery if the current workspace cannot load. Unapplied drafts and map view state are temporary. Clearing browser site data can erase the local workspace.
 
-Complete Jump Cluster backups contain editable Warden data. Current complete Cluster exports use format version 10. Standalone Zone exports use version 6. Complete backups keep legacy Location key assignments, and standalone imports review any key replacements before creating an independent copy. Supported earlier backup versions remain importable. Player JSON uses a separate public document format, and player links contain a snapshot of that public document.
+Complete Jump Cluster backups contain editable Warden data. Current complete Cluster exports use format version 11. Standalone Zone exports use version 7. Supported earlier backups open with their notes, saved layout, and relationships. Opening or importing an older map discards its Location key assignments. References to old keys in notes remain as written. Player JSON uses a separate public document format, and player links contain a snapshot of that public document.
 
 See [Google Drive setup](docs/google-drive-backups.md) and [Dropbox setup](docs/dropbox-setup.md) for provider configuration and backup behavior.
 

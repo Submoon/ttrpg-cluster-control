@@ -231,7 +231,6 @@ function workspaceForPortableExports(): LocalWorkspace {
     id: 'portable-iria',
     family: 'CelestialBody',
     subtype: 'planet',
-    locationKey: 'PL-01',
     name: 'Iria',
     description: '',
     publication: 'known-type',
@@ -244,7 +243,6 @@ function workspaceForPortableExports(): LocalWorkspace {
     id: 'portable-nix',
     family: 'CelestialBody',
     subtype: 'moon',
-    locationKey: 'MO-01',
     name: 'Nix',
     description: '',
     publication: 'known-type',
@@ -256,7 +254,6 @@ function workspaceForPortableExports(): LocalWorkspace {
     id: 'portable-origin-point',
     family: 'JumpPoint',
     subtype: 'jump-point',
-    locationKey: 'JP-01',
     name: 'Vesper Departure',
     description: '',
     publication: 'known-type',
@@ -274,7 +271,6 @@ function workspaceForPortableExports(): LocalWorkspace {
     id: 'portable-beta-star',
     family: 'CelestialBody',
     subtype: 'star',
-    locationKey: 'STAR-02',
     name: 'Beta Star',
     description: '',
     publication: 'known-type',
@@ -286,7 +282,6 @@ function workspaceForPortableExports(): LocalWorkspace {
     id: 'portable-destination-point',
     family: 'JumpPoint',
     subtype: 'jump-point',
-    locationKey: 'JP-02',
     name: 'Harrow Arrival',
     description: '',
     publication: 'known-type',
@@ -299,7 +294,6 @@ function workspaceForPortableExports(): LocalWorkspace {
     id: 'portable-beta-planet',
     family: 'CelestialBody',
     subtype: 'planet',
-    locationKey: 'PL-02',
     name: 'Harrow',
     description: '',
     publication: 'known-type',
@@ -380,7 +374,7 @@ test('Cluster JSON export contains the complete portable campaign projection @pu
 
   expect(exported).toEqual({
     format: 'ttrpg-cluster-control-map',
-    version: 10,
+    version: 11,
     type: 'cluster',
     cluster: workspace.cluster,
     objectFieldSettings: workspace.objectFieldSettings,
@@ -520,7 +514,7 @@ test('standalone JSON export carries shared definitions and only its system layo
 
   expect(exported).toEqual({
     format: 'ttrpg-cluster-control-map',
-    version: 6,
+    version: 7,
     type: 'system',
     system,
     objectFieldSettings: workspace.objectFieldSettings,
@@ -553,7 +547,7 @@ test('legacy Zone positions survive hydration, a complete backup, and an indepen
   const initial = createLocalWorkspace('Legacy layout', 'Remote relay')
   const zone = initial.cluster.systems[0]!
   const vessel = {
-    ...createSystemObject(zone, 'vessel', undefined, zone.objects),
+    ...createSystemObject(zone, 'vessel'),
     placement: { kind: 'system' as const, x: 1.35, y: 0.5 },
   }
   const legacy = {
@@ -605,9 +599,45 @@ test('complete backups preserve hosted route branches and keep standalone Zone f
   expect(restored.cluster.systems.map(system => system.objects)).toEqual([[], []])
 
   const standalone = exportStarSystem(restored, route.fromSystemId)
-  expect(standalone.version).toBe(6)
+  expect(standalone.version).toBe(7)
   expect(standalone.layout.orbitRadii).toEqual({})
   expect(JSON.stringify(standalone)).not.toContain(root.id)
+})
+
+test('version 10 restore keeps a keyed route branch and its notes and layout without the keys @pure', () => {
+  const { workspace, route, root, occupant, orbit } = workspaceWithRouteObjects()
+  const notes = '  See ST-02.\nKeep this approach clear.  '
+  const legacyCluster = {
+    ...workspace.cluster,
+    routeContents: {
+      [route.id]: {
+        orbits: [orbit],
+        objects: [root, { ...occupant, description: notes }].map(object => ({
+          ...object,
+          locationKey: 'ST-02',
+          legacyLocationKey: { objectId: object.id, key: 'ST-02' },
+        })),
+      },
+    },
+  }
+  const backup = { ...exportJumpCluster(workspace), version: 10, cluster: legacyCluster }
+  const hydrated = restoreLocalWorkspace({ ...workspace, version: 10, cluster: legacyCluster })
+  const restored = restoreJumpClusterBackup(backup)
+  expect(hydrated?.cluster).toEqual(restored.cluster)
+  expect(hydrated?.layout).toEqual(workspace.layout)
+  expect(restored.layout).toEqual(workspace.layout)
+  expect(restored.cluster.routes).toEqual([route])
+  const branch = restored.cluster.routeContents[route.id]
+  expect(branch?.orbits).toEqual([orbit])
+  expect(branch?.objects.map(({ id, placement }) => ({ id, placement }))).toEqual([
+    { id: root.id, placement: root.placement },
+    { id: occupant.id, placement: occupant.placement },
+  ])
+  expect(branch?.objects[1]?.description).toBe(notes)
+  for (const object of branch?.objects ?? []) {
+    expect(object).not.toHaveProperty('locationKey')
+    expect(object).not.toHaveProperty('legacyLocationKey')
+  }
 })
 
 test('route branches require exclusive current placement and globally valid relationships @pure', () => {
@@ -640,7 +670,7 @@ test('route branches require exclusive current placement and globally valid rela
     orbits: [{ ...orbit, hostId: route.fromSystemId }],
   }))).toBeNull()
   expect(restoreLocalWorkspace(candidate({
-    objects: [root, { ...occupant, locationKey: root.locationKey }],
+    objects: [root, { ...occupant, locationKey: 'ST-02' }],
     orbits: [orbit],
   }))).toBeNull()
   expect(restoreLocalWorkspace(candidate({

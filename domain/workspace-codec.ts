@@ -1,17 +1,17 @@
 /**
  * Versioned export projections preserve durable map layout without temporary view state.
  */
-import type { JumpClusterExport, LocalWorkspace, StarSystemExport } from './workspace-model'
+import { workspaceFormatVersion, zoneExportVersion, type JumpClusterExport, type LocalWorkspace, type StarSystemExport } from './workspace-model'
 
 /**
- * Projects the complete Cluster and durable workspace layout into the version 10 JSON export shape.
+ * Projects the complete Cluster and durable workspace layout into the version 11 JSON export shape.
  * @param workspace Workspace to export.
  * @returns Cluster data, shared field definitions, and saved map layout; no transient renderer state.
  */
 export function exportJumpCluster(workspace: LocalWorkspace): JumpClusterExport {
   return {
     format: 'ttrpg-cluster-control-map',
-    version: 10,
+    version: workspaceFormatVersion,
     type: 'cluster',
     cluster: workspace.cluster,
     objectFieldSettings: workspace.objectFieldSettings,
@@ -27,7 +27,7 @@ export function exportJumpCluster(workspace: LocalWorkspace): JumpClusterExport 
  * Shared field settings are retained; Cluster routes and systemPositions are intentionally omitted.
  * @param workspace Workspace containing the system and shared field definitions.
  * @param systemId System to export.
- * @returns Version 6 standalone system export with its publication and sharing settings and saved layout.
+ * @returns Version 7 standalone system export with its publication and sharing settings and saved layout.
  * @throws If systemId no longer identifies a system in the workspace.
  */
 export function exportStarSystem(workspace: LocalWorkspace, systemId: string): StarSystemExport {
@@ -43,7 +43,7 @@ export function exportStarSystem(workspace: LocalWorkspace, systemId: string): S
   // A standalone system carries only its own Orbit/object layout, never Cluster routes or system positions.
   return {
     format: 'ttrpg-cluster-control-map',
-    version: 6,
+    version: zoneExportVersion,
     type: 'system',
     system: {
       ...system,
