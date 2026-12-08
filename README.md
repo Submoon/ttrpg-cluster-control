@@ -2,48 +2,66 @@
 
 **Can be used with Mothership**
 
-A local-first campaign cartography app for Wardens to plan schematic, not-to-scale Jump Cluster and Zone maps.
+Draw schematic campaign maps and choose what players can see. The **Warden** is the game master. A **Jump Cluster** is the campaign map; a **Zone** is a named local area for stars, installations and other objects. Maps are not to scale.
 
-[Open the app on Vercel](https://ttrpg-cluster-control.vercel.app/)
+[Open the app](https://ttrpg-cluster-control.vercel.app/). No account is needed for local editing or player links. Your work saves in this browser; optional cloud backups require a provider account.
 
-The Warden editor, its player preview, and the standalone player reader use continuous maps. Players see only the content included in a published player document.
+## Your first map
 
-## Using the Warden editor
+1. Enter a **Jump Cluster** name and a **First Zone** name, then choose **Create local workspace**. The first Zone starts empty.
+2. In the bottom dock, choose **Objects → Add → Star**. Click inside the Zone to place it, then choose **Quit Add**.
+3. Open **Hierarchy**, select your new object and choose **Edit** in **Inspect**. Change its name, then choose **Apply changes**.
+4. Save an independent backup with **Map files → Download or back up → Download private Jump Cluster JSON**. Keep this file private: it includes GM notes.
+5. Set the intended visibility in **Inspect**, then use **Map files → Share with players → Preview player view**. Check the result before choosing **Generate player link** to send a snapshot to your players.
 
-A Zone is a named local map. New Zones start empty. Use the catalogue to add stars, installations and other objects.
+Open **Help** for detailed instructions and keyboard controls. On a small screen, Help and Settings are in the workspace menu; Hierarchy and Inspect open as full-screen panels. Closing a panel preserves its draft.
 
-- Choose **Objects** or **Annotations** in the map dock. **Select**, **Move**, and **Add** apply to the active category. Use the mouse wheel or pinch to zoom between the Jump Cluster overview and Zone detail. Drag empty map space with one finger or right-drag with a mouse to pan. **Fit map** shows the whole Cluster, and **Center selection** frames an inspected Zone, object, Orbit, or Jump Route.
-- In **Select**, click or tap an item to inspect it. On touch, long-press an object to toggle it in or out of the group selection. On desktop, Shift-, Ctrl-, or Cmd-click toggles an object; drag from empty map space to select objects in a rectangle. In **Select** or **Move**, drag an already selected object to move the whole selection. A group can span Zones. Right-click a map or Hierarchy item, or focus it and press Shift+F10 or the Context Menu key, to open its context menu; use **Change Visibility** or **Delete** there, choose **Move selection** to move a group, and use **Edit** in Inspect for details.
-- Select a Zone by its name, then drag the name to move the Zone. In **Select**, the selected Zone or Orbit shows its editing handles. To add a Zone, choose open map space outside the existing Zone frames and names.
-- With the map focused, press **O** for **Objects** or **N** for **Annotations**. In **Annotations**, use **Add** to draw shapes or place text. Close a polygon by selecting its first vertex again, or use **Finish polygon**. **Hierarchy** lists annotations by Jump Cluster or Zone. Use **Edit** at the bottom of **Inspect** to edit a selected annotation. Right-click a selected mark on the map or in **Hierarchy** to set the selection to **Private** or **Shared** in one action.
-- In **Select**, Shift-, Ctrl-, or Cmd-click annotations to toggle their selection, drag a rectangle from empty space, or long-press on touch. Drag a selected annotation to move the group. In **Move**, you can also drag an unselected annotation on its own.
-- In **Edit**, select a vertex, then drag it. Use the arrow keys while the selected vertex has focus. Click an edge to insert a vertex. Rectangles become polygons and lines become polylines. Choose **Remove vertex** or press **Delete** on the map to remove the selected vertex when the shape has enough vertices left.
-- Use **Hierarchy** to browse Zones and objects, **Inspect** for the current selection, and **Search** to find the Jump Cluster, a Zone, or an object by name. Choose a result to reveal it on the continuous map. Press Ctrl+K or Cmd+K to open Search.
-- In Inspect, choose **Apply changes** or **Discard** to complete an edit. Deletions show their consequences before confirmation. Use **Undo** and **Redo** for applied changes.
-- Open **Fields** to manage reusable field definitions. The map filters and Search filters can narrow objects by type, publication, and field values.
+## Explore and edit
 
-### Map files
+- Scroll or pinch from the Cluster overview into Zone detail. Right-drag with a mouse or drag empty space with one finger to pan. Use **Fit map** or **Center selected target**. Adjust detail visibility in **Settings → Display**.
+- Browse with **Hierarchy**, inspect with **Inspect**, or find names with **Search** (Ctrl+K / Cmd+K). Map filters dim objects; Search filters narrow results. Manage reusable fields in **Settings → Fields**.
+- **Select**, **Move** and **Add** act on **Objects** or **Annotations**. Shift-, Ctrl- or Cmd-click, rectangle selection and touch long-press select groups. Drag a selected object to move the group, including across Zones.
+- Drag a selected Zone's name to move it; selected Zones and Orbits expose editing handles. Use **Add** for new Zones, objects, Orbits or Jump Routes. Routes connect Zones and can carry objects with their hosted branches.
+- In **Inspect**, use **Edit**, then **Apply changes** or **Discard changes**. Right-click a map or Hierarchy item for actions such as **Change Visibility** and **Delete**; keyboard users can press Shift+F10. Deletions show their consequences. **Undo**, **Redo** and **History** cover applied edits during the current editor session.
 
-**Map files** groups file and image actions into **Download or back up**, **Import or restore**, **Export an image**, and **Share with players**.
+### Annotations and session tools
 
-- Download or back up the private Jump Cluster or selected Zone as JSON, or use a configured cloud backup provider. Import a Zone as a reviewed copy, or restore a complete Jump Cluster backup after review.
-- Warden images can export as PNG or SVG with the active palette or a light print palette. Choose **Entire Cluster**, **Selected Zone**, or **Current viewport** for the image area. Use **Export a Zone…** to filter by name and choose a Zone for Warden image export. Warden images include private map content.
-- Player images export only published content. In the player preview and standalone reader, **Map files** offers the same image areas when available for the current public document. A selected-Zone image is available only for a Revealed Zone.
-- **Share with players** opens the player preview, exports player JSON, opens the standalone reader, or generates a player link. A player link is an immutable snapshot of the published Jump Cluster; generate a new link to share later edits.
+In **Annotations → Add**, draw shapes or place text. Edit vertices in **Inspect**, move marks as a group, and set them to **Private** or **Shared** from their context menu. Help explains each drawing gesture.
 
-### Publishing
+**Play orbital animation** previews motion without changing saved positions; editing restores them. **Static** keeps an object's position on its Orbit.
 
-Set each Zone and object to **Hidden**, **Unknown presence**, **Known type**, or **Revealed**. Object publication is independent of Zone visibility. Edit **Player text** separately from private **GM notes** and choose which fields and individual values players can see. Share Jump Routes independently from the Zones they connect. The preview, reader, and player exports use only published text, values, and relationships.
+Use **Encounter table** on Zones, objects and routes for manual choices or random d100 draws. **Encounter journal** results last for the session; reload or workspace replacement clears them. Saved tables remain in backups.
 
-A player link contains compressed public data in its URL fragment and does not require an account or map service. The hosted application is still required. The complete URL is limited to 8,192 UTF-8 bytes, which may exceed some messengers' limits. If a link is too large or compression is unavailable, export **player JSON** instead. Open a file in the standalone reader, or visit `/player` and choose the file. A file stays in that tab's memory and must be reopened after reload; reloading a generated link restores its snapshot.
+## Publish for players
 
-## Local data
+**Review before sharing:** new Zones start **Revealed**, new objects **Known type**, and new Jump Routes **Shared**. Nothing is distributed until you export, generate a link or start a presentation.
 
-Applied changes save automatically in IndexedDB, separately for each browser profile and site origin. The app keeps a last-valid snapshot for recovery if the current workspace cannot load. Unapplied drafts and map view state are temporary. Clearing browser site data can erase the local workspace.
+- Set Zones and objects to **Hidden**, **Unknown presence**, **Known type** or **Revealed**. A Zone must be Revealed before its objects appear; each object then follows its own visibility. Route objects can appear independently of a private route. Required hidden Orbit hosts can appear anonymously, and shared routes can expose unknown destination positions.
+- Only Revealed objects publish **Player text** and permitted field values. **GM notes** stay private. In **Settings → Fields**, choose **Share with players** for a definition; an object can also hide an individual value.
+- Use **Prepared discoveries** under **Map files → Share with players** to manage planned visibility changes. Add a change from a Zone, object or route's visibility menu, choose **Review player result**, then **Apply discovery** when ready.
+- **Preview player view** checks committed public content. **Generate player link** creates an immutable snapshot. Anyone holding it can read and copy it; later edits need a new link. There is no server-side revocation or live synchronization of these links.
+- **Player presentation → Start presentation** opens a separate window for the current public map. It updates with applied player-visible changes; use its framing commands to direct the view. This is separate from sharing a snapshot link.
 
-Complete Jump Cluster backups contain editable Warden data. Current complete Cluster exports use format version 11. Standalone Zone exports use version 7. Supported earlier backups open with their notes, saved layout, and relationships. Opening or importing an older map discards its Location key assignments. References to old keys in notes remain as written. Player JSON uses a separate public document format, and player links contain a snapshot of that public document.
+Player links contain compressed public data in the URL fragment. They need the hosted app and are limited to 8,192 UTF-8 bytes; some messengers accept less. If a link is too large or compression is unavailable, use **Export player JSON** and **Open player reader**, or visit [`/player`](https://ttrpg-cluster-control.vercel.app/player). A file must be reopened after reload; a link reloads its snapshot. Player JSON cannot restore an editable Warden map.
 
-See [Google Drive setup](docs/google-drive-backups.md) and [Dropbox setup](docs/dropbox-setup.md) for provider configuration and backup behavior.
+## Back up, restore and export
+
+Applied changes save automatically in IndexedDB, separately for each browser profile and site origin. Drafts are temporary. Display preferences and the last view are stored separately; choose **Settings → Display → Resume last view** to reuse the view. Clearing browser site data can erase this local storage. Local-first does not promise that the hosted app will load offline.
+
+**Map files** groups these actions:
+
+| Goal | Action |
+| --- | --- |
+| Keep or transfer editable data | **Download or back up**: private Cluster or selected-Zone JSON; optional Google Drive or Dropbox backup |
+| Replace the active Cluster | **Import or restore → Restore Jump Cluster from JSON**: review the replacement and download the current Cluster first if needed |
+| Add to the active Cluster | **Import or restore → Add a Zone from JSON**: place and review an independent copy |
+| Make a picture | **Export an image**: PNG or SVG, entire Cluster, selected Zone or current viewport; optional **Light for printing** palette |
+
+Private JSON backups and Warden images can include secrets. Player exports contain only public content. Images are not editable backups. Player images are also available from Map files in the preview and reader.
+
+If loading fails, use **Restore last valid backup** when offered. This is one local recovery copy, not a backup archive. Failed saves offer retry and JSON recovery actions. Complete Cluster exports use format **11**; Zone exports use **7**. Supported older maps retain notes, layout and relationships, but Location key assignments are discarded; references to old keys in notes remain unchanged. New backups may not open in older app versions.
+
+Cloud backups are optional copies, not automatic synchronization. Retention targets the ten newest dated backups per provider account across Clusters. Follow any cleanup warning and keep independent JSON files for longer retention. See [Google Drive setup](docs/google-drive-backups.md) and [Dropbox setup](docs/dropbox-setup.md) for configuration, account availability and real-account verification requirements.
 
 ## Development
 
@@ -54,12 +72,12 @@ npm ci
 npm run dev
 ```
 
-Run `npm run lint` and `npm run typecheck` for source checks. Install Chromium with `npx playwright install chromium` before running browser tests. See [verification guidance](docs/agents/testing.md) for focused commands, runner variables, and CI artifacts.
+Run `npm run lint` and `npm run typecheck` for source checks. Install Chromium with `npx playwright install chromium` before browser tests. See [verification guidance](docs/agents/testing.md) for test commands, runner variables and CI artifacts.
 
 Technical references: [editor architecture](docs/architecture/editor.md), [source conventions](docs/agents/conventions.md), and [UI guidance](docs/agents/ui.md).
 
 ## License
 
-This repository's code and documentation are licensed under the [MIT License](LICENSE). Third-party dependencies retain their own licenses.
+Code and documentation are licensed under the [MIT License](LICENSE). Third-party dependencies retain their own licenses.
 
 Mothership® is a trademark of Tuesday Knight Games. This unofficial fan-made tool is not affiliated with or endorsed by Tuesday Knight Games.
