@@ -23,10 +23,6 @@ type TouchPoint = { id: number; x: number; y: number }
 type StoredWorkspaceRecords = { current: unknown; lastValid: unknown }
 type OrbitOwnerGeometry = Awaited<ReturnType<typeof wardenOrbitLocalGeometry>>
 type OrbitPreviewScreenGeometry = {
-  cx: string | null
-  cy: string | null
-  rx: string | null
-  ry: string | null
   center: { x: number; y: number }
   radius: number
   ownerLocal: OrbitOwnerGeometry
@@ -67,10 +63,6 @@ async function readOrbitPreviewScreenGeometry(preview: Locator): Promise<OrbitPr
     if (!matrix) throw new Error('Expected a rendered Orbit preview transform.')
     const center = new DOMPoint(element.cx.baseVal.value, element.cy.baseVal.value).matrixTransform(matrix)
     return {
-      cx: element.getAttribute('cx'),
-      cy: element.getAttribute('cy'),
-      rx: element.getAttribute('rx'),
-      ry: element.getAttribute('ry'),
       center: { x: center.x, y: center.y },
       radius: element.rx.baseVal.value * Math.hypot(matrix.a, matrix.b),
     }
@@ -361,9 +353,6 @@ test('touch takeover cancels Move previews, resumes Add Orbit after pinch, and p
       await dispatchTouch(orbitCdp, 'touchMove', [renewedMove])
       await expect(preview).toBeVisible()
       const finalPreview = await expectOrbitPreviewRadiusToFollowFinger(preview, renewedMove)
-      if (finalPreview.cx === null || finalPreview.cy === null || finalPreview.rx === null || finalPreview.ry === null) {
-        throw new Error('Expected complete Orbit preview geometry after renewed movement.')
-      }
       expect(Math.abs(finalPreview.radius - completedGesture.resumed.radius), 'renewed movement changes the rendered preview radius')
         .toBeGreaterThan(2)
       const quitAddCenter = await quitAdd.evaluate((element, pointerId) => {
@@ -376,20 +365,14 @@ test('touch takeover cancels Move previews, resumes Add Orbit after pinch, and p
       }, completedGesture.firstPinchMove.id)
       await dispatchTouch(orbitCdp, 'touchMove', [quitAddCenter])
       await expect(preview).toBeVisible()
-      await expect(preview).toHaveAttribute('cx', finalPreview.cx)
-      await expect(preview).toHaveAttribute('cy', finalPreview.cy)
-      await expect(preview).toHaveAttribute('rx', finalPreview.rx)
-      await expect(preview).toHaveAttribute('ry', finalPreview.ry)
+      await expectOrbitOwnerGeometryToMatch(preview, finalPreview.ownerLocal)
       await dispatchTouch(orbitCdp, 'touchEnd', [])
 
       await expect(preview).toHaveCount(0)
       await expect(quitAdd).toBeVisible()
       await expect(rings).toHaveCount(1)
       const created = rings.and(map.getByRole('button', { name: 'Select Orbit 1', exact: true }))
-      await expect(created).toHaveAttribute('cx', finalPreview.cx)
-      await expect(created).toHaveAttribute('cy', finalPreview.cy)
-      await expect(created).toHaveAttribute('rx', finalPreview.rx)
-      await expect(created).toHaveAttribute('ry', finalPreview.ry)
+      await expectOrbitOwnerGeometryToMatch(created, finalPreview.ownerLocal)
       expect(canceledGesture.resumed.ownerLocal.center.x).toBeCloseTo(finalPreview.ownerLocal.center.x, 2)
       expect(canceledGesture.resumed.ownerLocal.center.y).toBeCloseTo(finalPreview.ownerLocal.center.y, 2)
 

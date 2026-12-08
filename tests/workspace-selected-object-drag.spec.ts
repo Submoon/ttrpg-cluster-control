@@ -25,7 +25,6 @@ function object(id: string, placement: SystemObject['placement'], subtype = 'pla
     publication: 'revealed',
     family: 'CelestialBody',
     subtype,
-    locationKey: id,
     name: id,
     description: '',
     playerText: '',

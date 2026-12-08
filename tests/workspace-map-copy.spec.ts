@@ -8,12 +8,12 @@ import { workspaceWithRouteObjects } from './support/route-objects-fixture'
 
 function planet(id: string, placement: SystemObject['placement']): SystemObject {
   return {
-    id, name: id, family: 'CelestialBody', subtype: 'planet', locationKey: id,
+    id, name: id, family: 'CelestialBody', subtype: 'planet',
     publication: 'revealed', description: 'Private preparation', playerText: '', playerFieldMasks: [], placement,
   }
 }
 
-test('pasting a selected host copies its entire branch with new identities @pure', () => {
+test('pasting a legacy copy keeps its hosted branch and notes with new identities @pure', () => {
   const workspace = createLocalWorkspace('Reach', 'Origin')
   const zone = workspace.cluster.systems[0]!
   zone.objects = [planet('PL-01', { kind: 'system', x: 0.5, y: 0.5 }), planet('PL-02', { kind: 'orbit', orbitId: 'ring' })]
@@ -21,7 +21,20 @@ test('pasting a selected host copies its entire branch with new identities @pure
   workspace.layout.orbitRadii.ring = { horizontal: 54, vertical: 42 }
 
   const copy = captureMapCopy(workspace, { kind: 'objects', ids: ['PL-01', 'PL-02'] })
-  const result = prepareMapPaste(workspace, JSON.parse(JSON.stringify(copy)), {
+  if (copy.kind !== 'objects') throw new Error('Expected copied objects.')
+  expect(copy.data.version).toBe(7)
+  const legacy = {
+    ...copy,
+    data: {
+      ...copy.data,
+      version: 6,
+      system: {
+        ...copy.data.system,
+        objects: copy.data.system.objects.map(object => ({ ...object, locationKey: object.id })),
+      },
+    },
+  }
+  const result = prepareMapPaste(workspace, readMapCopyText(`TTRPG Cluster Control map copy 1 ${JSON.stringify(legacy)}`), {
     point: { x: 252, y: 225 }, systemId: zone.id,
   })
   const pasted = result.workspace.cluster.systems[0]!
@@ -36,7 +49,8 @@ test('pasting a selected host copies its entire branch with new identities @pure
   expect(orbit).toMatchObject({ hostId: host?.id, order: 1 })
   expect(member?.placement).toEqual({ kind: 'orbit', orbitId: orbit.id })
   expect(result.workspace.layout.orbitRadii[orbit.id]).toEqual({ horizontal: 54, vertical: 42 })
-  expect(result.keyChanges.map(change => change.originalKey)).toEqual(['PL-01', 'PL-02'])
+  expect(host).not.toHaveProperty('locationKey')
+  expect(member).not.toHaveProperty('locationKey')
 })
 
 test('a group copied across Zones preserves its scene offsets in one destination Zone @pure', () => {
@@ -81,7 +95,6 @@ test('copying a route object can place its branch on another point of a route @p
   expect(copiedHost?.encounterTables).toEqual(encounterTables)
   expect(copiedOccupant?.placement).toEqual({ kind: 'orbit', orbitId: copiedOrbit.id })
   expect(copiedOrbit.hostId).toBe(copiedHost?.id)
-  expect(result.keyChanges).toHaveLength(2)
   expect(workspace.cluster.routeContents[route.id]?.objects).toHaveLength(2)
 })
 

@@ -23,6 +23,6 @@ export function catalogueSubtypeLabel(object: Pick<SystemObject, 'family' | 'sub
 }
 
 /** Builds the accessible, Warden-facing map label for an object. */
-export function catalogueObjectLabel(object: Pick<SystemObject, 'family' | 'subtype' | 'locationKey' | 'name'>): string {
-  return `${object.locationKey}, ${object.name} (${catalogueSubtypeLabel(object)})`
+export function catalogueObjectLabel(object: Pick<SystemObject, 'family' | 'subtype' | 'name'>): string {
+  return `${object.name} (${catalogueSubtypeLabel(object)})`
 }

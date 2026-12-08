@@ -15,9 +15,9 @@ const from = projectContinuousSystemGeometry({
   name: 'Origin',
   anchor: { x: 100, y: 50 },
   objects: [
-    { id: 'departure', name: 'Departure', locationKey: 'JP1', position: { x: 680, y: 180 } },
-    { id: 'primary-star', name: 'Primary Star', locationKey: 'STAR1', position: { x: 480, y: 280 } },
-    { id: 'companion-star', name: 'Companion Star', locationKey: 'STAR2', position: { x: 460, y: 280 } },
+    { id: 'departure', name: 'Departure', position: { x: 680, y: 180 } },
+    { id: 'primary-star', name: 'Primary Star', position: { x: 480, y: 280 } },
+    { id: 'companion-star', name: 'Companion Star', position: { x: 460, y: 280 } },
   ],
   orbits: [],
 })
@@ -25,7 +25,7 @@ const to = projectContinuousSystemGeometry({
   id: 'to',
   name: 'Destination',
   anchor: { x: 500, y: 100 },
-  objects: [{ id: 'arrival', name: 'Arrival', locationKey: 'JP1', position: { x: 580, y: 580 } }],
+  objects: [{ id: 'arrival', name: 'Arrival', position: { x: 580, y: 580 } }],
   orbits: [],
 })
 const route: JumpRoute = {
@@ -217,7 +217,7 @@ test('held group object previews move detailed routes and hosted Orbit rings wit
     id: 'hosted',
     name: 'Hosted system',
     anchor: { x: 160, y: 90 },
-    objects: [{ id: 'host', name: 'Host', locationKey: 'JP1', position: { x: 680, y: 180 } }],
+    objects: [{ id: 'host', name: 'Host', position: { x: 680, y: 180 } }],
     orbits: [{
       id: 'hosted-orbit',
       center: { x: 680, y: 180 },

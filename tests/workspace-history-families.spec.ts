@@ -751,7 +751,7 @@ function makeCascadeWorkspace(): LocalWorkspace {
   }
   system = { ...system, objects: [...system.objects, survivingPoint] }
 
-  const destination = { ...createSystemObject(systemB, 'jump-point'), name: 'B Gate', locationKey: 'JP-03' }
+  const destination = { ...createSystemObject(systemB, 'jump-point'), name: 'B Gate' }
   systemB.objects.push(destination)
   const systemsWithEntities = workspace.cluster.systems.map(candidate =>
     candidate.id === system.id ? system : candidate.id === systemB.id ? systemB : candidate)
@@ -868,7 +868,6 @@ test('route retargeting preserves fixed and moving objects at both progression e
     ...occupant,
     id: 'fixed-obstacle',
     name: 'Fixed obstacle',
-    locationKey: 'AN-02',
     placement: { kind: 'route', progression: 1 } as const,
   }
   const contents = {
@@ -920,7 +919,6 @@ for (const kind of ['route', 'system'] as const) {
       ...root,
       id: 'frontier-debris',
       name: 'Frontier debris',
-      locationKey: 'AN-02',
       family: occupant.family,
       subtype: occupant.subtype,
       placement: { kind: 'route', progression: 1 } as const,
@@ -945,11 +943,11 @@ for (const kind of ['route', 'system'] as const) {
     try {
       const plan = planMapEntityDeletion(harness.current, target)
       expect(plan.affectedEntities).toEqual(expect.arrayContaining([
-        'Survey vessel (Vessel, VES-01)',
+        'Survey vessel (Vessel)',
         'Orbit 1 around Survey vessel',
-        'Captured echo (Anomaly, AN-01)',
+        'Captured echo (Anomaly)',
       ]))
-      expect(plan.affectedEntities).not.toContain('Frontier debris (Anomaly, AN-02)')
+      expect(plan.affectedEntities).not.toContain('Frontier debris (Anomaly)')
       expect(plan.affectedEntities.includes('1 map annotation')).toBe(kind === 'system')
       expect(plan.removedRouteIds).toEqual([route.id])
       expect(plan.removedObjectIds).toEqual([root.id, occupant.id])
@@ -1113,7 +1111,7 @@ test('cluster import keeps its remapped copy and shared options on one exact his
     name: 'Relay Station',
     customFieldValues: { 'incoming-notes': 'Arrived with the copy.' },
   }
-  const sourceJumpPoint = { ...createSystemObject({ ...sourceSystem, objects: [...sourceSystem.objects, sourceStation] }, 'jump-point'), name: 'Beta Gate', locationKey: 'JP-02' }
+  const sourceJumpPoint = { ...createSystemObject({ ...sourceSystem, objects: [...sourceSystem.objects, sourceStation] }, 'jump-point'), name: 'Beta Gate' }
   const sourceCluster = {
     ...source.cluster,
     systems: source.cluster.systems.map(system => system.id === sourceSystem.id

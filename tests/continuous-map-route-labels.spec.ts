@@ -62,7 +62,7 @@ test('map captions reserve visible marks and Zone names before placing route bad
   const viewport = { x: 0, y: 0, width: 260, height: 180 }
   const zone = { x: 65, y: 105, width: 100, height: 32 }
   const { offsets, clearance } = layoutContinuousMapObjectCaptions([
-    { id: 'visible', point: { x: 115, y: 85 }, name: 'Object', key: 'VES-01', radius: 16, unit: 1 },
+    { id: 'visible', point: { x: 115, y: 85 }, name: 'Object', radius: 16, unit: 1 },
     { id: 'front', point: { x: 115, y: 85 }, name: 'Selected', radius: 16, unit: 1, selected: true },
     { id: 'outside', point: { x: -400, y: 25 }, name: 'Outside', radius: 12, unit: 1 },
   ], [zone], viewport, 1)

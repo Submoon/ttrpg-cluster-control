@@ -90,7 +90,7 @@ test('continuous routes support clipped selection, guarded inspection and author
   const departure = fixture.cluster.systems[0]!.objects.find(object => object.id === original.fromPointId)!
   const destinationSystem = fixture.cluster.systems[1]!
   const arrival = destinationSystem.objects.find(object => object.id === original.toPointId)!
-  destinationSystem.objects = [{ ...arrival, locationKey: 'A', name: 'Arrival' }]
+  destinationSystem.objects = [{ ...arrival, name: 'Arrival' }]
   departure.placement = { kind: 'system', x: 0.94, y: 0.5 }
   const namedRoute = { ...original, name: 'Harrow courier route' }
   fixture.cluster.routes.splice(0, 1, namedRoute, {

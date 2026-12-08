@@ -32,7 +32,6 @@ function object(
     id,
     family,
     subtype,
-    locationKey: `KEY-${id}`,
     name: id,
     description: '',
     publication: 'hidden',

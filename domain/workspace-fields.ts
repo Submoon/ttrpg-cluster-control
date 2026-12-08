@@ -9,8 +9,7 @@ import type {
   CustomFieldValue,
   CatalogueObject,
 } from './workspace-model'
-import { clusterObjects } from './workspace-location-keys'
-import { mapCatalogueObjects } from './workspace-route-objects'
+import { clusterObjects, mapCatalogueObjects } from './workspace-route-objects'
 import { nativePlayerFieldIds } from './workspace-model'
 import { isCustomFieldApplicability, validFieldOptions, validName } from './workspace-validation'
 

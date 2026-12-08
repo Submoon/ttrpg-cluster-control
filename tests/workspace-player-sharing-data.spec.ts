@@ -138,7 +138,7 @@ test('new routes start shared and new object and Field sharing data use their pr
   const withField = addCustomFieldDefinition(workspace, 'Faction', 'single-select', ['Merchants'])
   const customField = withField.objectFieldSettings.customFields[0]!
 
-  expect(workspace.version).toBe(10)
+  expect(workspace.version).toBe(11)
   expect(system.objects[0]).toMatchObject({ playerText: '', playerFieldMasks: [] })
   expect(newObject).toMatchObject({ playerText: '', playerFieldMasks: [] })
   expect(withField.objectFieldSettings.nativePlayerSharing).toEqual({ atmosphere: false, portClass: false })
@@ -191,7 +191,7 @@ test('version 3 workspaces migrate publication additions privately while retaini
 
   expect(restored).not.toBeNull()
   if (!restored) throw new Error('Expected the supported v3 workspace to restore.')
-  expect(restored.version).toBe(10)
+  expect(restored.version).toBe(11)
   expect(restored.cluster.systems[0]).toHaveProperty('publication', 'revealed')
   expect(restored.cluster.systems[0]?.objects[0]).toMatchObject({
     description: 'PRIVATE GM NOTES',
@@ -206,7 +206,7 @@ test('version 3 workspaces migrate publication additions privately while retaini
 test('current workspace data requires every sharing field and rejects unsupported versions @pure', () => {
   const workspace = createWorkspaceWithPrimaryStar('Kestrel Reach', 'Vesper')
   expect(isLocalWorkspace(workspace)).toBe(true)
-  expect(restoreLocalWorkspace(workspace)).toMatchObject({ version: 10 })
+  expect(restoreLocalWorkspace(workspace)).toMatchObject({ version: 11 })
 
   const missingPlayerText = structuredClone(workspace) as unknown as Record<string, unknown>
   const missingTextCluster = missingPlayerText.cluster as {
@@ -218,7 +218,7 @@ test('current workspace data requires every sharing field and rejects unsupporte
   const missingSettings = missingNativeSharing.objectFieldSettings as Record<string, unknown>
   delete missingSettings.nativePlayerSharing
 
-  const unsupportedVersion = { ...workspace, version: 11 }
+  const unsupportedVersion = { ...workspace, version: 12 }
 
   expect(isLocalWorkspace(missingPlayerText)).toBe(false)
   expect(restoreLocalWorkspace(missingPlayerText)).toBeNull()
@@ -259,7 +259,7 @@ test('versions 1 and 2 keep their prior disclosure rules and receive private sha
   const restoredV1 = restoreLocalWorkspace(unversioned)
 
   expect(restoredV2).toMatchObject({
-    version: 10,
+    version: 11,
     cluster: {
       playerTitle: 'Aster Reach',
       systems: [{ publication: 'revealed', objects: [{ publication: 'hidden', playerText: '', playerFieldMasks: [] }] }],
@@ -267,7 +267,7 @@ test('versions 1 and 2 keep their prior disclosure rules and receive private sha
     objectFieldSettings: { nativePlayerSharing: { atmosphere: false, portClass: false } },
   })
   expect(restoredV1).toMatchObject({
-    version: 10,
+    version: 11,
     cluster: {
       name: workspace.cluster.name,
       playerTitle: 'Player Jump Cluster',
@@ -363,7 +363,7 @@ test('route endpoints require distinct known systems and local Jump Point owners
   const [originSystem, destinationSystem] = destination.cluster.systems
   if (!originSystem || !destinationSystem) throw new Error('The route fixture needs two systems.')
   const originPoint = createSystemObject(originSystem, 'jump-point')
-  const destinationPoint = { ...createSystemObject(destinationSystem, 'jump-point'), locationKey: 'JP-02' }
+  const destinationPoint = { ...createSystemObject(destinationSystem, 'jump-point') }
   const cluster = {
     ...destination.cluster,
     systems: [
@@ -423,7 +423,7 @@ test('Current backup restore and independent import preserve private notes and r
   )
   const firstPoint = createSystemObject(updatedSystem, 'jump-point')
   const systemWithFirstPoint = { ...updatedSystem, objects: [...updatedSystem.objects, firstPoint] }
-  const secondPoint = { ...createSystemObject(destinationSystem, 'jump-point'), locationKey: 'JP-02' }
+  const secondPoint = { ...createSystemObject(destinationSystem, 'jump-point') }
   const sourceSystem = { ...systemWithFirstPoint, objects: [...systemWithFirstPoint.objects] }
   const destinationWithPoint = { ...destinationSystem, objects: [...destinationSystem.objects, secondPoint] }
   const sourceWithPoints = {
@@ -451,12 +451,12 @@ test('Current backup restore and independent import preserve private notes and r
 
   expect(restored).not.toBeNull()
   if (!restored) throw new Error('Expected the source workspace to restore.')
-  expect(restored.version).toBe(10)
+  expect(restored.version).toBe(11)
   expect(restored.cluster.systems[0]?.objects[0]).toMatchObject({
     description: 'PRIVATE BACKUP NOTES',
     playerText: 'PUBLIC BACKUP TEXT',
   })
-  expect(backup.version).toBe(10)
+  expect(backup.version).toBe(11)
   expect(restored?.cluster.routes[0]).toMatchObject({ jumpLevel: 6, playerShared: true })
   expect(backup.cluster.routes[0]).toMatchObject({ jumpLevel: 6, playerShared: true })
 
@@ -806,7 +806,7 @@ test('current portable import remains strict about reserved custom Field IDs @pu
   expect(() => prepareJsonImport(
     createLocalWorkspace('Reserved V4 Destination', 'Boreal'),
     currentExport,
-  )).toThrow(/valid version 1 through 10/)
+  )).toThrow(/valid version 1 through 11/)
 })
 
 test('legacy migration rejects a reserved custom ID that originally collides with an object ID @pure', () => {
@@ -826,7 +826,7 @@ test('legacy migration rejects a reserved custom ID that originally collides wit
   expect(() => prepareJsonImport(
     createLocalWorkspace('Entity Collision Destination', 'Boreal'),
     collideAtmosphereDefinitionWithObject(legacyExport),
-  )).toThrow(/valid version 1 through 10/)
+  )).toThrow(/valid version 1 through 11/)
 })
 
 test('legacy migration keeps previously valid workspace and cluster ID overlap @pure', () => {
@@ -858,5 +858,5 @@ test('legacy migration rejects duplicate original custom field IDs @pure', () =>
   expect(() => prepareJsonImport(
     createLocalWorkspace('Duplicate Alias Destination', 'Boreal'),
     duplicateFirstTwoFieldIds(legacyExport),
-  )).toThrow(/valid version 1 through 10/)
+  )).toThrow(/valid version 1 through 11/)
 })

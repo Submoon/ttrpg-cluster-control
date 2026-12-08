@@ -264,7 +264,7 @@ export type ExportedObject = {
   name: string
   family: string
   subtype: string
-  locationKey: string
+  locationKey?: string
   description: string
   /** Supported legacy files omit the v4 player content metadata. */
   playerText?: string

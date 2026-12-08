@@ -255,9 +255,8 @@ function isCatalogueObject(value: unknown): value is CatalogueObject {
     || !isObjectFamily(value.family)
     || typeof value.subtype !== 'string'
     || !value.subtype.trim()
-    || typeof value.locationKey !== 'string'
-    || !value.locationKey.trim()
-    || value.locationKey !== value.locationKey.trim()
+    || Object.hasOwn(value, 'locationKey')
+    || Object.hasOwn(value, 'legacyLocationKey')
     || typeof value.name !== 'string'
     || !value.name.trim()
     || value.name !== value.name.trim()

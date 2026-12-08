@@ -58,7 +58,6 @@ export interface ContinuousMapObjectCaption {
   radius: number
   unit: number
   name?: string
-  key?: string
   selected?: boolean
   preferRight?: boolean
 }
@@ -74,16 +73,15 @@ export function continuousMapObjectCaptionId(ownerId: string, objectId: string):
 const measuredWidths = new Map<string, number>()
 let measureContext: CanvasRenderingContext2D | null | undefined
 
-function captionWidth(text: string, monospace: boolean): number {
-  const cacheKey = `${monospace}:${text}`
-  const cached = measuredWidths.get(cacheKey)
+function captionWidth(text: string): number {
+  const cached = measuredWidths.get(text)
   if (cached !== undefined) return cached
   if (typeof document === 'undefined') return text.length * 7
   measureContext ??= document.createElement('canvas').getContext('2d')
-  if (measureContext) measureContext.font = monospace ? '9px Consolas, monospace' : '12px Georgia, serif'
+  if (measureContext) measureContext.font = '12px Georgia, serif'
   const width = measureContext?.measureText(text).width ?? text.length * 7
   if (measuredWidths.size >= 2048) measuredWidths.clear()
-  measuredWidths.set(cacheKey, width)
+  measuredWidths.set(text, width)
   return width
 }
 
@@ -103,11 +101,11 @@ export function layoutContinuousMapObjectCaptions(
     space.reserve(rect)
   }
   for (const selected of [true, false]) {
-    for (const { id, point, radius, unit, name, key, preferRight, selected: isSelected } of objects) {
+    for (const { id, point, radius, unit, name, preferRight, selected: isSelected } of objects) {
       if (Boolean(isSelected) !== selected || !name || point.x < viewport.x || point.y < viewport.y
         || point.x > viewport.x + viewport.width || point.y > viewport.y + viewport.height) continue
-      const width = Math.max(captionWidth(name, false), key ? captionWidth(key, true) : 0) * unit + 2 * gap
-      const height = (key ? 27 : 14) * unit + 2 * gap
+      const width = captionWidth(name) * unit + 2 * gap
+      const height = 14 * unit + 2 * gap
       const x = point.x - width / 2
       const y = point.y - height / 2
       const down = { x, y: point.y + radius + gap, width, height }

@@ -8,7 +8,7 @@
           <span>{{ presentedObject.name }}</span>
         </h2>
         <p class="entity-inspector-subtitle m-0">
-          {{ presentedObject.locationKey }} · {{ catalogueSubtypeLabel(presentedObject) }}
+          {{ catalogueSubtypeLabel(presentedObject) }}
         </p>
       </div>
       <UButton
@@ -91,14 +91,6 @@
               @update:model-value="objectDraft.markerColor = $event"
             />
           </UFormField>
-          <UCheckbox
-            :id="controlId('isStatic')"
-            :model-value="objectDraft.isStatic"
-            :disabled="!objectSession || props.saving"
-            label="Static"
-            description="Keep this object's place on its Orbit during playback."
-            @update:model-value="objectDraft.isStatic = $event === true"
-          />
           <UFormField v-if="selectedObject.family === 'Other'" label="Type label" :error="fieldError('subtype')">
             <UInput
               :id="controlId('subtype')"
@@ -106,14 +98,6 @@
               class="entity-inspector-full"
               autocomplete="off"
               maxlength="80"
-            />
-          </UFormField>
-          <UFormField label="Location key" :error="fieldError('locationKey')">
-            <UInput
-              :id="controlId('locationKey')"
-              v-model="objectDraft.locationKey"
-              autocomplete="off"
-              maxlength="24"
             />
           </UFormField>
           <UFormField label="Name" :error="fieldError('name')">
@@ -213,6 +197,15 @@
           >
             <UInput :id="controlId('routePercentage')" v-model="objectDraft.routePercentage" inputmode="decimal" />
           </UFormField>
+          <UCheckbox
+            :id="controlId('isStatic')"
+            :model-value="objectDraft.isStatic"
+            :disabled="!objectSession || props.saving"
+            class="entity-inspector-full-row"
+            label="Static"
+            description="Keep this object's place on its Orbit during playback."
+            @update:model-value="objectDraft.isStatic = $event === true"
+          />
           <UFormField v-if="selectedObject.family === 'JumpPoint'" label="Physical Station association" class="entity-inspector-full-row" :error="fieldError('jumpStationId')">
             <USelect
               :id="controlId('jumpStationId')"
@@ -281,7 +274,6 @@
             <p class="section-kicker">CUSTOM VALUES</p>
             <h3 id="object-custom-fields-heading">Custom fields</h3>
           </div>
-          <UBadge color="neutral" variant="subtle">Reusable</UBadge>
           <UButton
             class="workspace-control"
             color="neutral"
@@ -558,10 +550,32 @@ const placementItems = computed(() => [
     value: `orbit:${orbit.id}`,
   })),
 ])
-const stationChoices = computed<StoredSelectOption[]>(() => physicalStations.value.map(station => ({
-  label: `${station.name} (${station.locationKey})`,
-  storedValue: station.id,
-})))
+const stationChoices = computed<StoredSelectOption[]>(() => {
+  const branch = props.routeObjectContext?.contents ?? selectedSystem.value
+  const counts = new Map<string, number>()
+  const occurrences = new Map<string, number>()
+  for (const { name } of physicalStations.value) counts.set(name, (counts.get(name) ?? 0) + 1)
+  const percent = new Intl.NumberFormat(undefined, { style: 'percent', maximumFractionDigits: 2 })
+
+  return physicalStations.value.map(({ id, name, placement }) => {
+    const count = counts.get(name) ?? 1
+    if (count === 1) return { label: name, storedValue: id }
+
+    const occurrence = (occurrences.get(name) ?? 0) + 1
+    occurrences.set(name, occurrence)
+    let position: string
+    if (placement.kind === 'route') {
+      position = `${percent.format(placement.progression)} along the route`
+    } else if (placement.kind === 'system') {
+      position = `X ${percent.format(placement.x)}, Y ${percent.format(placement.y)}`
+    } else {
+      const orbit = branch?.orbits.find(candidate => candidate.id === placement.orbitId)
+      const host = branch?.objects.find(candidate => candidate.id === orbit?.hostId)
+      position = orbit ? `Orbit ${orbit.order} around ${host?.name ?? 'unoccupied center'}` : 'Orbit'
+    }
+    return { label: `${name} (${position}, ${occurrence} of ${count})`, storedValue: id }
+  })
+})
 const stationItems = computed(() => encodeSelectItems('station', stationChoices.value, 'No physical Station'))
 const stationSelectValue = computed(() => encodeSelectedValue('station', stationChoices.value, objectDraft.value.jumpStationId))
 const atmosphereChoices = computed<StoredSelectOption[]>(() => props.workspace.objectFieldSettings.atmosphereOptions.map(option => ({
@@ -725,7 +739,7 @@ watch(() => [
   // part of the watched source, so the request is retried when the durable write settles.
   if (!session || props.saving) return
 
-  const firstField = object.family === 'Other' ? 'subtype' : 'locationKey'
+  const firstField = object.family === 'Other' ? 'subtype' : 'name'
   const control = document.getElementById(controlId(firstField))
   if (control instanceof HTMLElement && !control.matches(':disabled')) {
     control.scrollIntoView({ block: 'center', behavior: 'smooth' })

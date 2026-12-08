@@ -9,14 +9,6 @@
   >
     <template #body>
       <div v-if="review" class="grid gap-4">
-        <section v-if="review.keyChanges.length" aria-label="Location key replacements">
-          <h3 class="text-sm font-semibold">Location key replacements</h3>
-          <ul class="list-disc ps-5">
-            <li v-for="change in review.keyChanges" :key="change.replacementKey" class="break-words">
-              {{ change.name }} · {{ change.originalKey }} → {{ change.replacementKey }}
-            </li>
-          </ul>
-        </section>
         <section v-if="review.detached.length" aria-label="External references omitted">
           <h3 class="text-sm font-semibold">External references omitted</h3>
           <ul class="list-disc ps-5">
@@ -43,7 +35,7 @@
 <script setup lang="ts">
 import type { MapPasteProposal } from '../utils/workspace-map-copy'
 
-defineProps<{ review: Pick<MapPasteProposal, 'keyChanges' | 'detached' | 'fieldChanges'> | null }>()
+defineProps<{ review: Pick<MapPasteProposal, 'detached' | 'fieldChanges'> | null }>()
 const emit = defineEmits<{ cancel: []; confirm: []; 'return-focus': [content: Element | null] }>()
 
 function returnFocus(event: Event): void {

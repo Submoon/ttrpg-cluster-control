@@ -1,6 +1,6 @@
 import { computed, type ComputedRef, type Ref } from 'vue'
 import type { LocalWorkspace, StarSystem } from '../domain/workspace'
-import { clusterObjects } from '../domain/workspace-location-keys'
+import { clusterObjects } from '../domain/workspace-route-objects'
 import type { FieldFilterOption } from '../utils/field-filter-matching'
 import type { WardenFilterCriteria } from '../utils/filter-criteria'
 import { createWardenObjectFilterMatcher } from '../utils/warden-map-filters'

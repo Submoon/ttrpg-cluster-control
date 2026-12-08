@@ -4,6 +4,9 @@
 import type { MapAnnotation } from './map-annotations'
 import type { ComparablePlayerProjection } from './player-correspondence'
 
+export const workspaceFormatVersion = 11
+export const zoneExportVersion = 7
+
 export interface Point {
   x: number
   y: number
@@ -18,21 +21,21 @@ export interface SystemFrameInsets {
 }
 
 export const catalogueTypes = [
-  { value: 'star', family: 'CelestialBody', label: 'Star', keyPrefix: 'STAR' },
-  { value: 'planet', family: 'CelestialBody', label: 'Planet', keyPrefix: 'PL' },
-  { value: 'moon', family: 'CelestialBody', label: 'Moon', keyPrefix: 'MO' },
-  { value: 'asteroid', family: 'SmallBody/Field', label: 'Asteroid', keyPrefix: 'AST' },
-  { value: 'belt', family: 'SmallBody/Field', label: 'Belt', keyPrefix: 'BELT' },
-  { value: 'station', family: 'Installation', label: 'Station', keyPrefix: 'ST' },
-  { value: 'base', family: 'Installation', label: 'Base', keyPrefix: 'BASE' },
-  { value: 'colony', family: 'Installation', label: 'Colony', keyPrefix: 'COL' },
-  { value: 'vessel', family: 'Vessel', label: 'Vessel', keyPrefix: 'VES' },
-  { value: 'derelict', family: 'Vessel', label: 'Derelict', keyPrefix: 'DER' },
-  { value: 'jump-point', family: 'JumpPoint', label: 'Jump Point', keyPrefix: 'JP' },
-  { value: 'anomaly', family: 'Phenomenon', label: 'Anomaly', keyPrefix: 'AN' },
-  { value: 'nebula', family: 'Phenomenon', label: 'Nebula', keyPrefix: 'NEB' },
-  { value: 'hazard', family: 'Phenomenon', label: 'Hazard', keyPrefix: 'HZ' },
-  { value: 'other', family: 'Other', label: 'Other', keyPrefix: 'OTH' },
+  { value: 'star', family: 'CelestialBody', label: 'Star' },
+  { value: 'planet', family: 'CelestialBody', label: 'Planet' },
+  { value: 'moon', family: 'CelestialBody', label: 'Moon' },
+  { value: 'asteroid', family: 'SmallBody/Field', label: 'Asteroid' },
+  { value: 'belt', family: 'SmallBody/Field', label: 'Belt' },
+  { value: 'station', family: 'Installation', label: 'Station' },
+  { value: 'base', family: 'Installation', label: 'Base' },
+  { value: 'colony', family: 'Installation', label: 'Colony' },
+  { value: 'vessel', family: 'Vessel', label: 'Vessel' },
+  { value: 'derelict', family: 'Vessel', label: 'Derelict' },
+  { value: 'jump-point', family: 'JumpPoint', label: 'Jump Point' },
+  { value: 'anomaly', family: 'Phenomenon', label: 'Anomaly' },
+  { value: 'nebula', family: 'Phenomenon', label: 'Nebula' },
+  { value: 'hazard', family: 'Phenomenon', label: 'Hazard' },
+  { value: 'other', family: 'Other', label: 'Other' },
 ] as const
 
 export type CatalogueSubtype = typeof catalogueTypes[number]['value']
@@ -109,7 +112,7 @@ export interface EncounterTableData {
 }
 
 /**
- * Catalogue entity with stable ID/key, domain values, and either system-level or Orbit placement.
+ * Catalogue entity with stable ID, domain values, and either system-level or Orbit placement.
  * A Jump Point's optional physical Station link is separate from logical route endpoints.
  */
 export interface SystemObject<P extends CataloguePlacement = ObjectPlacement> extends EncounterTableData {
@@ -121,9 +124,6 @@ export interface SystemObject<P extends CataloguePlacement = ObjectPlacement> ex
   markerColor?: string
   family: ObjectFamily
   subtype: string
-  locationKey: string
-  /** Exact assignment kept from a campaign that admitted the same key on several objects. */
-  legacyLocationKey?: { objectId: string; key: string }
   name: string
   description: string
   playerText: string
@@ -257,7 +257,7 @@ export interface JumpPointReference {
  * Durable local campaign map; temporary view/zoom state is intentionally kept outside this shape.
  */
 export interface LocalWorkspace {
-  version: 10
+  version: typeof workspaceFormatVersion
   id: string
   cluster: JumpCluster
   layout: {
@@ -292,7 +292,7 @@ export interface ExportedLayout {
 
 export type JumpClusterExport = {
   format: 'ttrpg-cluster-control-map'
-  version: 10
+  version: typeof workspaceFormatVersion
   type: 'cluster'
   cluster: JumpCluster
   objectFieldSettings: ObjectFieldSettings
@@ -301,7 +301,7 @@ export type JumpClusterExport = {
 
 export type StarSystemExport = {
   format: 'ttrpg-cluster-control-map'
-  version: 6
+  version: typeof zoneExportVersion
   type: 'system'
   system: StarSystem
   objectFieldSettings: ObjectFieldSettings
@@ -316,7 +316,6 @@ export interface JsonImportSummary {
   orbits: number
   routes: number
   customFields: number
-  locationKeyReplacements: Array<{ name: string; system: string; originalKey: string; replacementKey: string }>
   idCollisions: Array<{ entity: string; name: string; id: string }>
   possibleMatches: Array<{ entity: string; name: string; existingSystem: string; reason: string }>
 }
@@ -336,7 +335,6 @@ export interface SystemObjectChanges {
   markerColor?: string | null
   playerText?: string
   playerFieldMasks?: string[]
-  locationKey?: string
   name?: string
   description?: string
   subtype?: string

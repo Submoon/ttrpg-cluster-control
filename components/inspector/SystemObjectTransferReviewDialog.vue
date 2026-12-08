@@ -100,7 +100,7 @@
 
         <section v-if="props.session.review" class="grid gap-3" aria-label="Transfer consequences">
           <div>
-            <h3 class="m-0 text-sm font-semibold">Branch and Location keys</h3>
+            <h3 class="m-0 text-sm font-semibold">Transferred branch</h3>
             <p class="inspector-intro m-0">
               {{ props.session.movedObjectIds.length }} objects and {{ props.session.movedOrbitIds.length }} hosted Orbits will move together.
             </p>
@@ -108,7 +108,7 @@
           <ul class="m-0 grid gap-2 pl-5">
             <li v-for="objectId in props.session.movedObjectIds" :key="objectId" class="grid gap-1 break-words">
               <template v-if="objectById.get(objectId)">
-                <span>{{ objectById.get(objectId)?.name }} · {{ objectById.get(objectId)?.locationKey }}</span>
+                <span>{{ objectById.get(objectId)?.name }}</span>
               </template>
               <span v-else>{{ objectId }} (object no longer available)</span>
             </li>
@@ -225,8 +225,7 @@ const sourceObjectsById = computed(() => new Map((props.session?.sourceWorkspace
 )
 
 function objectReference(objectId: string): string {
-  const entry = sourceObjectsById.value.get(objectId)
-  return entry ? `${entry.object.name} (${entry.object.locationKey})` : 'Jump Point'
+  return sourceObjectsById.value.get(objectId)?.object.name ?? 'Jump Point'
 }
 
 function ownerName(systemId: string | null): string {
@@ -240,7 +239,7 @@ function routeEndpointDescription(systemId: string | null, pointId: string | nul
   if (!pointId) return systemName
   const point = sourceObjectsById.value.get(pointId)?.object
   return point
-    ? `${systemName} · ${point.name} (${point.locationKey})`
+    ? `${systemName} · ${point.name}`
     : `${systemName} · unattached Jump Point`
 }
 
@@ -261,8 +260,8 @@ function routeAttachmentDescription(attachment: SystemObjectTransferRouteAttachm
 function stationLinkDescription(link: SystemObjectTransferStationLink): string {
   const jumpPoint = sourceObjectsById.value.get(link.objectId)
   const station = sourceObjectsById.value.get(link.stationId)
-  const jumpPointName = jumpPoint ? `${jumpPoint.object.name} (${jumpPoint.object.locationKey})` : 'Jump Point'
-  const stationName = station ? `${station.object.name} (${station.object.locationKey})` : 'Station'
+  const jumpPointName = jumpPoint?.object.name ?? 'Jump Point'
+  const stationName = station?.object.name ?? 'Station'
   const jumpPointOwner = jumpPoint?.system.name ?? ownerName(props.session?.sourceSystemId ?? null)
   const stationOwner = station?.system.name ?? jumpPointOwner
   const movingEnd = link.direction === 'outgoing' ? 'The Jump Point moves.' : 'The Station moves.'

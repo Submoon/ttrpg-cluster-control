@@ -33,7 +33,6 @@ function createPlacementFixture(): PlacementFixture {
     publication: 'known-type',
     family: 'CelestialBody',
     subtype: 'planet',
-    locationKey: id,
     name,
     description: '',
     playerText: '',

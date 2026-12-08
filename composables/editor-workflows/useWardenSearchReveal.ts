@@ -1,6 +1,6 @@
 import { getCurrentScope, nextTick, onScopeDispose, watch, type Ref } from 'vue'
 import { routeContentsFor, type LocalWorkspace } from '../../domain/workspace'
-import { clusterObjects } from '../../domain/workspace-location-keys'
+import { clusterObjects } from '../../domain/workspace-route-objects'
 import type { EditorUiSelection, InspectedMapTarget, useEditorUiStore } from '../../stores/editor-ui'
 import type {
   MapInteractionMode,

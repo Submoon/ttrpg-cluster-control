@@ -24,7 +24,6 @@ export interface SearchResult<TTarget = SearchTarget> {
   typeLabel: string
   contextLabel: string
   leadingMark: SearchResultMark
-  locationKey?: string
   /** Deterministic result-only disambiguation for otherwise equivalent visible labels. */
   occurrence: number | null
 }
@@ -60,7 +59,6 @@ function visibleLabelKey<TTarget>(result: SearchResult<TTarget>, normalizedName:
     normalizedName,
     result.typeLabel,
     normalizeSearchText(result.contextLabel),
-    result.locationKey ?? '',
   ])
 }
 
@@ -109,7 +107,7 @@ export function rankSearchCandidates<TTarget>(
     .map(candidate => {
       const normalizedName = normalizeSearchText(candidate.result.name)
       const searchTerms = candidate.searchTerms
-        ?? [candidate.result.name, candidate.result.locationKey ?? '']
+        ?? [candidate.result.name]
       const rank = searchTerms
         .map(term => matchRank(normalizeSearchText(term), query))
         .filter((termRank): termRank is number => termRank !== null)
@@ -157,7 +155,6 @@ function workspaceSearchCandidates(workspace: LocalWorkspace): {
         typeLabel: catalogueSubtypeLabel(object),
         contextLabel: `${'routeId' in owner ? 'Jump Route' : 'Zone'}: ${ownerName}`,
         leadingMark: { kind: 'glyph', value: objectMark(object) },
-        locationKey: object.locationKey,
         occurrence: null,
       },
       identityOrder: key,

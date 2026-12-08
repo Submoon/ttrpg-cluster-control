@@ -33,7 +33,7 @@ Choose one happy path for each important user goal. Keep a separate critical pat
 | Local workspace | Create and reopen; recover a damaged workspace from its last valid copy. |
 | Warden navigation | Use one camera to pan, select, zoom into detail and return to the overview with usable focus; hand off from an editing touch to pinch navigation and resume editing. |
 | Systems | Create, rename, move and resize a system and reopen it; review a keyboard-requested cascade and restore it through Undo. |
-| Objects | Edit and move a multi-selection with an Orbit placement; transfer a hosted branch and resolve a Location key conflict. |
+| Objects | Edit and move a multi-selection with an Orbit placement. Transfer a hosted branch and review affected relationships. |
 | Orbits | Create and resize an occupied Orbit; select and resize a clipped Orbit at maximum zoom. |
 | Jump Routes | Create or edit a route, inspect its stroke, and place an unresolved destination. |
 | Search and filtering | Find an object in another system and verify independent Search and map filter criteria. |

@@ -17,14 +17,14 @@ import {
   wardenMap,
   wardenObjectMark,
 } from './helpers'
-test('global Search reveals an exact Location key independently of the map filter', async ({ page }) => {
+test('global Search reveals a named object independently of the map filter', async ({ page }) => {
   const campaign = restoreJumpClusterBackup(structuredClone(campaignFixture))
   const route = campaign.cluster.routes[0]!
   const { branch, root, occupant, workspace } = workspaceWithRouteObjects()
-  const routeObject = { ...occupant, locationKey: 'TRANSIT-HAZARD' }
+  const routeObject = { ...occupant, description: 'Previously catalogued as TRANSIT-HAZARD.' }
   campaign.cluster.routeContents[route.id] = {
     ...branch,
-    objects: [{ ...root, locationKey: 'TRANSIT-ROOT' }, routeObject],
+    objects: [root, routeObject],
   }
   Object.assign(campaign.layout.orbitRadii, workspace.layout.orbitRadii)
   Object.assign(campaign.layout.orbitRotations, workspace.layout.orbitRotations)
@@ -69,9 +69,9 @@ test('global Search reveals an exact Location key independently of the map filte
   await page.getByRole('button', { name: 'Search', exact: true }).press('Enter')
   const searchDialog = page.getByRole('dialog', { name: 'Search workspace', exact: true })
   const query = searchDialog.getByRole('combobox', { name: 'Search workspace', exact: true })
-  await query.fill('A')
+  await query.fill('Primary Star')
   const harrowResult = searchDialog.getByRole('option', {
-    name: /Primary Star.*Zone: Harrow.*Location key: A/,
+    name: /Primary Star.*Zone: Harrow/,
   })
   await expect(harrowResult).toBeVisible()
   await expect(harrowResult).toContainText('Zone: Harrow')
@@ -86,7 +86,7 @@ test('global Search reveals an exact Location key independently of the map filte
   await expect(map).toBeFocused()
   const exactTarget = wardenObjectMark(page, harrowSystem.id, targetObject.id)
   await expect(exactTarget).toHaveAttribute('aria-pressed', 'true')
-  await expect(exactTarget).toHaveAccessibleName('Select A, Primary Star')
+  await expect(exactTarget).toHaveAccessibleName('Select Primary Star')
   await expect(exactTarget).toHaveClass(/is-dimmed/)
   await expect(previousSelection).toHaveAttribute('aria-pressed', 'false')
   await expect(scene).not.toHaveAttribute('transform', sourceCamera)
@@ -94,18 +94,20 @@ test('global Search reveals an exact Location key independently of the map filte
   await expect(inspectToggle).toHaveAttribute('aria-expanded', 'false')
 
   await page.getByRole('button', { name: 'Search', exact: true }).press('Enter')
-  await query.fill(routeObject.locationKey)
+  await query.fill('TRANSIT-HAZARD')
+  await expect(searchDialog.getByRole('option')).toHaveCount(0)
+  await query.fill(routeObject.name)
   await searchDialog.getByRole('button', { name: 'Search filters (1 active criterion)', exact: true }).click()
   await searchDialog.getByRole('checkbox', { name: 'Star', exact: true }).uncheck()
   await searchDialog.getByRole('checkbox', { name: 'Anomaly', exact: true }).check()
   await searchDialog.getByRole('button', { name: 'Close filters', exact: true }).click()
-  await searchDialog.getByRole('option', { name: /Captured echo.*Jump Route.*TRANSIT-HAZARD/ }).click()
+  await searchDialog.getByRole('option', { name: /Captured echo.*Jump Route/ }).click()
 
-  const routeMark = map.getByRole('button', { name: 'Select TRANSIT-HAZARD, Captured echo (Anomaly)', exact: true })
+  const routeMark = map.getByRole('button', { name: 'Select Captured echo (Anomaly)', exact: true })
   await expect(routeMark).toHaveAttribute('aria-pressed', 'true')
   await expect(routeMark).toHaveClass(/is-dimmed/)
   await expect(routeMark.locator('[data-map-search-locator]')).toBeVisible()
-  const routeRow = hierarchy.getByRole('treeitem', { name: /^Select TRANSIT-HAZARD, Captured echo in / })
+  const routeRow = hierarchy.getByRole('treeitem', { name: /^Select Captured echo in / })
   await expect(routeRow).toHaveAttribute('aria-level', '4')
   await expect(routeRow).toHaveAttribute('aria-selected', 'true')
   await fitWorkspaceMap(page)

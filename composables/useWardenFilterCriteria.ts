@@ -1,7 +1,7 @@
 import { computed, ref, watch, type ComputedRef, type Ref } from 'vue'
 import type { LocalWorkspace, PublicationMode } from '../domain/workspace'
 import { catalogueTypes } from '../domain/workspace'
-import { clusterObjects } from '../domain/workspace-location-keys'
+import { clusterObjects } from '../domain/workspace-route-objects'
 import { useEditorUiStore } from '../stores/editor-ui'
 import type { FieldCondition, FieldFilterOption } from '../utils/field-filter-matching'
 import { countActiveFilterCriteria, type WardenFilterCriteria } from '../utils/filter-criteria'
