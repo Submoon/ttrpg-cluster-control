@@ -91,14 +91,6 @@
               @update:model-value="objectDraft.markerColor = $event"
             />
           </UFormField>
-          <UCheckbox
-            :id="controlId('isStatic')"
-            :model-value="objectDraft.isStatic"
-            :disabled="!objectSession || props.saving"
-            label="Static"
-            description="Keep this object's place on its Orbit during playback."
-            @update:model-value="objectDraft.isStatic = $event === true"
-          />
           <UFormField v-if="selectedObject.family === 'Other'" label="Type label" :error="fieldError('subtype')">
             <UInput
               :id="controlId('subtype')"
@@ -205,6 +197,15 @@
           >
             <UInput :id="controlId('routePercentage')" v-model="objectDraft.routePercentage" inputmode="decimal" />
           </UFormField>
+          <UCheckbox
+            :id="controlId('isStatic')"
+            :model-value="objectDraft.isStatic"
+            :disabled="!objectSession || props.saving"
+            class="entity-inspector-full-row"
+            label="Static"
+            description="Keep this object's place on its Orbit during playback."
+            @update:model-value="objectDraft.isStatic = $event === true"
+          />
           <UFormField v-if="selectedObject.family === 'JumpPoint'" label="Physical Station association" class="entity-inspector-full-row" :error="fieldError('jumpStationId')">
             <USelect
               :id="controlId('jumpStationId')"
@@ -273,7 +274,6 @@
             <p class="section-kicker">CUSTOM VALUES</p>
             <h3 id="object-custom-fields-heading">Custom fields</h3>
           </div>
-          <UBadge color="neutral" variant="subtle">Reusable</UBadge>
           <UButton
             class="workspace-control"
             color="neutral"
