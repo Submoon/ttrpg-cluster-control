@@ -65,14 +65,18 @@ Cloud backups are optional copies, not automatic synchronization. Retention targ
 
 ## Development
 
-Use Node.js 24.x (`24.15.0` or newer) and npm.
+Use Node.js 26.x (`26.14.0` or newer) and npm 12.2.3.
 
 ```sh
 npm ci
 npm run dev
 ```
 
-Run `npm run lint` and `npm run typecheck` for source checks. Install Chromium with `npx playwright install chromium` before browser tests. See [verification guidance](docs/agents/testing.md) for test commands, runner variables and CI artifacts.
+Run `npm run lint`, `npm run typecheck`, and `npm run typecheck:native-core` for source checks. Install Chromium with `npx playwright install chromium` before running browser tests. See [verification guidance](docs/agents/testing.md) for focused commands, runner variables, and CI artifacts.
+
+In PowerShell, use `npm.cmd` when forwarding arguments after `--`; the `npm.ps1` shim can reject the separator.
+
+The Nuxt/Vue typecheck uses TypeScript 6 for Vue tooling that depends on its compiler API. `typecheck:native-core` checks the domain and utility TypeScript dependency closure with TypeScript 7. A scoped Reka UI override keeps the application and Nuxt UI on one 2.12 runtime; remove it when Nuxt UI supports that version directly. A second scoped override keeps `readdir-glob@3.0.0` on patched `minimatch@11.0.11` until upstream updates its dependency range; the API usage and archive output are checked during upgrades.
 
 Technical references: [editor architecture](docs/architecture/editor.md), [source conventions](docs/agents/conventions.md), and [UI guidance](docs/agents/ui.md).
 

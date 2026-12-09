@@ -36,6 +36,11 @@ export function workspaceMapContextType(page: import('@playwright/test').Page): 
     .getByTestId('workspace-map-context-kind')
 }
 
+function wardenMapFilesToggle(page: import('@playwright/test').Page): Locator {
+  return page.getByRole('navigation', { name: 'Map context and commands', exact: true })
+    .getByRole('button', { name: 'Map files', exact: true })
+}
+
 export type WorldPoint = { x: number; y: number }
 
 export type MapCameraTransform = { x: number; y: number; k: number }
@@ -836,7 +841,7 @@ export async function setHeaderMapActionsOpen(
   page: import('@playwright/test').Page,
   open: boolean,
 ): Promise<void> {
-  const toggle = page.getByRole('button', { name: 'Map files', exact: true })
+  const toggle = wardenMapFilesToggle(page)
   await expect(toggle).toBeVisible()
   const isOpen = await toggle.getAttribute('aria-expanded') === 'true'
   if (isOpen !== open) {
@@ -851,7 +856,7 @@ export async function openMapFilesSection(
   section: 'Download or back up' | 'Import or restore' | 'Export an image' | 'Share with players',
   input: 'pointer' | 'keyboard' = 'pointer',
 ): Promise<Locator> {
-  const toggle = page.getByRole('button', { name: 'Map files', exact: true })
+  const toggle = wardenMapFilesToggle(page)
   if (input === 'keyboard') {
     if (await toggle.getAttribute('aria-expanded') !== 'true') await toggle.press('Enter')
   } else {
@@ -875,7 +880,7 @@ export async function openMapFilesSection(
 
 /** Opens the Warden's player preview through Map files on desktop or compact layouts. */
 export async function openPlayerPreview(page: import('@playwright/test').Page): Promise<Locator> {
-  const mapFiles = page.getByRole('button', { name: 'Map files', exact: true })
+  const mapFiles = wardenMapFilesToggle(page)
   if (!await mapFiles.isVisible()) {
     const closePanel = page.getByRole('dialog').getByRole('button', { name: /^Close (inspector|hierarchy) panel$/ })
     if (await closePanel.isVisible()) await closePanel.click()

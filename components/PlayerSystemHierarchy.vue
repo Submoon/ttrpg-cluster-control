@@ -92,7 +92,7 @@ import type { PlayerObjectMarker, PlayerSystemDocument } from '../domain/player-
 import { playerObjectPresentation } from '../utils/player-object-presentation'
 import { buildPlayerSystemHierarchy, summarizePlayerContextLabel } from '../utils/player-system-hierarchy'
 import type { PlayerHierarchyNode } from '../utils/player-system-hierarchy'
-import type { TreeItemSelectEvent, TreeItemToggleEvent } from 'reka-ui'
+import type { TreeProps } from '@nuxt/ui'
 
 interface PlayerTreeItemBase {
   key: string
@@ -108,6 +108,9 @@ type PlayerTreeItem = PlayerTreeItemBase & (
   | { kind: 'object'; object: NonNullable<Extract<PlayerHierarchyNode, { kind: 'object' }>['object']> }
   | { kind: 'orbit'; orbit: NonNullable<Extract<PlayerHierarchyNode, { kind: 'orbit' }>['orbit']> }
 )
+
+type PlayerTreeSelectEvent = Parameters<NonNullable<TreeProps<PlayerTreeItem[]>['onSelect']>>[0]
+type PlayerTreeToggleEvent = Parameters<NonNullable<TreeProps<PlayerTreeItem[]>['onToggle']>>[0]
 
 const props = withDefaults(defineProps<{
   document: PlayerSystemDocument
@@ -283,14 +286,14 @@ function stopComposingTreeKeys(event: KeyboardEvent): void {
   if (isComposing.value || event.isComposing) event.stopPropagation()
 }
 
-function selectHierarchyItem(_event: TreeItemSelectEvent<PlayerTreeItem>, item: PlayerTreeItem): void {
+function selectHierarchyItem(_event: PlayerTreeSelectEvent, item: PlayerTreeItem): void {
   _event.preventDefault()
   focusRequestNonce.value += 1
   if (item.kind === 'object') emit('inspect-object', item.object.id)
   else emit('inspect-orbit', item.orbit.id)
 }
 
-function preventClickToggle(event: TreeItemToggleEvent<PlayerTreeItem>): void {
+function preventClickToggle(event: PlayerTreeToggleEvent): void {
   if (event.detail.originalEvent.type === 'click') event.preventDefault()
 }
 

@@ -26,7 +26,20 @@
       <p v-if="displayMessage" class="m-0 mb-3 text-sm" role="status" aria-live="polite">
         {{ displayMessage }}
       </p>
-      <p v-if="restoreToastTitle" class="sr-only" role="status" aria-live="polite" aria-atomic="true">{{ restoreToastTitle }}</p>
+      <div v-if="restoreFeedbackTitle" ref="feedbackAlert" class="mb-3 w-full">
+        <UAlert
+          role="status"
+          aria-live="polite"
+          aria-atomic="true"
+          :title="restoreFeedbackTitle"
+          :close="!restoreProgressTitle"
+          :color="restoreProgressTitle ? 'neutral' : 'success'"
+          variant="subtle"
+          :icon="restoreProgressTitle ? 'i-lucide-loader-circle' : 'i-lucide-check'"
+          :ui="restoreFeedbackUi"
+          @update:open="onRestoreFeedbackOpenChange"
+        />
+      </div>
       <div ref="backupListFocusTarget" tabindex="-1">
         <ol v-if="props.controller.backups.value.length" class="m-0 grid list-none gap-2 p-0" aria-label="Dropbox Jump Cluster backups">
           <CloudBackupListItem
@@ -78,7 +91,7 @@
             </template>
           </CloudBackupListItem>
         </ol>
-        <p v-else-if="!displayMessage" class="m-0 text-sm" role="status">No Dropbox backups are available yet.</p>
+        <p v-else-if="state === 'choosing' && !displayMessage" class="m-0 text-sm" role="status">No Dropbox backups are available yet.</p>
       </div>
       <UButton
         class="mt-3 justify-self-start"
@@ -94,26 +107,6 @@
     </template>
     <template #footer>
       <div class="grid w-full gap-3">
-        <ToastProvider label="Dropbox restore updates" :duration="5000" :disable-swipe="true">
-          <ToastViewport
-            :hotkey="[]"
-            :class="restoreToastTitle ? 'grid w-full list-none gap-2 p-0' : 'w-full list-none p-0'"
-            label="Dropbox restore notifications"
-          >
-            <UToast
-              v-if="restoreToastTitle"
-              :key="completedToastVersion"
-              :open="true"
-              :title="restoreToastTitle"
-              close
-              progress
-              color="success"
-              icon="i-lucide-check"
-              class="w-full"
-              @update:open="onRestoreToastOpenChange"
-            />
-          </ToastViewport>
-        </ToastProvider>
         <div class="flex w-full flex-wrap justify-end gap-2">
           <UButton color="neutral" variant="ghost" :disabled="!props.controller.canCancel.value" @click="cancelRestore">
             Cancel
@@ -126,7 +119,6 @@
 
 <script setup lang="ts">
 import { computed, nextTick, ref, watch } from 'vue'
-import { ToastProvider, ToastViewport } from 'reka-ui'
 import type { DropboxRestoreBackup, DropboxRestoreController } from '../composables/useDropboxRestore'
 import { workspaceRestoreLabels } from '../utils/workspace-restore-labels'
 import { createDialogFocusTarget, restoreDialogFocus } from '../utils/dialog-focus'
@@ -152,29 +144,32 @@ const dialogOpen = computed({
     if (props.controller.canCancel.value) cancelRestore()
   },
 })
-const displayMessage = computed(() => props.controller.message.value
-  || (props.controller.state.value === 'authorizing' ? 'Signing in to Dropbox…' : '')
-  || (props.controller.state.value === 'listing' ? 'Loading Dropbox backups…' : '')
-  || (props.controller.state.value === 'reading' ? 'Opening the selected backup…' : '')
-  || (props.controller.state.value === 'downloading' ? 'Preparing the backup download…' : '')
-  || (props.controller.state.value === 'deleting' ? 'Deleting the selected backup from Dropbox…' : '')
-  || (props.controller.state.value === 'refreshing' ? 'Refreshing Dropbox backups…' : ''))
-const completedToastOpen = ref(false)
-const completedToastTitle = ref('')
-const completedToastVersion = ref(0)
-const restoreToastTitle = computed(() => completedToastOpen.value ? completedToastTitle.value : '')
+const displayMessage = computed(() => props.controller.message.value)
+const restoreProgressTitles: Record<DropboxRestoreController['state']['value'], string> = {
+  idle: '',
+  authorizing: 'Signing in to Dropbox…',
+  listing: 'Loading Dropbox backups…',
+  choosing: '',
+  reading: 'Opening the selected backup…',
+  downloading: 'Preparing the backup download…',
+  deleting: 'Deleting the selected backup from Dropbox…',
+  refreshing: 'Refreshing Dropbox backups…',
+}
+const restoreProgressTitle = computed(() => restoreProgressTitles[state.value])
+const completedFeedback = ref('')
+const restoreFeedbackTitle = computed(() => restoreProgressTitle.value || completedFeedback.value)
+const restoreFeedbackUi = computed(() => ({ icon: restoreProgressTitle.value ? 'motion-safe:animate-spin' : undefined }))
 const pendingDelete = ref<Pick<DropboxRestoreBackup, 'id' | 'name' | 'rev'> | null>(null)
 const deleteTrigger = ref<HTMLElement | null>(null)
 const backupListFocusTarget = ref<HTMLElement | null>(null)
+const feedbackAlert = ref<HTMLElement | null>(null)
 let keepBackupButton: HTMLElement | null = null
 let opener: HTMLElement | null = null
 let focusAfterDeletion = false
 
 watch(props.controller.completedDeletions, (count, previousCount) => {
   if (count <= previousCount) return
-  completedToastOpen.value = true
-  completedToastTitle.value = 'Backup deleted from Dropbox'
-  completedToastVersion.value += 1
+  completedFeedback.value = 'Backup deleted from Dropbox'
   pendingDelete.value = null
   if (focusAfterDeletion) {
     focusAfterDeletion = false
@@ -184,9 +179,11 @@ watch(props.controller.completedDeletions, (count, previousCount) => {
 
 watch(props.controller.completedDownloads, (count, previousCount) => {
   if (count <= previousCount) return
-  completedToastOpen.value = true
-  completedToastTitle.value = 'Backup downloaded from Dropbox'
-  completedToastVersion.value += 1
+  completedFeedback.value = 'Backup downloaded from Dropbox'
+}, { flush: 'sync' })
+
+watch(restoreProgressTitle, title => {
+  if (title) completedFeedback.value = ''
 }, { flush: 'sync' })
 
 function activateFrom(target: HTMLElement | null): void {
@@ -257,8 +254,12 @@ function restoreFocus(event: Event): void {
   })
 }
 
+watch(dialogOpen, open => {
+  if (!open) completedFeedback.value = ''
+}, { flush: 'sync' })
+
 watch(state, (currentState, previousState) => {
-  if (currentState !== 'choosing') completedToastOpen.value = false
+  if (currentState !== 'choosing') completedFeedback.value = ''
   if (previousState === 'deleting' && currentState !== 'deleting') {
     pendingDelete.value = null
     focusAfterDeletion = false
@@ -267,8 +268,11 @@ watch(state, (currentState, previousState) => {
   if (currentState !== 'deleting') pendingDelete.value = null
 })
 
-function onRestoreToastOpenChange(open: boolean): void {
-  if (!open) completedToastOpen.value = false
+function onRestoreFeedbackOpenChange(open: boolean): void {
+  if (open || restoreProgressTitle.value) return
+  const restoreListFocus = feedbackAlert.value?.contains(document.activeElement) ?? false
+  completedFeedback.value = ''
+  if (restoreListFocus) void nextTick(() => backupListFocusTarget.value?.focus())
 }
 
 defineExpose({ activateFrom })
