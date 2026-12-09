@@ -392,7 +392,7 @@ import { useEditorCommands } from '../composables/editor-workflows/editor-comman
 import type { EntityContextTarget } from '../composables/editor-workflows/publication-types'
 import { publicationPresentation, publicationStatus } from '../utils/publication-presentation'
 import HierarchyActionsButton from './HierarchyActionsButton.vue'
-import type { TreeItemSelectEvent, TreeItemToggleEvent } from 'reka-ui'
+import type { TreeProps } from '@nuxt/ui'
 
 interface HierarchyTreeItemBase {
   key: string
@@ -415,6 +415,9 @@ type HierarchyTreeItem = HierarchyTreeItemBase & (
   | ({ kind: 'object'; row: ObjectHierarchyRow<CatalogueObject> } & HierarchyBranchOwner)
   | ({ kind: 'orbit'; row: OrbitHierarchyRow<CatalogueObject> } & HierarchyBranchOwner)
 )
+
+type HierarchyTreeSelectEvent = Parameters<NonNullable<TreeProps<HierarchyTreeItem[], true>['onSelect']>>[0]
+type HierarchyTreeToggleEvent = Parameters<NonNullable<TreeProps<HierarchyTreeItem[], true>['onToggle']>>[0]
 
 const props = defineProps<{
   workspace: LocalWorkspace
@@ -848,7 +851,7 @@ function updateExpandedHierarchyKeys(keys: string[]): void {
   expandedHierarchyKeys.value = [...expanded]
 }
 
-function selectHierarchyItem(event: TreeItemSelectEvent<HierarchyTreeItem>, item: HierarchyTreeItem): void {
+function selectHierarchyItem(event: HierarchyTreeSelectEvent, item: HierarchyTreeItem): void {
   event.preventDefault()
   if (props.continuousMap) {
     if (item.kind === 'system') {
@@ -989,7 +992,7 @@ function openRouteContextMenuFromKeyboard(event: KeyboardEvent, routeId: string)
   openEntityMenu(event, routeTarget(routeId), opener, { x: bounds.left, y: bounds.bottom })
 }
 
-function toggleHierarchyItem(event: TreeItemToggleEvent<HierarchyTreeItem>): void {
+function toggleHierarchyItem(event: HierarchyTreeToggleEvent): void {
   if (event.detail.originalEvent.type === 'click') event.preventDefault()
 }
 

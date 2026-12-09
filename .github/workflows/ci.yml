@@ -82,7 +82,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        playwright_version: ['1.64.0']
+        playwright_version: ['1.65.2']
     container:
       image: mcr.microsoft.com/playwright:v${{ matrix.playwright_version }}-noble
       options: --init --ipc=host
@@ -102,11 +102,14 @@ jobs:
       - name: Set up Node.js
         uses: actions/setup-node@v7
         with:
-          node-version: 24
+          node-version-file: .nvmrc
           cache: npm
 
+      - name: Set up npm
+        run: npm install --global npm@12.2.3 --no-audit --no-fund
+
       - name: Install dependencies
-        run: npm ci
+        run: npm ci --no-audit --no-fund
 
       - name: Verify Playwright image and package versions match
         run: |
@@ -120,6 +123,9 @@ jobs:
 
       - name: Typecheck
         run: npm run typecheck
+
+      - name: Typecheck native core
+        run: npm run typecheck:native-core
 
       - name: Build
         run: npm run build
@@ -186,7 +192,7 @@ jobs:
       - name: Set up Node.js
         uses: actions/setup-node@v7
         with:
-          node-version: 24
+          node-version-file: .nvmrc
 
       - name: Resolve successful Vercel Preview for the exact PR head
         id: preview
@@ -210,7 +216,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        playwright_version: ['1.64.0']
+        playwright_version: ['1.65.2']
     container:
       image: mcr.microsoft.com/playwright:v${{ matrix.playwright_version }}-noble
       options: --init --ipc=host
@@ -230,11 +236,14 @@ jobs:
       - name: Set up Node.js
         uses: actions/setup-node@v7
         with:
-          node-version: 24
+          node-version-file: .nvmrc
           cache: npm
 
+      - name: Set up npm
+        run: npm install --global npm@12.2.3 --no-audit --no-fund
+
       - name: Install dependencies
-        run: npm ci
+        run: npm ci --no-audit --no-fund
 
       - name: Run the browser smoke cases on the preview
         if: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository }}
@@ -281,7 +290,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        playwright_version: ['1.64.0']
+        playwright_version: ['1.65.2']
         shard: [1, 2]
     container:
       image: mcr.microsoft.com/playwright:v${{ matrix.playwright_version }}-noble
@@ -302,11 +311,14 @@ jobs:
       - name: Set up Node.js
         uses: actions/setup-node@v7
         with:
-          node-version: 24
+          node-version-file: .nvmrc
           cache: npm
 
+      - name: Set up npm
+        run: npm install --global npm@12.2.3 --no-audit --no-fund
+
       - name: Install dependencies
-        run: npm ci
+        run: npm ci --no-audit --no-fund
 
       - name: Verify Playwright image and package versions match
         run: |
@@ -346,7 +358,7 @@ jobs:
           retention-days: 7
 
   quality:
-    name: quality (1.64.0)
+    name: quality (1.65.2)
     if: always()
     needs: [verification-mode, checks, docs-check, resolve-preview, browser-smoke, browser-e2e]
     runs-on: ubuntu-latest

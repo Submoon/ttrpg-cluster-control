@@ -13,18 +13,12 @@
     <template #content-top="{ sub }">
       <span v-if="!sub" :ref="captureMenuContent" class="hidden" aria-hidden="true" />
     </template>
-    <template #empty>
-      <p class="m-0 px-2 py-1 text-start">No matching discoveries.</p>
-      <DropdownMenuItem as-child @select="emit('stage-discovery', { kind: 'new' })">
-        <UButton block color="neutral" variant="ghost" icon="i-lucide-plus" class="justify-start">New discovery…</UButton>
-      </DropdownMenuItem>
-    </template>
   </UDropdownMenu>
 </template>
 
 <script setup lang="ts">
-import { computed, nextTick, shallowRef, watch } from 'vue'
-import { DropdownMenuItem } from 'reka-ui'
+import { computed, nextTick, ref, shallowRef, watch } from 'vue'
+import { useFilter } from '@nuxt/ui/composables'
 import type { PublicationMode } from '../domain/workspace'
 import type { DiscoveryMenuDestination, PublicationMenuView } from '../composables/editor-workflows/publication-types'
 import { useDialogCloseFocusBarrier } from '../composables/useDialogCloseFocusBarrier'
@@ -60,6 +54,41 @@ const emit = defineEmits<{
 
 const menuRequest = computed(() => props.request ?? props.clipboardRequest ?? null)
 const closeFocus = useDialogCloseFocusBarrier(computed(() => menuRequest.value !== null))
+const { filter: filterDiscoveries } = useFilter()
+const discoveryQuery = ref('')
+const matchingDiscoveries = computed(() => filterDiscoveries([...props.discoveries].reverse(), discoveryQuery.value, ['name']))
+let discoveryFilterInput: HTMLInputElement | null = null
+let resetDiscoveryInputOnFocus = true
+
+function onDiscoveryFilterInput(event: Event): void {
+  if (!(event.target instanceof HTMLInputElement)) return
+  discoveryFilterInput = event.target
+  discoveryQuery.value = event.target.value
+}
+
+function onDiscoveryFilterKeydown(event: KeyboardEvent): void {
+  // Nuxt UI clears its filter model on Escape without emitting a native input event.
+  if (event.key === 'Escape' && !event.isComposing) discoveryQuery.value = ''
+}
+
+function onDiscoveryFilterFocus(event: FocusEvent): void {
+  if (!(event.target instanceof HTMLInputElement)) return
+  discoveryFilterInput = event.target
+  if (!resetDiscoveryInputOnFocus) return
+  resetDiscoveryInputOnFocus = false
+  discoveryFilterInput.value = ''
+  discoveryFilterInput.dispatchEvent(new Event('input', { bubbles: true }))
+}
+
+function resetDiscoveryFilter(): void {
+  discoveryQuery.value = ''
+  resetDiscoveryInputOnFocus = true
+  // Nuxt UI owns the nested input model; use its native input event to reset it on reopening.
+  if (!discoveryFilterInput?.isConnected) return
+  resetDiscoveryInputOnFocus = false
+  discoveryFilterInput.value = ''
+  discoveryFilterInput.dispatchEvent(new Event('input', { bubbles: true }))
+}
 
 defineExpose({ whenClosingFocusSettled: closeFocus.whenClosingFocusSettled })
 
@@ -98,6 +127,7 @@ function captureMenuContent(value: unknown): void {
 }
 
 watch(menuRequest, (request) => {
+  resetDiscoveryFilter()
   const content = contentAnchor.value?.closest('[role="menu"]')
   if (request && content) rememberContent(content, request)
 }, { flush: 'sync' })
@@ -153,20 +183,28 @@ const publicationItems = computed(() => [
     label: 'Add to discovery',
     icon: 'i-lucide-list-plus',
     disabled: props.busy,
-    content: { prioritizePosition: true, collisionPadding: 8 },
-    filter: props.discoveries.length > 0 && { placeholder: 'Filter discoveries…', icon: 'i-lucide-search' },
-    filterFields: ['label'],
+    content: { prioritizePosition: true, collisionPadding: 8, onOpenAutoFocus: resetDiscoveryFilter },
+    filter: props.discoveries.length > 0 && {
+      placeholder: 'Filter discoveries…',
+      icon: 'i-lucide-search',
+      onInput: onDiscoveryFilterInput,
+      onKeydown: onDiscoveryFilterKeydown,
+      onFocus: onDiscoveryFilterFocus,
+    },
+    ignoreFilter: true,
     children: [
       [{
         label: 'New discovery…',
         icon: 'i-lucide-plus',
         onSelect: () => emit('stage-discovery', { kind: 'new' }),
       }],
-      props.discoveries.map(discovery => ({
-        label: discovery.name,
-        icon: 'i-lucide-list',
-        onSelect: () => emit('stage-discovery', { kind: 'existing', id: discovery.id }),
-      })).reverse(),
+      matchingDiscoveries.value.length
+        ? matchingDiscoveries.value.map(discovery => ({
+            label: discovery.name,
+            icon: 'i-lucide-list',
+            onSelect: () => emit('stage-discovery', { kind: 'existing', id: discovery.id }),
+          }))
+        : discoveryQuery.value ? [{ type: 'label' as const, label: 'No matching discoveries.' }] : [],
     ],
   }] : []),
 ])
