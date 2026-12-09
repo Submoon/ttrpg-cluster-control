@@ -1,0 +1,4 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "installCommand": "npm exec --yes --package=npm@12.2.3 -- npm ci --no-audit --no-fund"
+}

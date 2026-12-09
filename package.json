@@ -1,11 +1,16 @@
 {
   "name": "ttrpg-cluster-control",
   "type": "module",
+  "packageManager": "npm@12.2.3",
+  "engines": {
+    "node": ">=26.14.0 <27"
+  },
   "scripts": {
     "dev": "npx nuxt dev",
     "build": "npx nuxt build",
     "preview": "npx nuxt preview",
     "typecheck": "npx nuxt typecheck",
+    "typecheck:native-core": "node node_modules/typescript-native/bin/tsc --project tsconfig.native-core.json",
     "test": "npx playwright test",
     "test:pure": "node scripts/playwright-pure.mjs",
     "test:local": "node scripts/local-test.mjs",
@@ -15,28 +20,41 @@
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
-    "@playwright/test": "^1.64.0",
-    "@tailwindcss/vite": "^4.3.3",
+    "@playwright/test": "^1.65.2",
+    "@tailwindcss/vite": "^4.3.5",
     "@types/d3": "^7.4.3",
-    "@types/node": "^24.19.2",
-    "eslint": "^10.13.0",
-    "eslint-plugin-vue": "^10.11.1",
-    "fflate": "0.8.3",
-    "globals": "^17.13.0",
-    "nuxt": "^4.6.0",
-    "tailwindcss": "^4.3.3",
+    "@types/node": "^26.6.11",
+    "eslint": "^10.16.0",
+    "eslint-plugin-vue": "^10.13.0",
+    "fflate": "0.8.4",
+    "globals": "^17.15.0",
+    "nuxt": "^4.7.1",
+    "tailwindcss": "^4.3.5",
     "typescript": "^6.0.3",
-    "typescript-eslint": "^8.72.0",
-    "vue-eslint-parser": "^10.4.1",
-    "vue-tsc": "^3.3.12"
+    "typescript-eslint": "^8.75.0",
+    "typescript-native": "npm:typescript@7.0.2",
+    "vue-eslint-parser": "^10.5.1",
+    "vue-tsc": "^3.4.1"
   },
   "dependencies": {
-    "@iconify-json/lucide": "^1.2.145",
-    "@nuxt/ui": "^4.12.2",
+    "@iconify-json/lucide": "^1.2.165",
+    "@nuxt/ui": "^4.13.1",
     "@pinia/nuxt": "^1.0.3",
     "@vue/devtools-api": "^8.2.1",
-    "d3": "^7.9.0",
+    "d3": "^7.9.2",
     "pinia": "^4.1.0",
-    "reka-ui": "2.11.0"
+    "reka-ui": "2.12.0"
+  },
+  "overrides": {
+    "@nuxt/ui": {
+      "reka-ui": "$reka-ui"
+    },
+    "readdir-glob@3.0.0": {
+      "minimatch": "11.0.11"
+    }
+  },
+  "allowScripts": {
+    "esbuild@0.28.2": true,
+    "vue-demi@0.14.10": true
   }
 }

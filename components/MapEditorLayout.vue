@@ -75,7 +75,10 @@
 </template>
 
 <script setup lang="ts">
-/** Keeps both editor trees mounted while switching between full-board overlays and exclusive compact panels. */
+/**
+ * Keeps both editor trees mounted across desktop and compact layouts. FocusScope adds compact
+ * keyboard containment without moving those trees into a modal that would hide or remount them.
+ */
 import { nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { FocusScope } from 'reka-ui'
 import type { WorkspacePanel } from '../composables/editor-workflows/types'

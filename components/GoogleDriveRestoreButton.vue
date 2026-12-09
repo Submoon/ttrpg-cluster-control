@@ -46,7 +46,7 @@
         Forget Google Drive account
       </UButton>
     </template>
-    <p v-if="message" class="m-0 basis-full text-sm" role="status" aria-live="polite">{{ message }}</p>
+    <p v-if="message && !dialogOpen" class="m-0 basis-full text-sm" role="status" aria-live="polite">{{ message }}</p>
 
     <UModal
       v-model:open="dialogOpen"
@@ -60,7 +60,20 @@
       <template #body>
         <div class="grid gap-3">
           <p class="m-0 text-sm text-muted">{{ retentionMessage }}</p>
-          <p class="sr-only" role="status" aria-live="polite" aria-atomic="true">{{ restoreToastTitle }}</p>
+          <div v-if="restoreFeedbackTitle" ref="feedbackAlert" class="w-full">
+            <UAlert
+              role="status"
+              aria-live="polite"
+              aria-atomic="true"
+              :title="restoreFeedbackTitle"
+              :close="!restoreProgressTitle"
+              :color="restoreProgressTitle ? 'neutral' : 'success'"
+              variant="subtle"
+              :icon="restoreProgressTitle ? 'i-lucide-loader-circle' : 'i-lucide-check'"
+              :ui="restoreFeedbackUi"
+              @update:open="onRestoreFeedbackOpenChange"
+            />
+          </div>
           <UAlert
             v-if="selectionError"
             color="error"
@@ -147,28 +160,6 @@
       </template>
       <template #footer>
         <div class="grid w-full gap-3">
-          <ToastProvider label="Google Drive restore updates" :duration="5000" :disable-swipe="true">
-            <ToastViewport
-              :hotkey="[]"
-              :class="restoreToastTitle ? 'grid w-full list-none gap-2 p-0' : 'w-full list-none p-0'"
-              label="Google Drive restore notifications"
-            >
-              <UToast
-                v-if="restoreToastTitle"
-                :key="restoreToastKey"
-                :open="true"
-                :title="restoreToastTitle"
-                :duration="restoreProgressTitle ? 0 : undefined"
-                :close="!restoreProgressTitle"
-                :progress="!restoreProgressTitle"
-                :color="restoreProgressTitle ? 'neutral' : 'success'"
-                :icon="restoreProgressTitle ? 'i-lucide-loader-circle' : 'i-lucide-check'"
-                :ui="restoreToastUi"
-                class="w-full"
-                @update:open="onRestoreToastOpenChange"
-              />
-            </ToastViewport>
-          </ToastProvider>
           <div class="flex w-full justify-end">
             <UButton color="neutral" variant="ghost" :disabled="state === 'deleting'" @click="cancelRestore">Cancel</UButton>
           </div>
@@ -180,7 +171,6 @@
 
 <script setup lang="ts">
 import { computed, nextTick, ref, useTemplateRef, watch } from 'vue'
-import { ToastProvider, ToastViewport } from 'reka-ui'
 import type { GoogleDriveRestoreController, GoogleDriveRestoreState } from '../composables/useGoogleDriveRestore'
 import type { useGoogleDriveSignIn } from '../composables/useGoogleDriveSignIn'
 import { createDialogFocusTarget, restoreDialogFocus } from '../utils/dialog-focus'
@@ -225,14 +215,9 @@ const restoreProgressTitles: Record<GoogleDriveRestoreState, string> = {
   refreshing: 'Refreshing Google Drive backups…',
 }
 const restoreProgressTitle = computed(() => restoreProgressTitles[state.value])
-const completedToastOpen = ref(false)
-const completedToastTitle = ref('')
-const completedToastVersion = ref(0)
-const restoreToastTitle = computed(() => restoreProgressTitle.value || (completedToastOpen.value ? completedToastTitle.value : ''))
-const restoreToastKey = computed(() => restoreProgressTitle.value
-  ? `progress:${restoreProgressTitle.value}`
-  : `completed:${completedToastVersion.value}`)
-const restoreToastUi = computed(() => ({ icon: restoreProgressTitle.value ? 'motion-safe:animate-spin' : undefined }))
+const completedFeedback = ref('')
+const restoreFeedbackTitle = computed(() => restoreProgressTitle.value || completedFeedback.value)
+const restoreFeedbackUi = computed(() => ({ icon: restoreProgressTitle.value ? 'motion-safe:animate-spin' : undefined }))
 const retentionMessage = `This app keeps the ${GOOGLE_DRIVE_BACKUP_LIMIT} newest dated Google Drive backups across all Jump Clusters in this account. After a new backup is saved, it permanently deletes older backups.`
 const triggerClass = computed(() => props.surface === 'welcome'
   ? 'secondary-button launch-action'
@@ -242,6 +227,7 @@ const dialogOpen = computed({
   get: () => props.controller.dialogOpen.value,
   set: open => { if (!open) cancelRestore() },
 })
+const feedbackAlert = useTemplateRef<HTMLElement>('feedbackAlert')
 const restoreTrigger = useTemplateRef('restoreTrigger')
 const forgetTrigger = useTemplateRef('forgetTrigger')
 const backupListFocusTarget = useTemplateRef<HTMLElement>('backupListFocusTarget')
@@ -252,16 +238,12 @@ let opener: HTMLElement | null = null
 
 watch(props.controller.completedDownloads, (count, previousCount) => {
   if (count <= previousCount) return
-  completedToastOpen.value = true
-  completedToastTitle.value = 'Backup downloaded from Google Drive'
-  completedToastVersion.value += 1
+  completedFeedback.value = 'Backup downloaded from Google Drive'
 }, { flush: 'sync' })
 
 watch(props.controller.completedDeletions, (count, previousCount) => {
   if (count <= previousCount) return
-  completedToastOpen.value = true
-  completedToastTitle.value = 'Backup deleted from Google Drive'
-  completedToastVersion.value += 1
+  completedFeedback.value = 'Backup deleted from Google Drive'
   deleteConfirmationId.value = null
   if (focusAfterDeletion) {
     focusAfterDeletion = false
@@ -270,8 +252,12 @@ watch(props.controller.completedDeletions, (count, previousCount) => {
 }, { flush: 'sync' })
 
 watch(restoreProgressTitle, title => {
-  if (title) completedToastOpen.value = false
-})
+  if (title) completedFeedback.value = ''
+}, { flush: 'sync' })
+
+watch(dialogOpen, open => {
+  if (!open) completedFeedback.value = ''
+}, { flush: 'sync' })
 
 watch(state, currentState => {
   if (currentState !== 'choosing') deleteConfirmationId.value = null
@@ -348,8 +334,11 @@ function cancelRestore(): void {
   props.controller.cancel()
 }
 
-function onRestoreToastOpenChange(open: boolean): void {
-  if (!open && !restoreProgressTitle.value) completedToastOpen.value = false
+function onRestoreFeedbackOpenChange(open: boolean): void {
+  if (open || restoreProgressTitle.value) return
+  const restoreListFocus = feedbackAlert.value?.contains(document.activeElement) ?? false
+  completedFeedback.value = ''
+  if (restoreListFocus) void nextTick(() => backupListFocusTarget.value?.focus())
 }
 
 function restoreFocus(event: Event): void {
