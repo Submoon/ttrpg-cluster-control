@@ -48,8 +48,9 @@
                 variant="link"
                 :items="contents"
                 :external-icon="false"
+                @vue:mounted="restoreContentsFocus"
                 :class="props.isCompactViewport ? 'mt-2 max-h-[45dvh] overflow-y-auto' : undefined"
-                :ui="props.isCompactViewport ? { link: 'min-h-11' } : undefined"
+                :ui="{ link: props.isCompactViewport ? 'min-h-11' : undefined, linkLabel: 'whitespace-normal' }"
               />
             </template>
           </UCollapsible>
@@ -63,68 +64,115 @@
           aria-label="Map editor help guide"
         >
           <div class="grid gap-6">
+            <section class="grid gap-2" aria-labelledby="map-help-start">
+              <h3 id="map-help-start" class="m-0 text-base font-semibold" tabindex="-1">{{ sectionTitles.start }}</h3>
+              <ul class="m-0 grid list-disc gap-1.5 pl-5">
+                <li>On your first visit, enter a Jump Cluster name and a First Zone name, then choose <strong>Create local workspace</strong>. The first Zone starts empty.</li>
+                <li>Your current Cluster is saved in this browser. Return here in the same browser to continue. Clearing this site's browser data can remove the local workspace.</li>
+              </ul>
+            </section>
+
             <section class="grid gap-2" aria-labelledby="map-help-navigation">
               <h3 id="map-help-navigation" class="m-0 text-base font-semibold" tabindex="-1">{{ sectionTitles.navigation }}</h3>
               <ul class="m-0 grid list-disc gap-1.5 pl-5">
                 <li>Scroll or pinch to zoom between the Jump Cluster and Zone detail. Drag empty map space with one finger to pan, or right-drag with a mouse. Use <strong>Fit map</strong> to see the whole Cluster.</li>
-                <li>Use <strong>Center selected target</strong> to frame the inspected Zone, object, Orbit, or Jump Route.</li>
-                <li>Choose <strong>Select</strong> and click an item. Open <strong>Inspect</strong> if its details are hidden.</li>
-                <li>Browse <strong>Hierarchy</strong> by Zone or Jump Route. Type an object name in <strong>Search</strong> and select a result to locate it on the map.</li>
-                <li>Use map filters to dim objects outside your criteria. Use Search filters to narrow the list of results by Type, visibility, or Field value.</li>
+                <li>Use <strong>Hierarchy</strong> to browse Zones, Jump Routes, objects, and Orbits. Select an item and open <strong>Inspect</strong> to see its details.</li>
+                <li>Type a name in <strong>Search</strong> and select a result to locate it. Map filters dim items on the map; Search filters narrow results. Their type, visibility, and Field criteria are separate.</li>
+                <li>On a small screen, use Hierarchy and Inspect to open their panels. Closing a panel preserves its draft. Right-click a map or Hierarchy item with a mouse to open its menu.</li>
               </ul>
             </section>
 
             <section class="grid gap-2" aria-labelledby="map-help-objects">
               <h3 id="map-help-objects" class="m-0 text-base font-semibold" tabindex="-1">{{ sectionTitles.objects }}</h3>
+              <h4 class="m-0 text-sm font-medium">Create and edit</h4>
               <ul class="m-0 grid list-disc gap-1.5 pl-5">
-                <li>Choose <strong>Add</strong>, then an object type. Click inside a Zone, on an Orbit, or on a Jump Route. Choose the owning Zone if prompted. Keep clicking to add more of the same type, then choose <strong>Quit Add</strong>.</li>
-                <li>Use <strong>Add Orbit</strong> and click an object to host the ring, or click empty space in a Zone to give it an unoccupied center. In <strong>Move</strong>, drag an unoccupied center onto an object to attach it.</li>
-                <li>In <strong>Inspect</strong>, choose <strong>Edit</strong> to change an object's details and <strong>Apply changes</strong> to save them.</li>
-                <li>Choose <strong>Move</strong> and drag an object. The ghost shows where the object and its hosted branch would land. Drag onto another Zone or a route to transfer the branch, then confirm the placement review if shown. Outside a valid target, an existing object stays on its current route or within its Zone's allowed bounds.</li>
-                <li>In <strong>Select</strong>, Shift-click to add or remove objects from the selection. Right-click a selected object, choose <strong>Move selection</strong>, then drag one of the selected objects.</li>
-                <li>In <strong>Move</strong>, select a Zone and choose <strong>Move selected Zone on map</strong>. Pick a location and choose <strong>Confirm move</strong>.</li>
+                <li>Choose <strong>Add → Add Zone</strong> and click clear Cluster space outside existing Zone frames and names. New Zones start as <strong>Revealed</strong>.</li>
+                <li>Choose <strong>Add</strong> and an object type, then click in a Zone, on an Orbit, or on a Jump Route. Choose an owning Zone if asked. Add mode stays active until you choose <strong>Quit Add</strong>. New objects start at <strong>Known type</strong>.</li>
+                <li>Choose <strong>Add Orbit</strong>, then click an object to host it or clear space in a Zone for an unoccupied center. In Inspect, choose <strong>Edit</strong>, then <strong>Apply changes</strong> or <strong>Discard changes</strong> to complete an object edit.</li>
               </ul>
+              <h4 class="m-0 text-sm font-medium">Move and resize</h4>
+              <ul class="m-0 grid list-disc gap-1.5 pl-5">
+                <li>In <strong>Move</strong>, drag an object within its Zone, to another Zone, or onto a route. Follow the placement review when one appears.</li>
+                <li>On the Cluster map, select a Zone to show its resize handles; drag the Zone name to move it. <strong>Move selected Zone on map</strong> remains available in Move mode.</li>
+                <li>In <strong>Select</strong>, Shift-, Ctrl-, or Cmd-click objects to toggle group membership. Drag a rectangle from empty space to select a group, or long-press objects on touch to toggle them. In Select or Move, drag a selected object to move the group, including across Zones.</li>
+                <li>Select an Orbit to show its editing handles. Drag the appropriate handle to resize or rotate it. In Move, drag an unoccupied Orbit center onto an object to attach it.</li>
+              </ul>
+              <h4 class="m-0 text-sm font-medium">Preview orbital motion</h4>
+              <p>Choose <strong>Play orbital animation</strong> at the bottom of the Warden map, player preview, or reader. Use the speed selector to change playback speed. Shorter Orbits complete a lap sooner. Warden playback restores saved positions when you begin editing, dragging, resizing, or adding. Enable <strong>Static</strong> in an object's Inspector to keep its position on its Orbit.</p>
             </section>
 
             <section class="grid gap-2" aria-labelledby="map-help-routes">
               <h3 id="map-help-routes" class="m-0 text-base font-semibold" tabindex="-1">{{ sectionTitles.routes }}</h3>
               <ul class="m-0 grid list-disc gap-1.5 pl-5">
-                <li>Use <strong>Connect Zones</strong> to choose the two ends of a Jump Route. You can select a local Jump Point as the endpoint in either Zone or use an unknown exit for the destination.</li>
-                <li>For example, drag an existing vessel from a Zone onto the route in <strong>Move</strong>, or choose <strong>Place on Jump Route…</strong> in <strong>Inspect</strong>. The vessel keeps its identity and hosted branch.</li>
-                <li>Drag the object along the route or edit its <strong>Route position (%)</strong>. The position changes when you move it, so routes can also hold stationary obstacles. Use <strong>Detach…</strong> to place it in a Zone.</li>
-                <li>Review the objects listed before confirming the deletion of a Jump Route. Deleting it also removes the objects and branches it carries.</li>
+                <li>Choose <strong>Add → Add Jump Route</strong>, then the two endpoint Zones; local Jump Points are optional. An unknown exit can be the destination. New routes start <strong>Shared</strong>; review their visibility before sharing.</li>
+                <li>In <strong>Move</strong>, drag an object onto a route, or choose <strong>Place on Jump Route…</strong> in Inspect. The object keeps its identity and hosted branch. Use <strong>Detach…</strong> to place it back in a Zone.</li>
+                <li>Change a route object's <strong>Route position (%)</strong> to move it along the route. Before deleting a route, review the objects and branches that will be removed with it.</li>
+              </ul>
+            </section>
+
+            <section class="grid gap-2" aria-labelledby="map-help-annotations">
+              <h3 id="map-help-annotations" class="m-0 text-base font-semibold" tabindex="-1">{{ sectionTitles.annotations }}</h3>
+              <ul class="m-0 grid list-disc gap-1.5 pl-5">
+                <li>Choose <strong>Annotations</strong> in the dock, then <strong>Add</strong> to draw a shape or place text. Close a polygon by selecting its first vertex again, or choose <strong>Finish polygon</strong>.</li>
+                <li>Choose <strong>Edit</strong> in Inspect for the selected annotation. Select a vertex to drag it or move it with arrow keys; click an edge to insert a vertex. Use <strong>Remove vertex</strong> or Delete when the shape has enough vertices left. Edited rectangles become polygons and lines become polylines.</li>
+                <li>In Select, use Shift-, Ctrl-, or Cmd-click, an empty-space rectangle, or touch long-press to select annotations. Drag a selected mark to move the group; Move can also drag an unselected mark. Use the context menu to set <strong>Private</strong> or <strong>Shared</strong>. Shared Zone annotations also require a Revealed Zone.</li>
               </ul>
             </section>
 
             <section class="grid gap-2" aria-labelledby="map-help-sharing">
               <h3 id="map-help-sharing" class="m-0 text-base font-semibold" tabindex="-1">{{ sectionTitles.sharing }}</h3>
+              <h4 class="m-0 text-sm font-medium">Choose what players can see</h4>
               <ul class="m-0 grid list-disc gap-1.5 pl-5">
-                <li>Right-click a map item and choose <strong>Change Visibility</strong>. <strong>Hidden</strong> hides a location unless it is needed as an anonymous Orbit host. <strong>Unknown presence</strong> shows a marker. <strong>Known type</strong> also shows the type. <strong>Revealed</strong> shows the name.</li>
-                <li>Players can open a <strong>Revealed</strong> Zone. Objects inside follow their own visibility settings.</li>
-                <li>A <strong>Shared</strong> Jump Route appears when at least one endpoint Zone is visible. Hidden Zones are anonymized and logical Jump Point names stay private. An independently visible object can appear without revealing its private route.</li>
-                <li>Choose <strong>Map files → Share with players → Preview player view</strong>. For example, reveal a station, add an entry in its player notes, and share a Field. The preview shows that information while the station's Warden notes stay private.</li>
-                <li>Choose <strong>Play orbital animation</strong> at the bottom of the Warden map, player preview, or shared player map. Use the speed selector beside Play to slow down or speed up from <strong>1×</strong>. Objects on shorter Orbits complete a lap sooner. On the Warden map, playback continues while you browse and restores saved positions when you begin an edit, drag, resize, or addition. Enable <strong>Static</strong> in the object inspector to keep an object at its saved position relative to its Orbit.</li>
+                <li>Right-click a map or Hierarchy item and choose <strong>Change Visibility</strong>, or use the visibility buttons in <strong>Inspect</strong>. <strong>Hidden</strong> withholds it; <strong>Unknown presence</strong> shows an anonymous marker; <strong>Known type</strong> shows its type; <strong>Revealed</strong> shows its name and, for an object, its player text.</li>
+                <li>A Zone's map contents are available only when that Zone is <strong>Revealed</strong>. Inside it, each object's own visibility setting applies. A Hidden object may still appear as an unnamed Orbit host when a visible Orbit occupant depends on it.</li>
+                <li>A Shared Jump Route appears when at least one endpoint Zone is visible; a Hidden endpoint stays anonymous, and a route with two Hidden endpoints stays withheld. An independently visible route branch can appear without sharing its route.</li>
+                <li><strong>Player text</strong> is public only for a Revealed object. <strong>GM notes</strong> are private and are never included in player views.</li>
+                <li>In <strong>Settings → Fields</strong>, enable <strong>Share with players</strong> for a native or custom definition. Use <strong>Hide this value from players</strong> on an object to mask its value.</li>
+                <li>From an item context menu, use <strong>Add to discovery</strong> to plan visibility changes. Open <strong>Map files → Share with players → Prepared discoveries</strong>, choose <strong>Review player result</strong>, then <strong>Apply discovery</strong> when ready. The review identifies objects still withheld by a Zone and routes withheld by hidden endpoints.</li>
+              </ul>
+              <h4 class="m-0 text-sm font-medium">Preview or share</h4>
+              <ul class="m-0 grid list-disc gap-1.5 pl-5">
+                <li>Use <strong>Map files → Share with players → Preview player view</strong> to check committed public content. <strong>Player presentation → Start presentation</strong> opens a separate window that follows applied public changes; its framing commands direct the player view.</li>
+                <li>Under <strong>Map files → Share with players</strong>, <strong>Generate player link</strong> creates an immutable snapshot. Anyone with the link can read and copy its shared data; there is no way to revoke a link. Later Warden edits do not change a link already created.</li>
+                <li>The complete URL is limited to 8,192 UTF-8 bytes; messengers may accept less. If a link is too large or compression is unavailable, choose <strong>Export player JSON</strong>. <strong>Open player reader</strong> opens <strong>/player</strong>, where recipients choose <strong>Open player JSON</strong>. Reloading a link restores its snapshot; reloading a file tab requires reopening the file. The hosted app is still needed.</li>
+              </ul>
+              <p>New Zones start <strong>Revealed</strong> and new objects <strong>Known type</strong>. Review the preview before distributing a link or file. Public documents exclude GM notes and private Fields; private backups and Warden images can include secrets.</p>
+            </section>
+
+            <section class="grid gap-2" aria-labelledby="map-help-files">
+              <h3 id="map-help-files" class="m-0 text-base font-semibold" tabindex="-1">{{ sectionTitles.files }}</h3>
+              <ul class="m-0 grid list-disc gap-1.5 pl-5">
+                <li>Under <strong>Map files → Download or back up</strong>, choose <strong>Download private Jump Cluster JSON</strong> for a complete editable backup. It contains private Warden notes.</li>
+                <li>Under <strong>Map files → Import or restore</strong>, <strong>Restore Jump Cluster from JSON</strong> replaces the active Cluster after review. <strong>Add a Zone from JSON</strong> adds an independent Zone copy instead.</li>
+                <li>If startup offers <strong>Restore last valid backup</strong>, it restores one local recovery copy, not an archive of past versions. If saving fails, use the offered retry or JSON recovery action. Download an independent backup regularly; images are not editable backups.</li>
+                <li>Under <strong>Export an image</strong>, choose Warden or Player PNG/SVG. Warden images include private content; Player images include only player-visible content. Warden exports can cover the Cluster, current view, or one Zone.</li>
+                <li>The local workspace and recovery copy live in this browser. Optional Google Drive and Dropbox backups require provider setup and sign-in; retention targets the ten newest dated backups per provider account across Clusters. Follow cleanup warnings and retain independent JSON copies for longer retention. These backups do not automatically synchronize browsers.</li>
+              </ul>
+            </section>
+
+            <section class="grid gap-2" aria-labelledby="map-help-sessions">
+              <h3 id="map-help-sessions" class="m-0 text-base font-semibold" tabindex="-1">{{ sectionTitles.sessions }}</h3>
+              <ul class="m-0 grid list-disc gap-1.5 pl-5">
+                <li>Open <strong>Encounter table</strong> from a Zone, object, or Jump Route in Inspect. Create a table, add entries, and assign d100 ranges to enable random draws; you can also choose an entry directly.</li>
+                <li>Recorded results appear in the session journal, including manual choices and random rolls. Open <strong>Encounter journal</strong> from the toolbar for session results. Reloading or replacing the workspace clears the journal; saved tables stay in private backups.</li>
               </ul>
             </section>
 
             <section class="grid gap-2" aria-labelledby="map-help-settings">
               <h3 id="map-help-settings" class="m-0 text-base font-semibold" tabindex="-1">{{ sectionTitles.settings }}</h3>
               <ul class="m-0 grid list-disc gap-1.5 pl-5">
-                <li>In <strong>Settings → Display</strong>, adjust the minimum zoom for details, label density, and map animations. When opening the map, you can fit it or resume the last view.</li>
-                <li>In <strong>Settings → Fields</strong>, review native Fields or add custom Fields. Set their values on objects and use those values as filter criteria.</li>
+                <li>In <strong>Settings → Display</strong>, adjust minimum detail zoom, label density, map animation, and whether the map fits or resumes its last view when opened. These preferences and the remembered camera are stored separately from map backups.</li>
+                <li>In <strong>Settings → Fields</strong>, configure native and custom Fields, their choices, and player sharing. Assign Field values in an object's Inspector and use them in map and Search filters.</li>
               </ul>
             </section>
 
-            <section class="grid gap-2" aria-labelledby="map-help-files">
-              <h3 id="map-help-files" class="m-0 text-base font-semibold" tabindex="-1">{{ sectionTitles.files }}</h3>
-              <p>Under <strong>Map files → Export an image</strong>, Warden images can cover the entire Cluster, the current viewport, or one Zone. SVG stays sharp at any size. PNG works as a regular picture. Choose a player export for a public version.</p>
-              <p>Under <strong>Map files → Download or back up</strong>, choose <strong>Download private Jump Cluster JSON</strong>. To recover the Cluster from that file, choose <strong>Import or restore → Restore Jump Cluster from JSON</strong> and review the replacement before confirming. If startup offers a local recovery, choose <strong>Restore last valid backup</strong>.</p>
+            <section class="grid gap-2" aria-labelledby="map-help-shortcuts">
+              <h3 id="map-help-shortcuts" class="m-0 text-base font-semibold" tabindex="-1">{{ sectionTitles.shortcuts }}</h3>
               <ul class="m-0 grid list-disc gap-1.5 pl-5">
-                <li>Focus the map or one of its items, then press O for Objects, N for Annotations, S for Select, M for Move, or A to open Add.</li>
-                <li>Press Ctrl+K on Windows or Linux, or Cmd+K on Mac, to open Search.</li>
-                <li>Use the <strong>Undo</strong> and <strong>Redo</strong> toolbar buttons. Undo with Ctrl+Z or Cmd+Z. Redo with Ctrl+Shift+Z, Cmd+Shift+Z, or Ctrl+Y.</li>
-                <li>Focus the map and use the arrow keys to pan. In Add, press Enter or Space to use the focused mark or the center of the view.</li>
-                <li>Focus a map or Hierarchy item and press Shift+F10 or the Context Menu key to open its menu. Press Delete to remove an eligible selection, or Escape to cancel a gesture or leave Add.</li>
+                <li>Focus the map or a map item: <strong>O</strong> Objects, <strong>N</strong> Annotations, <strong>S</strong> Select, <strong>M</strong> Move, and <strong>A</strong> open Add. Text fields and open menus keep their own keys.</li>
+                <li>Press <strong>Ctrl+K</strong> on Windows or Linux, or <strong>Cmd+K</strong> on Mac, to open Search. Focus the map and use the arrow keys to pan.</li>
+                <li>Use <strong>Undo</strong> and <strong>Redo</strong>, or Ctrl/Cmd+Z and Ctrl/Cmd+Shift+Z. Ctrl+Y also redoes on Windows and Linux. History is cleared when you reopen the workspace and may be unavailable while a draft is open or a save is pending.</li>
+                <li>In Add, press Enter or Space to place on the focused map item or at the view center. Press Shift+F10 or the Context Menu key on a focused map item to open its menu. Press Delete to remove an eligible selection or Escape to cancel a gesture or leave Add.</li>
               </ul>
             </section>
           </div>
@@ -152,12 +200,16 @@ const contentsPanel = useTemplateRef<HTMLDivElement>('contentsPanel')
 const guide = useTemplateRef<HTMLDivElement>('guide')
 const contentsOpen = ref(false)
 const sectionTitles = {
+  start: 'Getting started',
   navigation: 'Navigation',
   objects: 'Objects and Orbits',
   routes: 'Jump Routes',
+  annotations: 'Annotations',
   sharing: 'Player sharing',
+  files: 'Files and recovery',
+  sessions: 'Encounters',
   settings: 'Settings and Fields',
-  files: 'Files and shortcuts',
+  shortcuts: 'History and shortcuts',
 }
 const contents: NavigationMenuItem[] = Object.entries(sectionTitles).map(([section, label]) => ({
   label,
@@ -200,14 +252,38 @@ watch(open, isOpen => {
   else contentsOpen.value = false
 }, { flush: 'sync', immediate: true })
 
-watch(() => props.isCompactViewport, async (compact) => {
+let pendingContentsFocus: { compact: boolean; panel: HTMLDivElement; opener: Element } | null = null
+
+function restoreContentsFocus(): void {
+  const pending = pendingContentsFocus
+  if (!pending || !open.value || props.isCompactViewport !== pending.compact
+    || contentsPanel.value !== pending.panel) return
+  const target = pending.panel.querySelector<HTMLElement>(pending.compact ? 'button' : 'a[href]')
+  if (!target) return
+  const document = pending.panel.ownerDocument
+  const active = document.activeElement
+  const dialog = pending.panel.closest('[role="dialog"]')
+  if (active && active !== pending.opener && active !== target
+    && active !== document.body && active !== dialog) {
+    pendingContentsFocus = null
+    return
+  }
+  target.focus({ preventScroll: true })
+  if (document.activeElement === target) pendingContentsFocus = null
+}
+
+watch([() => props.isCompactViewport, open], async ([compact], _previous, onCleanup) => {
+  pendingContentsFocus = null
   const panel = contentsPanel.value
   const active = panel?.ownerDocument.activeElement
   if (!open.value || !panel || !active || !panel.contains(active)) return
   if (compact ? contentsOpen.value : active.matches('a[href]')) return
+  const pending = { compact, panel, opener: active }
+  pendingContentsFocus = pending
+  onCleanup(() => { if (pendingContentsFocus === pending) pendingContentsFocus = null })
   await nextTick()
-  if (!open.value || props.isCompactViewport !== compact) return
-  panel.querySelector<HTMLElement>(compact ? 'button' : 'a[href]')?.focus({ preventScroll: true })
+  // Collapsible may mount its links in a later flush; its menu mount completes this handoff.
+  if (pendingContentsFocus === pending) restoreContentsFocus()
 })
 
 onBeforeUnmount(() => {

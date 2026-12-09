@@ -13,8 +13,9 @@ type PlayerReadProbe = Window & {
   restorePlayerRead?: () => void
 }
 
-function uploadPlayerJson(input: Locator, name: string, text: string): Promise<void> {
-  return input.setInputFiles({ name, mimeType: 'application/json', buffer: Buffer.from(text) })
+async function uploadPlayerJson(input: Locator, name: string, text: string): Promise<void> {
+  await expect(input).toBeEnabled({ timeout: 30_000 })
+  await input.setInputFiles({ name, mimeType: 'application/json', buffer: Buffer.from(text) })
 }
 
 interface PlayerMarkerAnchorBounds {
