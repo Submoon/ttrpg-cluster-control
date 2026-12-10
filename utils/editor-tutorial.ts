@@ -41,19 +41,22 @@ interface TutorialRun {
   target: TutorialTarget
   startingZoneId: string
   addedZoneId?: string
+  createdRouteId?: string
 }
 
 export interface TutorialInstruction {
   title: string
   description: string
   targets: readonly string[]
+  revealTarget?: boolean
 }
 
 export interface TutorialRouteDraft {
-  fromSystemId: string | null
-  toSystemId: string | null
-  fromPointId: string | null
-  toPointId: string | null
+  destination: 'system' | 'external'
+  fromSystemId: string
+  toSystemId: string
+  fromPointId: string
+  toPointId: string
 }
 
 export const stellarChapters = ['star', 'star-orbit', 'planet', 'planet-orbit', 'moon'] as const
@@ -107,7 +110,8 @@ export function beginTutorial(
   ]
     : guide === 'connect-zones' ? [
       ...(systems.length < 2 ? ['zone'] as const : []), 'jump-point', 'route', 'route-complete',
-    ] : guide === 'annotations' ? ['annotation', 'annotation-complete'] : [guide, 'chapter-complete']
+    ] : guide === 'route' ? ['route', 'route-complete']
+      : guide === 'annotations' ? ['annotation', 'annotation-complete'] : [guide, 'chapter-complete']
   return positionTutorial({ guide, steps, target, startingZoneId: target.zoneId }, workspace, 0)
 }
 
@@ -197,7 +201,7 @@ export function advanceTutorial(run: TutorialRun, workspace: LocalWorkspace): Tu
       && (!target.jumpPointId || (route.fromSystemId === target.zoneId && route.fromPointId === target.jumpPointId)
         || (route.toSystemId === target.zoneId && route.toPointId === target.jumpPointId))
       && matchesPair(route.fromSystemId, route.toSystemId))
-    if (route) return advance()
+    if (route) return { ...advance(), createdRouteId: route.id }
   }
   return run
 }
@@ -206,7 +210,7 @@ const add = '[data-tutorial="add"]'
 const dock = '[aria-label="Workspace navigation"]'
 const placement = '[aria-label="Quit Add and return to Select"]'
 const inspect = '[aria-label="Inspect"]'
-const routeSubmit = 'button[type="submit"][form="route-session-form"]'
+const routeSubmit = '#route-session-form button[type="submit"]'
 
 const paletteTargets = (kind: string, family = 'CelestialBody') => [
   `[data-tutorial-add="${kind}"]`, `[data-tutorial-family="${family}"]`, add, dock,
@@ -279,38 +283,37 @@ export function tutorialInstruction(run: TutorialRun, tool: TutorialTool, routeD
           targets: ['[data-tutorial-add="route"]', add, dock],
         }
       }
-      const inspector = ['.route-draft-resume button', '[aria-label="Inspect"]', add]
-      if (!routeDraft.fromSystemId || !routeDraft.toSystemId) {
-        return {
-          title: tutorialChapters.route,
-          description: 'Select the origin and destination Zones on the map or in Inspect. If the panel is closed, choose Resume Jump Route to reopen it.',
-          targets: [routeDraft.fromSystemId ? '#route-to-system' : '#route-from-system', ...inspector],
-        }
+      const fieldPrompt = (description: string, field: string): TutorialInstruction => ({
+        title: tutorialChapters.route,
+        description,
+        targets: [field, '.route-draft-resume button', inspect],
+        revealTarget: true,
+      })
+      const isTutorialZone = (id: string) => id && (!run.addedZoneId || id === run.startingZoneId || id === run.addedZoneId)
+      if (!isTutorialZone(routeDraft.fromSystemId)) {
+        return fieldPrompt('Choose the departure Zone on the map or under From Zone. Use Resume Jump Route to reopen the form.', '#route-from-system')
+      }
+      if (routeDraft.destination === 'external') {
+        return fieldPrompt('Set Route destination to Known Zone to connect two Zones on the map.', '#route-destination')
+      }
+      if (!isTutorialZone(routeDraft.toSystemId)) {
+        return fieldPrompt('Choose the arrival Zone on the map or under To Zone. Use Resume Jump Route to reopen the form.', '#route-to-system')
       }
       if (!target.jumpPointId) {
-        return {
-          title: tutorialChapters.route,
-          description: 'Choose Create Jump Route to connect the two Zones. If a Zone already has a Jump Point, you can select it in that endpoint’s field.',
-          targets: [routeSubmit, ...inspector],
-        }
+        return fieldPrompt('Choose Create Jump Route to connect the two Zones. You can also attach an existing Jump Point in its Zone’s endpoint field.', routeSubmit)
       }
       const from = routeDraft.fromSystemId === target.zoneId
-      const selectedPoint = from ? routeDraft.fromPointId : routeDraft.toPointId
-      const field = from ? 'From Jump Point' : 'To Jump Point'
       if (!from && routeDraft.toSystemId !== target.zoneId) {
-        return {
-          title: tutorialChapters.route,
-          description: 'Choose the Zone that contains the Jump Point as the origin or destination. Then select the point in that Zone’s endpoint field.',
-          targets: [zone, '#route-from-system', ...inspector],
-        }
+        return fieldPrompt(`Set From Zone to “${zoneName}”, which contains the Jump Point for this tutorial.`, '#route-from-system')
       }
-      return {
-        title: tutorialChapters.route,
-        description: selectedPoint === target.jumpPointId ? 'Confirm the route to finish.'
-          : `In Inspect, choose the point under ${field}. The point belongs to that endpoint Zone.`,
-        targets: [selectedPoint === target.jumpPointId
-          ? routeSubmit : from ? '#route-from-point' : '#route-to-point', ...inspector],
+      const selectedPoint = from ? routeDraft.fromPointId : routeDraft.toPointId
+      if (selectedPoint === target.jumpPointId) {
+        return fieldPrompt('Choose Create Jump Route to save the route with this Jump Point.', routeSubmit)
       }
+      return fieldPrompt(
+        `Choose the Jump Point under ${from ? 'From Jump Point' : 'To Jump Point'}. It belongs to “${zoneName}”.`,
+        from ? '#route-from-point' : '#route-to-point',
+      )
     }
     case 'annotation':
       return {
@@ -332,9 +335,9 @@ export function tutorialInstruction(run: TutorialRun, tool: TutorialTool, routeD
       }
     case 'route-complete':
       return {
-        title: run.completed === 'route' ? 'Your Zones are connected' : 'Jump Routes',
-        description: 'Jump Routes connect two Zones. Use a Jump Point to specify where a route begins or ends. Explore Add for other map objects, including stations and vessels.',
-        targets: ['[aria-label="Inspect"]', add, dock],
+        title: 'Your Zones are connected',
+        description: 'You can add objects directly to this Jump Route. Open Add, choose a compatible object such as a vessel, then click the Jump Route to place it along the route.',
+        targets: [`.cluster-route[data-route-id="${CSS.escape(run.createdRouteId ?? '')}"]`, add, dock],
       }
     default:
       return {

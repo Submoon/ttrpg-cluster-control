@@ -3499,12 +3499,17 @@ const tutorials = useWorkspaceTutorials({
       ? !annotations.draft.value.finished ? 'annotation-placement'
         : annotations.draft.value.label.trim() ? 'annotation-save' : 'annotation-label'
       : 'annotations'
-    if (routeSession.value) return 'route'
+    if (routeSession.value?.routeId === null) return 'route'
     if (clusterAddType.value === 'system') return 'zone'
     const creation = mapCreationType.value
     return creation?.kind === 'orbit' ? 'orbit' : creation?.subtype ?? null
   },
-  routeDraft: () => routeSession.value?.draft ?? null,
+  routeDraft: () => {
+    const session = routeSession.value
+    if (!session || session.routeId !== null) return null
+    const { destination, fromSystemId, toSystemId, fromPointId, toPointId } = session.draft
+    return { destination, fromSystemId, toSystemId, fromPointId, toPointId }
+  },
   objectEditing: () => inspectorPanelVisible.value && Boolean(entitySession.value?.kind === 'object' || routeObjectSession.value),
   focusFallback: () => workspaceMain.value,
   editorOwnsEscape: () => editingGestureActive.value || Boolean(annotations.draft.value),

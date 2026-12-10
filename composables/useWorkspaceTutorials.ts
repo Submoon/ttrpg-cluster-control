@@ -117,15 +117,18 @@ export function useWorkspaceTutorials({ workspace, tool, routeDraft, objectEditi
       description: 'Choose an existing target or start its creation chapter from Help.',
       targets: [tutorialAddTarget],
     } : tutorialInstruction(run, tool(), routeDraft(), zone?.name ?? '')
-    const key = JSON.stringify([run.index, instruction])
+    const lastStep = run.index === run.steps.length - 1
+    const routeStep = run.steps[run.index] === 'route'
+    const completedRouteId = stepsVisited.get(run.index + 1)?.createdRouteId
+    const canAdvance = !routeStep || workspace.value.cluster.routes.some(route => route.id === completedRouteId)
+    const key = JSON.stringify([run.index, instruction, canAdvance])
     if (key === lastPrompt) return
     lastPrompt = key
-    const canAdvance = run.index < run.steps.length - 1
-    const action = canAdvance ? { label: 'Next', run: () => navigateRun(1) }
-      : unavailable ? { label: 'Open Help', run: () => {
+    const action = unavailable ? { label: 'Open Help', run: () => {
         dismiss(false)
         openHelp()
-      } } : { label: 'Finish', run: () => dismiss() }
+      } } : lastStep ? { label: 'Finish', run: () => dismiss() }
+        : canAdvance ? { label: 'Next', run: () => navigateRun(1) } : undefined
     const back = run.index > 0 ? () => navigateRun(-1) : undefined
     void popover.show({ ...instruction, action, back }, focusEditor)
   }

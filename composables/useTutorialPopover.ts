@@ -1,11 +1,12 @@
 import { onScopeDispose, shallowRef } from 'vue'
-import type { Driver } from 'driver.js'
+import type { AllowedButtons, Driver } from 'driver.js'
 import { createDialogFocusTarget, restoreDialogFocus } from '../utils/dialog-focus'
 
 export interface TutorialPrompt {
   title: string
   description: string
   targets: readonly string[]
+  revealTarget?: boolean
   action?: { label: string; run: () => void }
   back?: () => void
 }
@@ -50,10 +51,10 @@ function appearsInViewport(element: HTMLElement | SVGElement): boolean {
   return visibleRight > visibleLeft && visibleBottom > visibleTop
 }
 
-function visibleTarget(selectors: readonly string[]): HTMLElement | SVGElement | null {
+function findTarget(selectors: readonly string[], inViewport = true): HTMLElement | SVGElement | null {
   for (const selector of selectors) {
     for (const element of document.querySelectorAll<HTMLElement | SVGElement>(selector)) {
-      if (createDialogFocusTarget(element)?.isAvailable() && appearsInViewport(element)) return element
+      if (createDialogFocusTarget(element)?.isAvailable() && (!inViewport || appearsInViewport(element))) return element
     }
   }
   return null
@@ -73,6 +74,7 @@ export function useTutorialPopover(
   let driver: Driver | undefined
   let prompt: TutorialPrompt | undefined
   let presented: TutorialPrompt | undefined
+  let revealedTarget: HTMLElement | SVGElement | null = null
   let target: Element | null = null
   let bounds: DOMRect | undefined
   let observer: MutationObserver | undefined
@@ -80,16 +82,28 @@ export function useTutorialPopover(
   let generation = 0
   let returnTo: ReturnType<typeof createDialogFocusTarget> = null
 
+  function targetToReveal(current: TutorialPrompt) {
+    return current.revealTarget ? findTarget(current.targets.slice(0, 1), false) : null
+  }
+
   function present() {
     if (!prompt || !driver || document.querySelector(openSelect)) return
     const current = prompt
+    const reveal = targetToReveal(current)
+    if (reveal && (current !== presented || reveal !== revealedTarget) && !appearsInViewport(reveal)) {
+      reveal.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'instant' })
+    }
+    revealedTarget = reveal
     presented = current
     target?.removeAttribute('data-tutorial-cue')
-    target = visibleTarget(current.targets)
+    target = findTarget(current.targets)
     if (target?.matches(actionableTarget) && !target.matches('[aria-label="Quit Add and return to Select"]')) {
       target.setAttribute('data-tutorial-cue', '')
     }
     bounds = target?.getBoundingClientRect()
+    const showButtons: AllowedButtons[] = ['close']
+    if (current.back) showButtons.push('previous')
+    if (current.action) showButtons.push('next')
     const navigationFocus = document.activeElement?.classList.contains('driver-popover-footer-btn')
     const activeButton = document.activeElement
     driver.highlight({
@@ -98,7 +112,7 @@ export function useTutorialPopover(
         title: escapeDriverText(current.title),
         description: escapeDriverText(current.description),
         side: target?.closest('.workspace-dock, .orbital-playback-controls') ? 'top' : undefined,
-        showButtons: current.back ? ['close', 'previous', 'next'] : current.action ? ['close', 'next'] : ['close'],
+        showButtons,
         prevBtnText: 'Back',
         onPrevClick: current.back,
         nextBtnText: current.action?.label,
@@ -108,7 +122,8 @@ export function useTutorialPopover(
     if (navigationFocus && activeButton && !createDialogFocusTarget(
       activeButton instanceof HTMLElement ? activeButton : null,
     )?.isAvailable()) {
-      document.querySelector<HTMLElement>('.editor-tutorial-popover .driver-popover-next-btn')?.focus()
+      const next = current.action ? '.driver-popover-next-btn' : '.driver-popover-prev-btn'
+      document.querySelector<HTMLElement>(`.editor-tutorial-popover ${next}`)?.focus()
     }
   }
 
@@ -117,7 +132,7 @@ export function useTutorialPopover(
     frame = window.requestAnimationFrame(() => {
       frame = 0
       if (!prompt || document.querySelector(openSelect)) return
-      if (prompt !== presented || visibleTarget(prompt.targets) !== target) {
+      if (prompt !== presented || targetToReveal(prompt) !== revealedTarget || findTarget(prompt.targets) !== target) {
         present()
         return
       }
@@ -145,6 +160,7 @@ export function useTutorialPopover(
     generation += 1
     prompt = undefined
     presented = undefined
+    revealedTarget = null
     announcement.value = ''
     observer?.disconnect()
     observer = undefined
@@ -158,7 +174,7 @@ export function useTutorialPopover(
     target = null
     bounds = undefined
     if (wasOpen && restoreFocus) {
-      const fallbackTarget = visibleTarget(fallbackTargets)
+      const fallbackTarget = findTarget(fallbackTargets)
       restoreDialogFocus(returnTo, createDialogFocusTarget(fallbackTarget ?? fallback()))
     }
     returnTo = null
@@ -170,7 +186,7 @@ export function useTutorialPopover(
     const opening = !prompt
     prompt = next
     if (opening) {
-      if (focusEditor) createDialogFocusTarget(visibleTarget(fallbackTargets))?.focus()
+      if (focusEditor) createDialogFocusTarget(findTarget(fallbackTargets))?.focus()
       const active = document.activeElement
       returnTo = createDialogFocusTarget(
         (active instanceof HTMLElement || active instanceof SVGElement) && active !== document.body ? active : null,
