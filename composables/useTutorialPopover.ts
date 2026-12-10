@@ -197,8 +197,11 @@ export function useTutorialPopover(
           onCloseClick: () => dismiss(),
           onPopoverRender: ({ wrapper }) => {
             wrapper.setAttribute('aria-modal', 'false')
-            // Compact panels trap keyboard focus inside the layout.
-            document.querySelector(compactFocusScope)?.append(wrapper)
+          },
+          onPopoverPositioned: ({ wrapper }) => {
+            // Driver can reparent its popover on refresh. Keep it inside the compact focus scope.
+            const scope = document.querySelector(compactFocusScope)
+            if (scope && wrapper.parentElement !== scope) scope.append(wrapper)
           },
         })
         observer = new MutationObserver(trackTargets)

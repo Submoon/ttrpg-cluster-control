@@ -180,3 +180,35 @@ test('Inspect teaches Visibility in place, and orbital playback shows its tip im
   await page.getByRole('button', { name: 'Pause orbital animation', exact: true }).click()
   await expect(playback).toBeHidden()
 })
+
+test('the compact Inspector keeps tutorial controls reachable by keyboard after resizing', async ({ page }) => {
+  await importCampaignWorkspace(page, undefined, { width: 1440, height: 900 })
+  const hierarchy = await openWorkspaceHierarchy(page)
+  await hierarchy.getByRole('treeitem', { name: 'Vesper Prime', exact: true }).click()
+  await hierarchy.getByRole('treeitem', { name: /Select Iria in Vesper Prime/ }).click()
+  await expect(page.getByRole('button', { name: 'Show me', exact: true })).toBeVisible()
+
+  await page.setViewportSize({ width: 390, height: 844 })
+  const inspector = page.getByRole('dialog', { name: 'Object inspector', exact: true })
+  if (!(await inspector.isVisible())) {
+    const closeHierarchy = page.getByRole('button', { name: 'Close hierarchy panel', exact: true })
+    if (await closeHierarchy.isVisible()) await closeHierarchy.click()
+    await page.getByRole('button', { name: 'Inspect', exact: true }).click()
+  }
+  await expect(inspector).toBeVisible()
+
+  const compactLayout = page.locator('.map-editor-layout.compact-modal-open')
+  const invitation = compactLayout.getByRole('button', { name: 'Show me', exact: true })
+  await expect(invitation).toBeVisible()
+  await invitation.focus()
+  await expect(invitation).toBeFocused()
+  await page.keyboard.press('Enter')
+
+  const guide = compactLayout.getByRole('dialog', { name: 'Inspect and edit an object' })
+  const next = guide.getByRole('button', { name: 'Next', exact: true })
+  await expect(next).toBeVisible()
+  await next.focus()
+  await expect(next).toBeFocused()
+  await page.keyboard.press('Enter')
+  await expect(compactLayout.getByRole('dialog', { name: 'Control what players see' })).toBeVisible()
+})

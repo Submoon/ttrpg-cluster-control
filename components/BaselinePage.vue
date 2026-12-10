@@ -10,7 +10,7 @@
     <div class="sr-only" role="status" aria-live="polite" aria-atomic="true">{{ tutorialAnnouncement }}</div>
     <WorkspaceTutorialInvitation
       :invitation="tutorialInvitation"
-      :container="compactPanelOpen ? '.map-editor-layout.compact-modal-open' : 'body'"
+      :container="compactPanelOpen ? '.map-editor-layout' : 'body'"
       @dismiss="tutorials.removeInvitation"
     />
 
