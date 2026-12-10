@@ -15,6 +15,7 @@
         color="neutral"
         :variant="activeFamily === group.family ? 'soft' : 'outline'"
         :aria-pressed="activeFamily === group.family"
+          :data-tutorial-family="group.family"
         :title="`Show ${group.label} objects`"
         @click="activeFamily = group.family"
       >
@@ -35,6 +36,7 @@
           variant="outline"
           :disabled="props.saving"
           :aria-label="`Add ${type.label}`"
+          :data-tutorial-add="type.value"
           @click="emit('add-object', type.value)"
         >
           <span class="object-mark" aria-hidden="true">{{ catalogueMarks[type.value] }}</span>
@@ -49,6 +51,7 @@
         color="primary"
         variant="outline"
         aria-label="Add orbit"
+        data-tutorial-add="orbit"
         :disabled="props.saving"
         title="Choose a host or clear map position for the Orbit"
         @click="emit('add-orbit')"

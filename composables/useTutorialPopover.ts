@@ -1,0 +1,203 @@
+import { onScopeDispose, shallowRef } from 'vue'
+import type { Driver } from 'driver.js'
+import { createDialogFocusTarget, restoreDialogFocus } from '../utils/dialog-focus'
+
+export interface TutorialPrompt {
+  title: string
+  description: string
+  targets: readonly string[]
+  action?: { label: string; run: () => void }
+}
+
+export const tutorialAddTarget = '[data-tutorial="add"]'
+const fallbackTargets = [
+  tutorialAddTarget,
+  '[data-tutorial="annotation-add"]',
+  '#workspace-inspector-panel button',
+  '#workspace-hierarchy-panel button',
+]
+const openSelect = '[role="listbox"][data-state="open"]'
+const escapeLayers = [
+  openSelect,
+  '[role="menu"][data-state="open"]',
+  '[role="dialog"][aria-modal="true"]:not(.workspace-resizable-panel)[data-state="open"]',
+  '[aria-controls="workspace-add-menu"][aria-expanded="true"]',
+  '.marker-color-chooser',
+].join(', ')
+
+function appearsInViewport(element: HTMLElement | SVGElement): boolean {
+  const { left, top, right, bottom } = element.getBoundingClientRect()
+  let visibleLeft = Math.max(0, left)
+  let visibleTop = Math.max(0, top)
+  let visibleRight = Math.min(window.innerWidth, right)
+  let visibleBottom = Math.min(window.innerHeight, bottom)
+  for (let parent = element.parentElement; parent && parent !== document.body; parent = parent.parentElement) {
+    const { overflowX, overflowY } = window.getComputedStyle(parent)
+    if (overflowX === 'visible' && overflowY === 'visible') continue
+    const clip = parent.getBoundingClientRect()
+    if (overflowX !== 'visible') {
+      visibleLeft = Math.max(visibleLeft, clip.left)
+      visibleRight = Math.min(visibleRight, clip.right)
+    }
+    if (overflowY !== 'visible') {
+      visibleTop = Math.max(visibleTop, clip.top)
+      visibleBottom = Math.min(visibleBottom, clip.bottom)
+    }
+  }
+  return visibleRight > visibleLeft && visibleBottom > visibleTop
+}
+
+function visibleTarget(selectors: readonly string[]): HTMLElement | SVGElement | null {
+  for (const selector of selectors) {
+    for (const element of document.querySelectorAll<HTMLElement | SVGElement>(selector)) {
+      if (createDialogFocusTarget(element)?.isAvailable() && appearsInViewport(element)) return element
+    }
+  }
+  return null
+}
+
+function escapeDriverText(text: string): string {
+  return text.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;')
+}
+
+/** Owns the client-only Driver layer, leaving map gestures and focus in the editor during actions. */
+export function useTutorialPopover(
+  fallback: () => HTMLElement | null,
+  editorOwnsEscape: () => boolean,
+  onDismiss: () => void,
+) {
+  const announcement = shallowRef('')
+  let driver: Driver | undefined
+  let prompt: TutorialPrompt | undefined
+  let presented: TutorialPrompt | undefined
+  let target: Element | null = null
+  let bounds: DOMRect | undefined
+  let observer: MutationObserver | undefined
+  let frame = 0
+  let generation = 0
+  let returnTo: ReturnType<typeof createDialogFocusTarget> = null
+
+  function present() {
+    if (!prompt || !driver || document.querySelector(openSelect)) return
+    const current = prompt
+    presented = current
+    target = visibleTarget(current.targets)
+    bounds = target?.getBoundingClientRect()
+    driver.highlight({
+      element: target ?? undefined,
+      popover: {
+        title: escapeDriverText(current.title),
+        description: escapeDriverText(current.description),
+        showButtons: current.action ? ['close', 'next'] : ['close'],
+        nextBtnText: current.action?.label,
+        onNextClick: current.action?.run,
+      },
+    })
+  }
+
+  function trackTargets() {
+    if (frame) return
+    frame = window.requestAnimationFrame(() => {
+      frame = 0
+      if (!prompt || document.querySelector(openSelect)) return
+      if (prompt !== presented || visibleTarget(prompt.targets) !== target) {
+        present()
+        return
+      }
+      const current = target?.getBoundingClientRect()
+      if (current && bounds && (
+        current.x !== bounds.x || current.y !== bounds.y
+        || current.width !== bounds.width || current.height !== bounds.height
+      )) {
+        bounds = current
+        driver?.refresh()
+      }
+    })
+  }
+
+  function onEscape(event: KeyboardEvent) {
+    if (event.key !== 'Escape' || !prompt || event.isComposing || event.defaultPrevented
+      || editorOwnsEscape() || document.querySelector(escapeLayers)) return
+    event.preventDefault()
+    event.stopImmediatePropagation()
+    dismiss()
+  }
+
+  function dismiss(restoreFocus = true) {
+    const wasOpen = Boolean(prompt)
+    generation += 1
+    prompt = undefined
+    presented = undefined
+    announcement.value = ''
+    observer?.disconnect()
+    observer = undefined
+    if (frame) window.cancelAnimationFrame(frame)
+    frame = 0
+    if (wasOpen) window.removeEventListener('keydown', onEscape, true)
+    if (wasOpen) window.removeEventListener('scroll', trackTargets, true)
+    driver?.destroy()
+    driver = undefined
+    target = null
+    bounds = undefined
+    if (wasOpen && restoreFocus) {
+      const fallbackTarget = visibleTarget(fallbackTargets)
+      restoreDialogFocus(returnTo, createDialogFocusTarget(fallbackTarget ?? fallback()))
+    }
+    returnTo = null
+    if (wasOpen) onDismiss()
+  }
+
+  async function show(next: TutorialPrompt, focusEditor = false) {
+    if (!import.meta.client) return
+    const opening = !prompt
+    prompt = next
+    if (opening) {
+      if (focusEditor) createDialogFocusTarget(visibleTarget(fallbackTargets))?.focus()
+      const active = document.activeElement
+      returnTo = createDialogFocusTarget(
+        (active instanceof HTMLElement || active instanceof SVGElement) && active !== document.body ? active : null,
+      )
+      window.addEventListener('keydown', onEscape, true)
+      window.addEventListener('scroll', trackTargets, { capture: true, passive: true })
+    }
+    announcement.value = `${next.title}. ${next.description}`
+    if (!driver) {
+      const request = ++generation
+      try {
+        const [module] = await Promise.all([import('driver.js'), import('../assets/css/editor-tutorial.css')])
+        if (request !== generation || !prompt) return
+        driver = module.driver({
+          animate: false,
+          scrollIntoView: false,
+          allowPageInteraction: true,
+          overlayOpacity: 0.18,
+          focus: 'none',
+          allowKeyboardControl: false,
+          overlayClickBehavior: 'none',
+          closeBtnLabel: 'Close tutorial',
+          popoverClass: 'editor-tutorial-popover',
+          onCloseClick: () => dismiss(),
+          onPopoverRender: ({ wrapper }) => {
+            wrapper.setAttribute('aria-modal', 'false')
+          },
+        })
+        observer = new MutationObserver(trackTargets)
+        observer.observe(document.body, {
+          childList: true,
+          subtree: true,
+          attributes: true,
+          attributeFilter: ['data-state', 'inert', 'hidden', 'aria-hidden', 'disabled', 'transform', 'cx', 'cy', 'rx', 'ry'],
+        })
+      } catch {
+        if (request !== generation) return
+        dismiss()
+        announcement.value = 'Tutorial could not open. Try again from Help.'
+        return
+      }
+    }
+    present()
+  }
+
+  onScopeDispose(() => dismiss(false))
+  return { show, dismiss, announcement }
+}

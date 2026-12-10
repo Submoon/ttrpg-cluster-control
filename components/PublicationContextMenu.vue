@@ -13,6 +13,10 @@
     <template #content-top="{ sub }">
       <span v-if="!sub" :ref="captureMenuContent" class="hidden" aria-hidden="true" />
     </template>
+    <template #item-label="{ item }">
+      <span v-if="'onSelect' in item && item.onSelect === visibilityHelpItem.onSelect" @vue:mounted="emit('visibility-help-shown')">{{ item.label }}</span>
+      <template v-else>{{ item.label }}</template>
+    </template>
   </UDropdownMenu>
 </template>
 
@@ -37,6 +41,7 @@ const props = defineProps<{
   saving?: boolean
   busy?: boolean
   moveSelectionAvailable?: boolean
+  allowVisibilityHelp?: () => boolean
   discoveries: ReadonlyArray<{ id: string; name: string }>
 }>()
 
@@ -50,6 +55,8 @@ const emit = defineEmits<{
   copy: []
   paste: []
   dismiss: []
+  'visibility-help-shown': []
+  'visibility-help': []
 }>()
 
 const menuRequest = computed(() => props.request ?? props.clipboardRequest ?? null)
@@ -110,6 +117,7 @@ const contentOptions = computed(() => ({
 
 const requestByContent = new WeakMap<Element, NonNullable<typeof menuRequest.value>>()
 const contentAnchor = shallowRef<Element | null>(null)
+const showVisibilityHelp = ref(false)
 
 function rememberContent(content: Element, request: NonNullable<typeof menuRequest.value>): void {
   requestByContent.set(content, request)
@@ -127,10 +135,17 @@ function captureMenuContent(value: unknown): void {
 }
 
 watch(menuRequest, (request) => {
+  showVisibilityHelp.value = Boolean(props.request && props.allowVisibilityHelp?.())
   resetDiscoveryFilter()
   const content = contentAnchor.value?.closest('[role="menu"]')
   if (request && content) rememberContent(content, request)
 }, { flush: 'sync' })
+
+const visibilityHelpItem = {
+  label: 'Show me how visibility works',
+  icon: 'i-lucide-lightbulb',
+  onSelect: () => emit('visibility-help'),
+}
 
 const publicationItems = computed(() => [
   {
@@ -153,7 +168,9 @@ const publicationItems = computed(() => [
       prioritizePosition: true,
       collisionPadding: 8,
     },
-    children: props.request?.target.kind === 'route'
+    children: [
+      ...(showVisibilityHelp.value ? [visibilityHelpItem] : []),
+      ...(props.request?.target.kind === 'route'
       ? [false, true].map(shared => ({
           type: 'checkbox' as const,
           checked: props.routeShared === shared,
@@ -177,7 +194,8 @@ const publicationItems = computed(() => [
               onSelect: () => emit('select', mode),
             }
           }),
-        ],
+        ]),
+    ],
   },
   ...(props.request && props.request.target.kind !== 'orbit' ? [{
     label: 'Add to discovery',

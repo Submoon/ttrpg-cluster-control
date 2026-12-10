@@ -118,6 +118,7 @@
         <template v-if="draft">
           <UButton
             v-if="draft.finished"
+            data-tutorial="annotation-save"
             class="workspace-control"
             color="primary"
             size="sm"

@@ -81,6 +81,7 @@
             :variant="addActive ? 'solid' : 'outline'"
             size="sm"
             :aria-label="annotationMode ? 'Add annotation' : 'Add to map'"
+            :data-tutorial="annotationMode ? 'annotation-add' : 'add'"
             aria-controls="workspace-add-menu"
             :aria-describedby="props.creationSession || props.clusterAddLabel
               ? 'workspace-map-tool-shortcut-help workspace-dock-add-type'

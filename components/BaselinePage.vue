@@ -7,6 +7,7 @@
     <div class="sr-only" role="status" aria-live="polite" aria-atomic="true">
       <span v-if="toastAnnouncement" :key="toastAnnouncement.id">{{ toastAnnouncement.text }}</span>
     </div>
+    <div class="sr-only" role="status" aria-live="polite" aria-atomic="true">{{ tutorialAnnouncement }}</div>
 
     <main id="workspace-main" ref="workspaceMain" tabindex="-1" class="main-content mx-auto flex w-full max-w-[1720px] flex-1 flex-col self-center px-[clamp(1rem,3.5vw,3.5rem)] pb-8 pt-[clamp(1rem,2.1vw,1.75rem)] max-[760px]:px-3">
       <p v-if="cloudBackupMessage && !googleDriveBackupDialogOpen" class="feedback m-0 break-words" role="status">
@@ -40,7 +41,7 @@
         @retry="retryWorkspaceHydration"
         @restore-backup="restoreLastValidWorkspace"
         @restore-file="openLocalWorkspaceRestore"
-        @submit="submitNames"
+        @submit="submitWorkspaceWelcome"
       >
         <template #restore-actions>
           <GoogleDriveRestoreButton
@@ -144,7 +145,16 @@
                   :external-opener="mobileHelpOpener"
                   :focus-fallback="focusMobileWorkspaceMenu"
                   @active-change="onHelpActiveChange"
-                />
+                  @closed="startQueuedTutorial"
+                >
+                  <template #tutorials>
+                    <WorkspaceTutorialMenu
+                      :workspace="workspace"
+                      :preferred-zone-id="continuousInspectorSystemId ?? selectedSystemId"
+                      @start="startTutorialFromHelp"
+                    />
+                  </template>
+                </WorkspaceMapHelp>
               </template>
             </WorkspaceHeader>
           </template>
@@ -386,6 +396,7 @@
                     <UButton
                       v-for="tool in annotationTools"
                       :key="tool.kind"
+                      :data-tutorial-add="`annotation-${tool.kind}`"
                       size="sm"
                       color="neutral"
                       variant="outline"
@@ -407,6 +418,7 @@
                   <div class="object-palette-controls">
                     <UButton
                       class="object-palette-button"
+                      data-tutorial-add="zone"
                       type="button"
                       size="sm"
                       color="neutral"
@@ -418,6 +430,7 @@
                     </UButton>
                     <UButton
                       class="object-palette-button"
+                      data-tutorial-add="route"
                       type="button"
                       size="sm"
                       color="neutral"
@@ -616,6 +629,7 @@
               </div>
               <div
                 v-if="annotationMode && annotations.placementInstruction.value"
+                data-tutorial="annotation-placement"
                 class="annotation-placement"
                 role="group"
                 aria-label="Annotation placement"
@@ -812,9 +826,12 @@
           :last-system="publicationMenuRequest?.target.kind === 'system' && workspace.cluster.systems.length === 1"
           :saving="saveState === 'saving'"
           :busy="publicationBusy"
+          :allow-visibility-help="canOfferVisibilityHelp"
           :move-selection-available="publicationMenuMoveSelectionAvailable"
           :discoveries="workspace.cluster.preparedDiscoveries"
           @select="selectPublicationMenuMode"
+          @visibility-help-shown="tutorials.markOffered('visibility')"
+          @visibility-help="showVisibilityHelpFromMenu"
           @share-route="shareRouteFromMenu"
           @stage-discovery="stageDiscoveryFromMenu"
           @edit="editEntityFromMenu"
@@ -1034,6 +1051,8 @@ import DropboxRestoreDialog from './DropboxRestoreDialog.vue'
 import GoogleDriveBackupButton from './GoogleDriveBackupButton.vue'
 import GoogleDriveRestoreButton from './GoogleDriveRestoreButton.vue'
 import WorkspaceMapHelp from './WorkspaceMapHelp.vue'
+import WorkspaceTutorialMenu from './WorkspaceTutorialMenu.vue'
+import { useWorkspaceTutorials, type TutorialRequest, type VisibilityTipContext } from '../composables/useWorkspaceTutorials'
 import AnnotationHierarchy from './AnnotationHierarchy.vue'
 import AnnotationInspector from './inspector/AnnotationInspector.vue'
 import AnnotationContextMenu from './AnnotationContextMenu.vue'
@@ -1106,6 +1125,18 @@ const mobileMenuOpen = ref(false)
 const workspaceHeader = ref<InstanceType<typeof WorkspaceHeader> | null>(null)
 const mobileHelpOpener = shallowRef<HTMLElement | null>(null)
 const helpOwnsFocus = ref(false)
+let tutorialAfterHelp: TutorialRequest | undefined
+
+function startTutorialFromHelp(request: TutorialRequest): void {
+  tutorialAfterHelp = request
+  helpOpen.value = false
+}
+
+async function submitWorkspaceWelcome(): Promise<void> {
+  const creating = !workspace.value
+  await submitNames()
+  if (creating && workspace.value) tutorials.offerFirstTutorial()
+}
 
 function focusMobileWorkspaceMenu(): HTMLElement | null {
   return workspaceHeader.value?.focusMobileMenuToggle() ?? null
@@ -1134,7 +1165,26 @@ async function openHelpFromMobileMenu(): Promise<void> {
 }
 function onHelpActiveChange(active: boolean): void {
   helpOwnsFocus.value = active
-  if (!active) mobileHelpOpener.value = null
+  if (active) {
+    tutorials.dismiss(false)
+    return
+  }
+  mobileHelpOpener.value = null
+}
+
+function startQueuedTutorial(): void {
+  const request = tutorialAfterHelp
+  tutorialAfterHelp = undefined
+  if (request) tutorials.start(request)
+}
+
+function canOfferVisibilityHelp(): boolean {
+  return tutorials.canOffer('visibility')
+}
+
+async function showVisibilityHelpFromMenu(): Promise<void> {
+  const request = await closeMapMenuForDialog(publicationMenuRequest.value)
+  if (request) tutorials.start({ tip: 'visibility', visibility: request.target.kind === 'route' ? 'route' : undefined })
 }
 const playerPreviewOpen = ref(false)
 const preparedDiscoveriesEntry = shallowRef<PreparedDiscoveriesEntry | null>(null)
@@ -1780,6 +1830,8 @@ const moveSelectionError = workflows.move.error
 const { orbitAdjustmentPreview, updateOrbitAdjustment, beforeWorkspaceOperation, resetOrbitAdjustments } = adjustments
 watch(hydrationState, (state, previous) => {
   if (state !== 'loading' && previous !== 'loading') return
+  tutorialAfterHelp = undefined
+  tutorials.dismiss(false)
   resetOrbitAdjustments()
   search.reset()
   filterCriteria.map.clearAll()
@@ -2958,6 +3010,8 @@ function draftConsentState(): { signature: string; hasDrafts: boolean } {
 }
 
 function resetAfterWorkspaceReplacement(): void {
+  tutorialAfterHelp = undefined
+  tutorials.dismiss(false)
   workflows.historyGuards.resetForWorkspaceReplacement()
   clearOrbitAdd()
   editorUi.setSelection({ activeView: 'cluster' })
@@ -3432,6 +3486,45 @@ const {
 watch([() => workspace.value?.id, () => workspace.value?.layout], resetWardenOrbitalPlayback, { flush: 'sync' })
 const wardenCanPlayOrbits = computed(() => canStartWardenOrbits.value
   && (wardenOrbitalPlaying.value || !editingGestureActive.value))
+
+const tutorials = useWorkspaceTutorials({
+  workspace,
+  tool: () => {
+    if (annotationMode.value) return annotations.draft.value
+      ? annotations.draft.value.finished ? 'annotation-draft' : 'annotation-placement'
+      : 'annotations'
+    if (routeSession.value) return 'route'
+    if (clusterAddType.value === 'system') return 'zone'
+    const creation = mapCreationType.value
+    return creation?.kind === 'orbit' ? 'orbit' : creation?.subtype ?? null
+  },
+  routeDraft: () => routeSession.value?.draft ?? null,
+  focusFallback: () => workspaceMain.value,
+  editorOwnsEscape: () => editingGestureActive.value || Boolean(annotations.draft.value),
+  openHelp: () => { helpOpen.value = true },
+})
+const tutorialAnnouncement = tutorials.announcement
+watch(() => inspectorPanelVisible.value && !chartEditing.value
+  && !entitySession.value && !routeObjectSession.value && Boolean(inspectorSelectedObject.value), open => {
+  if (open) tutorials.offer('inspect')
+}, { flush: 'post' })
+watch(mapMode, mode => {
+  if (mode === 'move' && inspectorSelectedOrbit.value) tutorials.offer('move')
+}, { flush: 'post' })
+watch(wardenOrbitalPlaying, playing => {
+  if (playing) tutorials.offer('playback')
+})
+watch(annotationMode, active => {
+  if (active) tutorials.offer('annotations')
+}, { flush: 'post' })
+watch((): VisibilityTipContext | undefined => {
+  if (chartEditing.value) return 'zone-edit'
+  if (!inspectorPanelVisible.value) return
+  if (routeSession.value?.routeId) return 'route-edit'
+  if (entitySession.value?.kind === 'object' || routeObjectSession.value) return 'object-edit'
+}, context => {
+  if (context) tutorials.offer('visibility', context)
+}, { flush: 'post' })
 
 const wardenOrbitalUnavailable = computed(() => {
   if (!wardenHasOrbitalMotion.value) return 'No movable objects on Orbits.'
