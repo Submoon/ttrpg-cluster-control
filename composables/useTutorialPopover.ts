@@ -7,6 +7,7 @@ export interface TutorialPrompt {
   description: string
   targets: readonly string[]
   action?: { label: string; run: () => void }
+  back?: () => void
 }
 
 export const tutorialAddTarget = '[data-tutorial="add"]'
@@ -17,6 +18,8 @@ const fallbackTargets = [
   '#workspace-hierarchy-panel button',
 ]
 const openSelect = '[role="listbox"][data-state="open"]'
+const compactFocusScope = '.map-editor-layout.compact-modal-open'
+const actionableTarget = 'button, input, [role="button"], [role="slider"], [data-orbit-edit-kind]'
 const escapeLayers = [
   openSelect,
   '[role="menu"][data-state="open"]',
@@ -81,18 +84,32 @@ export function useTutorialPopover(
     if (!prompt || !driver || document.querySelector(openSelect)) return
     const current = prompt
     presented = current
+    target?.removeAttribute('data-tutorial-cue')
     target = visibleTarget(current.targets)
+    if (target?.matches(actionableTarget) && !target.matches('[aria-label="Quit Add and return to Select"]')) {
+      target.setAttribute('data-tutorial-cue', '')
+    }
     bounds = target?.getBoundingClientRect()
+    const navigationFocus = document.activeElement?.classList.contains('driver-popover-footer-btn')
+    const activeButton = document.activeElement
     driver.highlight({
       element: target ?? undefined,
       popover: {
         title: escapeDriverText(current.title),
         description: escapeDriverText(current.description),
-        showButtons: current.action ? ['close', 'next'] : ['close'],
+        side: target?.closest('.workspace-dock, .orbital-playback-controls') ? 'top' : undefined,
+        showButtons: current.back ? ['close', 'previous', 'next'] : current.action ? ['close', 'next'] : ['close'],
+        prevBtnText: 'Back',
+        onPrevClick: current.back,
         nextBtnText: current.action?.label,
         onNextClick: current.action?.run,
       },
     })
+    if (navigationFocus && activeButton && !createDialogFocusTarget(
+      activeButton instanceof HTMLElement ? activeButton : null,
+    )?.isAvailable()) {
+      document.querySelector<HTMLElement>('.editor-tutorial-popover .driver-popover-next-btn')?.focus()
+    }
   }
 
   function trackTargets() {
@@ -137,6 +154,7 @@ export function useTutorialPopover(
     if (wasOpen) window.removeEventListener('scroll', trackTargets, true)
     driver?.destroy()
     driver = undefined
+    target?.removeAttribute('data-tutorial-cue')
     target = null
     bounds = undefined
     if (wasOpen && restoreFocus) {
@@ -179,6 +197,8 @@ export function useTutorialPopover(
           onCloseClick: () => dismiss(),
           onPopoverRender: ({ wrapper }) => {
             wrapper.setAttribute('aria-modal', 'false')
+            // Compact panels trap keyboard focus inside the layout.
+            document.querySelector(compactFocusScope)?.append(wrapper)
           },
         })
         observer = new MutationObserver(trackTargets)

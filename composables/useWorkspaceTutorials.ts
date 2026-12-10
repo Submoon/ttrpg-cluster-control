@@ -1,7 +1,7 @@
-import { onScopeDispose, reactive, watch, type Ref } from 'vue'
+import { onScopeDispose, shallowRef, watch, type Ref } from 'vue'
 import type { LocalWorkspace } from '../domain/workspace'
 import {
-  advanceTutorial, beginTutorial, tutorialInstruction,
+  advanceTutorial, beginTutorial, positionTutorial, tutorialInstruction,
   type TutorialGuide, type TutorialRouteDraft, type TutorialTarget, type TutorialTool,
 } from '../utils/editor-tutorial'
 import { tutorialAddTarget, useTutorialPopover, type TutorialPrompt } from './useTutorialPopover'
@@ -9,8 +9,8 @@ import { tutorialAddTarget, useTutorialPopover, type TutorialPrompt } from './us
 const tipContent = {
   inspect: {
     title: 'Inspect and edit an object',
-    description: 'Find the object again in Hierarchy. In Inspect, choose Edit, then Apply changes to save or Discard changes to cancel.',
-    targets: ['[aria-label="Edit map object"]', '[aria-label="Object inspector"]', '[aria-label="Inspect"]'],
+    description: 'Select an object on the map or in Hierarchy and open Inspect. Choose Edit to change it, then Apply changes or Discard changes.',
+    targets: ['[aria-label="Edit map object"]', '[aria-label="Inspect"]', '[aria-label="Object inspector"]'],
   },
   move: {
     title: 'Adjust an Orbit',
@@ -52,32 +52,51 @@ const visibilityNotes: Record<VisibilityTipContext, string> = {
 }
 
 const seenKey = 'ttrpg-cluster-control:tutorial-tips'
+type TutorialRun = ReturnType<typeof beginTutorial>
+
+export interface TutorialInvitation {
+  title: string
+  description?: string
+  label: string
+  actionLabel?: string
+  start: () => void
+}
 
 /** Coordinates transient guides against committed editor state and browser-local invitations. */
-export function useWorkspaceTutorials({ workspace, tool, routeDraft, focusFallback, editorOwnsEscape, openHelp }: {
+export function useWorkspaceTutorials({ workspace, tool, routeDraft, objectEditing, focusFallback, editorOwnsEscape, openHelp }: {
   workspace: Readonly<Ref<LocalWorkspace | null>>
   tool: () => TutorialTool
   routeDraft: () => TutorialRouteDraft | null
+  objectEditing: () => boolean
   focusFallback: () => HTMLElement | null
   editorOwnsEscape: () => boolean
   openHelp: () => void
 }) {
-  const toast = useToast()
-  const seen = reactive(new Set<TutorialTip>())
-  let run: ReturnType<typeof beginTutorial> | undefined
-  let showingTip = false
-  let invitation: string | number | undefined
+  const seen = new Set<TutorialTip>()
+  const invitation = shallowRef<TutorialInvitation>()
+  const stepsVisited = new Map<number, TutorialRun>()
+  let run: TutorialRun | undefined
+  let showingTip: TutorialTip | undefined
+  let inspectVisibility = false
+  let invitationTimer: number | undefined
   let lastPrompt = ''
   const popover = useTutorialPopover(focusFallback, editorOwnsEscape, () => {
     run = undefined
-    showingTip = false
+    stepsVisited.clear()
+    showingTip = undefined
     lastPrompt = ''
   })
 
   function removeInvitation() {
-    if (invitation === undefined) return
-    toast.remove(invitation)
-    invitation = undefined
+    if (invitationTimer !== undefined) window.clearTimeout(invitationTimer)
+    invitationTimer = undefined
+    invitation.value = undefined
+  }
+
+  function invite(offer: TutorialInvitation) {
+    removeInvitation()
+    invitation.value = offer
+    invitationTimer = window.setTimeout(removeInvitation, 15_000)
   }
 
   function dismiss(restoreFocus = true) {
@@ -98,17 +117,66 @@ export function useWorkspaceTutorials({ workspace, tool, routeDraft, focusFallba
       description: 'Choose an existing target or start its creation chapter from Help.',
       targets: [tutorialAddTarget],
     } : tutorialInstruction(run, tool(), routeDraft(), zone?.name ?? '')
-    const key = JSON.stringify(instruction)
+    const key = JSON.stringify([run.index, instruction])
     if (key === lastPrompt) return
     lastPrompt = key
-    const action = unavailable ? {
-      label: 'Open Help',
-      run: () => {
+    const canAdvance = run.index < run.steps.length - 1
+    const action = canAdvance ? { label: 'Next', run: () => navigateRun(1) }
+      : unavailable ? { label: 'Open Help', run: () => {
         dismiss(false)
         openHelp()
-      },
-    } : 'done' in instruction ? { label: 'Finish', run: () => dismiss() } : undefined
-    void popover.show({ ...instruction, action }, focusEditor)
+      } } : { label: 'Finish', run: () => dismiss() }
+    const back = run.index > 0 ? () => navigateRun(-1) : undefined
+    void popover.show({ ...instruction, action, back }, focusEditor)
+  }
+
+  function navigateRun(direction: -1 | 1) {
+    if (!run || !workspace.value) return
+    const index = run.index + direction
+    if (index < 0 || index >= run.steps.length) return
+    stepsVisited.set(run.index, run)
+    run = positionTutorial(stepsVisited.get(index) ?? run, workspace.value, index)
+    paintRun()
+  }
+
+  function visibilityPrompt(visibility?: VisibilityTipContext) {
+    const tip = tipContent.visibility
+    const note = visibility ? visibilityNotes[visibility] : ''
+    return {
+      ...tip,
+      description: visibility === 'route' || visibility === 'route-edit' ? note
+        : [tip.description, note].filter(Boolean).join(' '),
+      targets: [...tip.targets, tutorialAddTarget],
+    }
+  }
+
+  function paintInspect() {
+    const showVisibility = (show: boolean) => {
+      inspectVisibility = show
+      paintInspect()
+    }
+    if (inspectVisibility) markOffered('visibility')
+    void popover.show(inspectVisibility ? {
+      ...visibilityPrompt(objectEditing() ? 'object-edit' : undefined),
+      back: () => showVisibility(false),
+      action: { label: 'Done', run: () => dismiss() },
+    } : {
+      ...tipContent.inspect,
+      action: { label: 'Next', run: () => showVisibility(true) },
+    })
+  }
+
+  function paintMove(undo: boolean) {
+    void popover.show(undo ? {
+      title: 'Find Undo in the map toolbar',
+      description: 'Use Undo in the Edit history group to reverse the applied Orbit edit.',
+      targets: ['[aria-label="Edit history"]', tutorialAddTarget],
+      back: () => paintMove(false),
+      action: { label: 'Done', run: () => dismiss() },
+    } : {
+      ...tipContent.move,
+      action: { label: 'Next', run: () => paintMove(true) },
+    })
   }
 
   function start(request: TutorialRequest) {
@@ -116,24 +184,18 @@ export function useWorkspaceTutorials({ workspace, tool, routeDraft, focusFallba
     if (!import.meta.client || !current) return
     dismiss(false)
     if ('tip' in request && request.tip !== 'annotations') {
-      showingTip = true
-      const tip = tipContent[request.tip]
-      const visibility = request.tip === 'visibility' ? request.visibility : undefined
-      const note = visibility ? visibilityNotes[visibility] : ''
-      void popover.show({
-        ...tip,
-        description: visibility === 'route' || visibility === 'route-edit' ? note
-          : [tip.description, note].filter(Boolean).join(' '),
-        targets: [...tip.targets, tutorialAddTarget],
-        action: request.tip === 'move' ? { label: 'Next', run: () => {
-          void popover.show({
-            title: 'Find Undo in the map toolbar',
-            description: 'Use Undo in the Edit history group to reverse the applied Orbit edit.',
-            targets: ['[aria-label="Edit history"]', tutorialAddTarget],
-            action: { label: 'Done', run: () => dismiss() },
-          })
-        } } : { label: 'Done', run: () => dismiss() },
-      })
+      showingTip = request.tip
+      if (request.tip === 'inspect') {
+        inspectVisibility = objectEditing()
+        paintInspect()
+      } else if (request.tip === 'move') {
+        paintMove(false)
+      } else {
+        void popover.show({
+          ...(request.tip === 'visibility' ? visibilityPrompt(request.visibility) : tipContent.playback),
+          action: { label: 'Done', run: () => dismiss() },
+        })
+      }
       return
     }
     const zone = current.cluster.systems[0]
@@ -145,25 +207,13 @@ export function useWorkspaceTutorials({ workspace, tool, routeDraft, focusFallba
 
   function offerFirstTutorial() {
     if (!import.meta.client) return
-    removeInvitation()
-    const startAction = {
-      label: 'Start',
-      'aria-label': 'Start stellar-system tutorial',
-      onClick: () => start({ guide: 'stellar-system' }),
-    }
-    invitation = toast.add({
+    invite({
       title: 'Build your first stellar system',
       description: 'Start with a Star, then add a Planet and a Moon on Orbits.',
-      icon: 'i-lucide-orbit',
-      class: 'editor-tutorial-invitation',
-      close: false,
-      progress: false,
-      duration: 15_000,
-      actions: [
-        startAction,
-        { label: 'Later', color: 'neutral', variant: 'ghost' },
-      ],
-    }).id
+      label: 'Start',
+      actionLabel: 'Start stellar-system tutorial',
+      start: () => start({ guide: 'stellar-system' }),
+    })
   }
 
   function canOffer(tip: TutorialTip): boolean {
@@ -187,23 +237,42 @@ export function useWorkspaceTutorials({ workspace, tool, routeDraft, focusFallba
   function offer(tip: TutorialTip, visibility?: VisibilityTipContext) {
     if (!canOffer(tip)) return
     markOffered(tip)
-    removeInvitation()
-    invitation = toast.add({
+    if (tip === 'playback') {
+      start({ tip })
+      return
+    }
+    invite({
       title: tipContent[tip].title,
-      icon: 'i-lucide-lightbulb',
-      class: 'editor-tutorial-invitation',
-      duration: 9000,
-      progress: false,
-      actions: [{ label: 'Show me', onClick: () => start({ tip, visibility }) }],
-    }).id
+      label: 'Show me',
+      start: () => start({ tip, visibility }),
+    })
+  }
+
+  function endPlaybackTip() {
+    if (showingTip === 'playback') popover.dismiss(false)
   }
 
   watch([() => workspace.value?.id, () => workspace.value?.cluster.id], () => dismiss(false))
   watch([workspace, tool, routeDraft], ([current]) => {
     if (!run || !current) return
-    run = advanceTutorial(run, current)
+    const next = advanceTutorial(run, current)
+    if (next !== run) {
+      stepsVisited.set(run.index, run)
+      for (const index of stepsVisited.keys()) {
+        if (index >= next.index) stepsVisited.delete(index)
+      }
+      run = next
+    }
     paintRun()
   }, { flush: 'post' })
+  watch(objectEditing, editing => {
+    if (showingTip !== 'inspect') return
+    if (editing) inspectVisibility = true
+    if (inspectVisibility) paintInspect()
+  }, { flush: 'post' })
   onScopeDispose(removeInvitation)
-  return { start, dismiss, offerFirstTutorial, canOffer, markOffered, offer, announcement: popover.announcement }
+  return {
+    start, dismiss, offerFirstTutorial, canOffer, markOffered, offer, endPlaybackTip,
+    invitation, removeInvitation, announcement: popover.announcement,
+  }
 }

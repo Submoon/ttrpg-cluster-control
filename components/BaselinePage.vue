@@ -8,6 +8,11 @@
       <span v-if="toastAnnouncement" :key="toastAnnouncement.id">{{ toastAnnouncement.text }}</span>
     </div>
     <div class="sr-only" role="status" aria-live="polite" aria-atomic="true">{{ tutorialAnnouncement }}</div>
+    <WorkspaceTutorialInvitation
+      :invitation="tutorialInvitation"
+      :container="compactPanelOpen ? '.map-editor-layout.compact-modal-open' : 'body'"
+      @dismiss="tutorials.removeInvitation"
+    />
 
     <main id="workspace-main" ref="workspaceMain" tabindex="-1" class="main-content mx-auto flex w-full max-w-[1720px] flex-1 flex-col self-center px-[clamp(1rem,3.5vw,3.5rem)] pb-8 pt-[clamp(1rem,2.1vw,1.75rem)] max-[760px]:px-3">
       <p v-if="cloudBackupMessage && !googleDriveBackupDialogOpen" class="feedback m-0 break-words" role="status">
@@ -3491,7 +3496,8 @@ const tutorials = useWorkspaceTutorials({
   workspace,
   tool: () => {
     if (annotationMode.value) return annotations.draft.value
-      ? annotations.draft.value.finished ? 'annotation-draft' : 'annotation-placement'
+      ? !annotations.draft.value.finished ? 'annotation-placement'
+        : annotations.draft.value.label.trim() ? 'annotation-save' : 'annotation-label'
       : 'annotations'
     if (routeSession.value) return 'route'
     if (clusterAddType.value === 'system') return 'zone'
@@ -3499,13 +3505,14 @@ const tutorials = useWorkspaceTutorials({
     return creation?.kind === 'orbit' ? 'orbit' : creation?.subtype ?? null
   },
   routeDraft: () => routeSession.value?.draft ?? null,
+  objectEditing: () => inspectorPanelVisible.value && Boolean(entitySession.value?.kind === 'object' || routeObjectSession.value),
   focusFallback: () => workspaceMain.value,
   editorOwnsEscape: () => editingGestureActive.value || Boolean(annotations.draft.value),
   openHelp: () => { helpOpen.value = true },
 })
-const tutorialAnnouncement = tutorials.announcement
+const { announcement: tutorialAnnouncement, invitation: tutorialInvitation } = tutorials
 watch(() => inspectorPanelVisible.value && !chartEditing.value
-  && !entitySession.value && !routeObjectSession.value && Boolean(inspectorSelectedObject.value), open => {
+  && Boolean(inspectorSelectedObject.value), open => {
   if (open) tutorials.offer('inspect')
 }, { flush: 'post' })
 watch(mapMode, mode => {
@@ -3513,6 +3520,7 @@ watch(mapMode, mode => {
 }, { flush: 'post' })
 watch(wardenOrbitalPlaying, playing => {
   if (playing) tutorials.offer('playback')
+  else tutorials.endPlaybackTip()
 })
 watch(annotationMode, active => {
   if (active) tutorials.offer('annotations')
@@ -3521,7 +3529,6 @@ watch((): VisibilityTipContext | undefined => {
   if (chartEditing.value) return 'zone-edit'
   if (!inspectorPanelVisible.value) return
   if (routeSession.value?.routeId) return 'route-edit'
-  if (entitySession.value?.kind === 'object' || routeObjectSession.value) return 'object-edit'
 }, context => {
   if (context) tutorials.offer('visibility', context)
 }, { flush: 'post' })

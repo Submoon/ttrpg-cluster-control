@@ -1,9 +1,10 @@
 import { expect, test } from './fixtures'
 import {
   centerWorkspaceSelection, clickNormalizedClusterPoint, clickWardenSystemPoint, createSingleSystemWorkspace,
-  dockAction, fitWorkspaceMap, quitSystemAdd, selectCatalogueObjectButton, selectInspectorOption, waitForWorkspaceSaved,
+  dockAction, fitWorkspaceMap, openWorkspaceHierarchy, quitSystemAdd, selectCatalogueObjectButton, selectInspectorOption, waitForWorkspaceSaved,
   waitForWorkspaceStartup, wardenMap,
 } from './helpers'
+import { importCampaignWorkspace } from './scenarios/campaign-workspace'
 
 test('a new workspace offers a stellar-system tutorial that can be replayed from Help', async ({ page }) => {
   await page.goto('/')
@@ -14,6 +15,12 @@ test('a new workspace offers a stellar-system tutorial that can be replayed from
 
   await page.getByRole('button', { name: 'Start stellar-system tutorial' }).click()
   const firstStep = page.getByRole('dialog', { name: 'Place a Star' })
+  await expect(firstStep).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Add to map', exact: true })).toHaveAttribute('data-tutorial-cue', '')
+  await firstStep.getByRole('button', { name: 'Next', exact: true }).click()
+  const secondStep = page.getByRole('dialog', { name: 'Add an Orbit around the Star' })
+  await expect(secondStep).toBeVisible()
+  await secondStep.getByRole('button', { name: 'Back', exact: true }).click()
   await expect(firstStep).toBeVisible()
   await page.keyboard.press('Escape')
   await expect(firstStep).toBeHidden()
@@ -62,10 +69,17 @@ test('the stellar-system tutorial follows a Star, Planet, and Moon placed with t
   const innerOrbit = map.locator(`.continuous-warden-orbit-target:not([data-orbit-id="${stellarOrbitId}"])`)
   await (await selectCatalogueObjectButton(page, 'moon')).click()
   await innerOrbit.press('Enter')
-  const completion = page.getByRole('dialog', { name: 'Your stellar system is ready' })
-  await expect(completion).toBeVisible()
-  await completion.getByRole('button', { name: 'Finish' }).click()
-  await expect(completion).toBeHidden()
+  const resize = page.getByRole('dialog', { name: 'Resize a Zone' })
+  await expect(resize).toBeVisible()
+  await quitSystemAdd(page)
+  await fitWorkspaceMap(page)
+  await zone.press('Enter')
+  const corner = map.getByRole('button', { name: 'Resize top left corner of Tutorial Zone' })
+  await expect(corner).toHaveAttribute('data-tutorial-cue', '')
+  await corner.press('ArrowUp')
+  const next = page.getByRole('dialog', { name: 'Add a second Zone' })
+  await expect(next).toBeVisible()
+  await next.getByRole('button', { name: 'Close tutorial' }).click()
   await waitForWorkspaceSaved(page)
   await expect(map.getByRole('button', { name: /^Select New moon\b/i })).toBeVisible()
 })
@@ -110,21 +124,59 @@ test('the route tutorial teaches a local Jump Point attachment through the route
 test('the first annotation click offers a tutorial that waits for the mark to be saved', async ({ page }) => {
   await createSingleSystemWorkspace(page, { viewport: { width: 1440, height: 900 } })
   await page.getByRole('button', { name: 'Annotate map', exact: true }).click()
-  await page.getByRole('button', { name: 'Show me', exact: true }).click()
+  const invitation = page.getByRole('complementary', { name: 'Tutorial invitation' })
+  await expect(invitation).toBeVisible()
+  const bounds = (await invitation.boundingBox())!
+  expect(bounds.x + bounds.width / 2).toBeCloseTo(720)
+  await invitation.getByRole('button', { name: 'Show me', exact: true }).click()
   const chapter = page.getByRole('dialog', { name: 'Add an annotation', exact: true })
   await expect(chapter).toBeVisible()
 
   await page.getByRole('button', { name: 'Add annotation', exact: true }).click()
-  await page.getByRole('button', { name: 'Place text', exact: true }).click()
+  const rectangle = page.getByRole('button', { name: 'Draw rectangle', exact: true })
+  await expect(rectangle).toHaveAttribute('data-tutorial-cue', '')
+  await rectangle.click()
   const map = wardenMap(page)
-  await clickNormalizedClusterPoint(page, map, { x: 0.6, y: 0.5 })
+  const mapBounds = (await map.boundingBox())!
+  await map.click({ position: { x: mapBounds.width * 0.3, y: mapBounds.height * 0.3 } })
+  await map.click({ position: { x: mapBounds.width * 0.48, y: mapBounds.height * 0.45 } })
   const inspector = page.getByRole('region', { name: 'Annotation details', exact: true })
-  await inspector.getByRole('textbox', { name: 'Annotation text' }).fill('Safe approach')
+  const label = inspector.getByRole('textbox', { name: 'Annotation label' })
+  await expect(label).toHaveAttribute('data-tutorial-cue', '')
+  await label.fill('Safe approach')
   await expect(chapter).toBeVisible()
-  await inspector.getByRole('button', { name: 'Save annotation', exact: true }).click()
+  const save = inspector.getByRole('button', { name: 'Save annotation', exact: true })
+  await expect(save).toHaveAttribute('data-tutorial-cue', '')
+  await save.click()
   const completion = page.getByRole('dialog', { name: 'Your annotation is saved', exact: true })
   await expect(completion).toBeVisible()
   await page.keyboard.press('Escape')
   await expect(completion).toBeHidden()
   await expect(map.getByText('Safe approach', { exact: true })).toBeVisible()
+})
+
+test('Inspect teaches Visibility in place, and orbital playback shows its tip immediately', async ({ page }) => {
+  await importCampaignWorkspace(page, undefined, { width: 1440, height: 900 })
+  const hierarchy = await openWorkspaceHierarchy(page)
+  await hierarchy.getByRole('treeitem', { name: 'Vesper Prime', exact: true }).click()
+  await hierarchy.getByRole('treeitem', { name: /Select Iria in Vesper Prime/ }).click()
+  await page.getByRole('button', { name: 'Show me', exact: true }).click()
+
+  const inspect = page.getByRole('dialog', { name: 'Inspect and edit an object' })
+  await inspect.getByRole('button', { name: 'Next', exact: true }).click()
+  const visibility = page.getByRole('dialog', { name: 'Control what players see' })
+  await expect(visibility).toBeVisible()
+  await visibility.getByRole('button', { name: 'Back', exact: true }).click()
+  await page.getByRole('button', { name: 'Edit map object', exact: true }).click()
+  await expect(visibility).toContainText('GM notes stay private.')
+  await visibility.getByRole('button', { name: 'Done', exact: true }).click()
+  await page.getByRole('button', { name: /Cancel map object edits/ }).click()
+
+  await centerWorkspaceSelection(page)
+  await page.getByRole('button', { name: 'Play orbital animation', exact: true }).click()
+  const playback = page.getByRole('dialog', { name: 'Preview orbital motion' })
+  await expect(playback).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Show me', exact: true })).toHaveCount(0)
+  await page.getByRole('button', { name: 'Pause orbital animation', exact: true }).click()
+  await expect(playback).toBeHidden()
 })

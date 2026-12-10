@@ -6,6 +6,7 @@ export const tutorialChapters = {
   planet: 'Place a Planet on the Orbit',
   'planet-orbit': 'Add an Orbit around the Planet',
   moon: 'Place a Moon on the inner Orbit',
+  'resize-zone': 'Resize a Zone',
   zone: 'Add a second Zone',
   'jump-point': 'Place a Jump Point',
   route: 'Create a Jump Route with a Jump Point',
@@ -26,15 +27,17 @@ export interface TutorialChoice extends TutorialTarget {
 }
 
 export type TutorialTool = CatalogueSubtype | 'orbit' | 'zone' | 'route'
-  | 'annotations' | 'annotation-placement' | 'annotation-draft' | null
+  | 'annotations' | 'annotation-placement' | 'annotation-label' | 'annotation-save' | null
 type TutorialStep = TutorialChapter | 'annotation' | 'annotation-complete'
-  | 'more-objects' | 'route-complete' | 'chapter-complete'
+  | 'route-complete' | 'chapter-complete'
 
 interface TutorialRun {
   guide: TutorialGuide
   steps: readonly TutorialStep[]
   index: number
   before: ReadonlySet<string>
+  frameBefore: string | undefined
+  completed?: TutorialStep
   target: TutorialTarget
   startingZoneId: string
   addedZoneId?: string
@@ -44,7 +47,6 @@ export interface TutorialInstruction {
   title: string
   description: string
   targets: readonly string[]
-  done?: true
 }
 
 export interface TutorialRouteDraft {
@@ -60,7 +62,7 @@ export const routeChapters = ['zone', 'jump-point', 'route'] as const
 export function tutorialChoices(workspace: LocalWorkspace, chapter: TutorialChapter): TutorialChoice[] {
   const { systems } = workspace.cluster
   if (chapter === 'zone') return []
-  if (chapter === 'star' || chapter === 'jump-point') {
+  if (chapter === 'star' || chapter === 'resize-zone' || chapter === 'jump-point') {
     return systems.map(zone => ({ value: zone.id, label: zone.name, zoneId: zone.id }))
   }
   if (chapter === 'route' && systems.length < 2) return []
@@ -100,13 +102,25 @@ export function beginTutorial(
   target: TutorialTarget,
 ): TutorialRun {
   const { systems } = workspace.cluster
-  const steps: readonly TutorialStep[] = guide === 'stellar-system' ? [...stellarChapters, 'more-objects']
+  const steps: readonly TutorialStep[] = guide === 'stellar-system' ? [
+    ...stellarChapters, 'resize-zone', ...routeChapters, 'route-complete',
+  ]
     : guide === 'connect-zones' ? [
       ...(systems.length < 2 ? ['zone'] as const : []), 'jump-point', 'route', 'route-complete',
     ] : guide === 'annotations' ? ['annotation', 'annotation-complete'] : [guide, 'chapter-complete']
+  return positionTutorial({ guide, steps, target, startingZoneId: target.zoneId }, workspace, 0)
+}
+
+/** Moving through instructions captures a fresh baseline without running any editor command. */
+export function positionTutorial(
+  run: Omit<TutorialRun, 'index' | 'before' | 'frameBefore'>,
+  workspace: LocalWorkspace,
+  index: number,
+): TutorialRun {
   return {
-    guide, steps, index: 0, target, startingZoneId: target.zoneId,
+    ...run, index,
     before: tutorialEntityIds(workspace.cluster),
+    frameBefore: JSON.stringify(workspace.layout.systemFrames?.[run.startingZoneId]),
   }
 }
 
@@ -127,11 +141,9 @@ export function advanceTutorial(run: TutorialRun, workspace: LocalWorkspace): Tu
   const { systems, routes } = workspace.cluster
   const zone = systems.find(zone => zone.id === target.zoneId)
   const isNew = (item: { id: string }) => !run.before.has(item.id)
-  const advance = (nextTarget = target, addedZoneId = run.addedZoneId): TutorialRun => ({
-    ...run, target: nextTarget, addedZoneId, index: run.index + 1,
-    before: tutorialEntityIds(workspace.cluster),
-  })
   const step = run.steps[run.index]
+  const advance = (nextTarget = target, addedZoneId = run.addedZoneId) =>
+    positionTutorial({ ...run, completed: step, target: nextTarget, addedZoneId }, workspace, run.index + 1)
 
   if (step === 'annotation') {
     const saved = workspace.cluster.annotations.some(isNew)
@@ -139,22 +151,38 @@ export function advanceTutorial(run: TutorialRun, workspace: LocalWorkspace): Tu
     return saved ? advance() : run
   }
   if (step === 'star-orbit' || step === 'planet-orbit') {
-    const orbit = zone?.orbits.find(orbit => orbit.hostId === target.hostId && isNew(orbit))
+    const hostType = step === 'star-orbit' ? 'star' : 'planet'
+    const expectedHost = zone?.objects.find(object => object.id === target.hostId && object.subtype === hostType)
+    const orbit = zone?.orbits.find(orbit => isNew(orbit) && (expectedHost ? orbit.hostId === expectedHost.id
+      : zone.objects.some(object => object.id === orbit.hostId && object.subtype === hostType)))
     return orbit ? advance({ ...target, orbitId: orbit.id }) : run
   }
   if (step === 'star' || step === 'planet' || step === 'moon') {
-    const object = zone?.objects.find(object => object.subtype === step && isNew(object)
-      && (step === 'star' ? object.placement.kind === 'system'
-        : object.placement.kind === 'orbit' && object.placement.orbitId === target.orbitId))
+    if (!zone) return run
+    const hostType = step === 'planet' ? 'star' : 'planet'
+    const hosts = new Set(zone.objects.filter(object => object.subtype === hostType).map(object => object.id))
+    const orbits = new Set(zone.orbits.filter(orbit => orbit.hostId && hosts.has(orbit.hostId)).map(orbit => orbit.id))
+    const expectedOrbit = target.orbitId && orbits.has(target.orbitId) ? target.orbitId : undefined
+    const object = zone.objects.find(object => {
+      if (object.subtype !== step || !isNew(object)) return false
+      if (step === 'star') return object.placement.kind === 'system'
+      const { placement } = object
+      return placement.kind === 'orbit' && (expectedOrbit ? placement.orbitId === expectedOrbit : orbits.has(placement.orbitId))
+    })
     return object ? advance({ ...target, hostId: object.id }) : run
+  }
+  if (step === 'resize-zone') {
+    const resized = JSON.stringify(workspace.layout.systemFrames?.[run.startingZoneId]) !== run.frameBefore
+    return resized ? advance() : run
   }
   if (step === 'zone') {
     const added = systems.find(isNew)
     return added ? advance(target, added.id) : run
   }
   if (step === 'jump-point') {
-    const pointZones = run.guide === 'connect-zones'
-      ? systems.filter(zone => !run.addedZoneId || zone.id === target.zoneId || zone.id === run.addedZoneId)
+    const connectsZones = run.guide === 'connect-zones' || run.guide === 'stellar-system'
+    const pointZones = connectsZones
+      ? systems.filter(zone => !run.addedZoneId || zone.id === run.startingZoneId || zone.id === run.addedZoneId)
       : zone ? [zone] : []
     for (const pointZone of pointZones) {
       const point = pointZone.objects.find(object => object.subtype === 'jump-point' && isNew(object))
@@ -166,7 +194,7 @@ export function advanceTutorial(run: TutorialRun, workspace: LocalWorkspace): Tu
       || (from === run.startingZoneId && to === run.addedZoneId)
       || (from === run.addedZoneId && to === run.startingZoneId)
     const route = routes.find(route => isNew(route) && route.toSystemId
-      && ((route.fromSystemId === target.zoneId && route.fromPointId === target.jumpPointId)
+      && (!target.jumpPointId || (route.fromSystemId === target.zoneId && route.fromPointId === target.jumpPointId)
         || (route.toSystemId === target.zoneId && route.toPointId === target.jumpPointId))
       && matchesPair(route.fromSystemId, route.toSystemId))
     if (route) return advance()
@@ -177,6 +205,8 @@ export function advanceTutorial(run: TutorialRun, workspace: LocalWorkspace): Tu
 const add = '[data-tutorial="add"]'
 const dock = '[aria-label="Workspace navigation"]'
 const placement = '[aria-label="Quit Add and return to Select"]'
+const inspect = '[aria-label="Inspect"]'
+const routeSubmit = 'button[type="submit"][form="route-session-form"]'
 
 const paletteTargets = (kind: string, family = 'CelestialBody') => [
   `[data-tutorial-add="${kind}"]`, `[data-tutorial-family="${family}"]`, add, dock,
@@ -224,11 +254,20 @@ export function tutorialInstruction(run: TutorialRun, tool: TutorialTool, routeD
           : 'Open Add and choose Add Zone. Place it in clear Cluster space.',
         targets: tool === 'zone' ? [placement, add] : ['[data-tutorial-add="zone"]', add, dock],
       }
+    case 'resize-zone':
+      return {
+        title: tutorialChapters['resize-zone'],
+        description: tool ? 'Choose Select to finish placement. Then select the Zone by its name to show its resize handles.'
+          : 'Select the Zone by its name. Drag one of the corner handles to resize its frame, or focus a handle and press an arrow key.',
+        targets: tool ? ['[aria-label="Select"]', zone] : [
+          `[data-system-id="${CSS.escape(run.startingZoneId)}"][data-system-resize-handle]`, zone, '[aria-label="Select"]',
+        ],
+      }
     case 'jump-point':
       return {
         title: tutorialChapters['jump-point'],
         description: tool === 'jump-point'
-          ? `Place the Jump Point inside ${run.guide === 'connect-zones' ? 'one of the two Zones' : `“${zoneName}”`}. A Jump Point specifies a departure or arrival. A Station is a separate object.`
+          ? `Place the Jump Point inside ${run.guide === 'jump-point' ? `“${zoneName}”` : 'one of the two Zones'}. A Jump Point specifies a departure or arrival. A Station is a separate object.`
           : 'Choose Add → Jump Points → Jump Point. Place it in a Zone to use it as an endpoint.',
         targets: tool === 'jump-point' ? [placement, add] : paletteTargets('jump-point', 'JumpPoint'),
       }
@@ -248,6 +287,13 @@ export function tutorialInstruction(run: TutorialRun, tool: TutorialTool, routeD
           targets: [routeDraft.fromSystemId ? '#route-to-system' : '#route-from-system', ...inspector],
         }
       }
+      if (!target.jumpPointId) {
+        return {
+          title: tutorialChapters.route,
+          description: 'Choose Create Jump Route to connect the two Zones. If a Zone already has a Jump Point, you can select it in that endpoint’s field.',
+          targets: [routeSubmit, ...inspector],
+        }
+      }
       const from = routeDraft.fromSystemId === target.zoneId
       const selectedPoint = from ? routeDraft.fromPointId : routeDraft.toPointId
       const field = from ? 'From Jump Point' : 'To Jump Point'
@@ -263,46 +309,38 @@ export function tutorialInstruction(run: TutorialRun, tool: TutorialTool, routeD
         description: selectedPoint === target.jumpPointId ? 'Confirm the route to finish.'
           : `In Inspect, choose the point under ${field}. The point belongs to that endpoint Zone.`,
         targets: [selectedPoint === target.jumpPointId
-          ? 'button[type="submit"][form="route-session-form"]' : from ? '#route-from-point' : '#route-to-point', ...inspector],
+          ? routeSubmit : from ? '#route-from-point' : '#route-to-point', ...inspector],
       }
     }
     case 'annotation':
       return {
         title: 'Add an annotation',
-        description: tool === 'annotation-draft' ? 'Enter the annotation text or shape label in Inspect, then choose Save annotation.'
-          : tool === 'annotation-placement' ? 'Place the mark on the map by following the placement prompt. Open Inspect when the mark is ready to label and save.'
-          : 'Select Annotations, open Add, and choose Place text. You can draw a shape from the same menu.',
-        targets: tool === 'annotation-draft' ? ['[data-tutorial="annotation-save"]', '[aria-label="Inspect"]']
-          : tool === 'annotation-placement' ? ['[data-tutorial="annotation-placement"]', '[data-tutorial="annotation-add"]']
-          : ['[data-tutorial-add="annotation-text"]', '[data-tutorial="annotation-add"]', '[aria-label="Annotate map"]'],
+        description: tool === 'annotation-label' ? 'Enter a label for the rectangle in Inspect, then choose Save annotation.'
+          : tool === 'annotation-save' ? 'Choose Save annotation to keep the rectangle on the map.'
+          : tool === 'annotation-placement' ? 'Click two opposite corners on the map to draw the rectangle.'
+          : 'Select Annotations, open Add, and choose Draw rectangle.',
+        targets: tool === 'annotation-label' ? ['#annotation-label', '[data-tutorial="annotation-save"]', inspect]
+          : tool === 'annotation-save' ? ['[data-tutorial="annotation-save"]', inspect]
+          : tool === 'annotation-placement' ? ['[data-tutorial="annotation-placement"]', dock]
+          : ['[data-tutorial-add="annotation-rectangle"]', '[data-tutorial="annotation-add"]', '[aria-label="Annotate map"]'],
       }
     case 'annotation-complete':
       return {
-        title: 'Your annotation is saved',
-        description: 'Select the annotation and open Inspect to edit it or choose Private or Shared. Use Add to try a shape next.',
+        title: run.completed === 'annotation' ? 'Your annotation is saved' : 'Annotation tools',
+        description: 'Select the rectangle and open Inspect to edit it or choose Private or Shared. Use Add to try other shapes or place text.',
         targets: ['[aria-label="Annotation details"]', '[data-tutorial="annotation-add"]'],
-        done: true,
-      }
-    case 'more-objects':
-      return {
-        title: 'Your stellar system is ready',
-        description: 'Your Moon now orbits the Planet, and the Planet orbits the Star. Open Add to find other objects such as stations, vessels, and phenomena.',
-        targets: [add, dock],
-        done: true,
       }
     case 'route-complete':
       return {
-        title: 'Your Zones are connected',
-        description: 'The Jump Route connects the two Zones through the Jump Point you selected. A route can also connect Zones directly.',
+        title: run.completed === 'route' ? 'Your Zones are connected' : 'Jump Routes',
+        description: 'Jump Routes connect two Zones. Use a Jump Point to specify where a route begins or ends. Explore Add for other map objects, including stations and vessels.',
         targets: ['[aria-label="Inspect"]', add, dock],
-        done: true,
       }
     default:
       return {
         title: 'Chapter complete',
         description: 'Open Help any time to try another chapter.',
         targets: [add, dock],
-        done: true,
       }
   }
 }
