@@ -2079,7 +2079,9 @@ const clusterAddPresentation = computed(() => orbitAddArmed.value
       label: 'Orbit',
       status: creationSession.value?.type.kind === 'orbit' && creationSession.value.notice
         ? `ADD Orbit · ${creationSession.value.notice}`
-        : 'ADD Orbit · Choose a host or clear map position.',
+        : orbitDragPreview.value || creationSession.value?.preview?.orbitDrag
+          ? 'ADD Orbit · Move to size, then click to finish. Esc cancels.'
+          : 'ADD Orbit · Click an object or empty point, then click to set the size.',
       error: editorError.value || undefined,
     }
   : continuousObjectAddType.value !== null

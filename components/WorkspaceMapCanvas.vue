@@ -2,11 +2,12 @@
   <div
     ref="canvasRoot"
     class="workspace-map-canvas"
-    :class="{ 'is-orbit-add-armed': hasOrbitAddIntent() }"
+    :class="{ 'is-orbit-add-armed': hasOrbitAddIntent(), 'is-map-add-armed': visibleCreationType !== null }"
     :data-workspace-id="props.workspace.id"
     :data-cluster-id="props.workspace.cluster.id"
     @pointerdown.capture="onPointerDownCapture"
     @pointermove.capture="recordClipboardPointer"
+    @pointerleave="placementPointer = null"
     @mousedown.capture="onMouseDownCapture"
     @mouseup.capture="onMouseUpCapture"
     @lostpointercapture.capture="onLostPointerCapture"
@@ -22,6 +23,7 @@
     @touchend.capture="onTouchEndCapture"
     @touchcancel.capture="onTouchEndCapture"
   >
+    <MapPlacementCursor v-if="visibleCreationType" :type="visibleCreationType" :position="placementPointer" :sizing="orbitInput.clickSizing.value" />
     <div
       v-if="selectionRectangle"
       class="workspace-selection-rectangle"
@@ -270,6 +272,7 @@ import { canStartSelectedObjectDrag } from './maps/select-object-drag-input'
 import ClusterMap from './ClusterMap.vue'
 import ContinuousWardenMap from './ContinuousWardenMap.vue'
 import SystemMap from './SystemMap.vue'
+import MapPlacementCursor from './maps/MapPlacementCursor.vue'
 
 const props = defineProps<{
   activeView: 'cluster' | 'system'
@@ -418,6 +421,24 @@ const clusterMapRef = shallowRef<ClusterMapHandle | null>(null)
 const continuousWardenMapRef = shallowRef<ContinuousWardenMapHandle | null>(null)
 const systemMapRef = shallowRef<SystemMapInstance | null>(null)
 const canvasRoot = shallowRef<HTMLElement | null>(null)
+const placementPointer = shallowRef<{ x: number; y: number; flipLeft: boolean; flipUp: boolean } | null>(null)
+const visibleCreationType = computed(() => props.creationType && !props.creationChooserOpen && !props.clusterChooserOpen
+  && !props.moveTargeting ? props.creationType : null)
+
+function trackPlacementPointer(event: PointerEvent): void {
+  const root = canvasRoot.value
+  const target = document.elementFromPoint(event.clientX, event.clientY)
+  if (!root || !visibleCreationType.value || event.pointerType === 'touch' || !target || !root.contains(target)
+    || !target.closest('svg.continuous-warden-map-svg, svg.system-map-svg') || target.closest('[data-map-obstruction]')) {
+    placementPointer.value = null
+    return
+  }
+  const bounds = root.getBoundingClientRect()
+  const x = event.clientX - bounds.left
+  const y = event.clientY - bounds.top
+  placementPointer.value = { x, y, flipLeft: x > bounds.width - 235, flipUp: y > bounds.height - 75 }
+}
+watch(visibleCreationType, () => { placementPointer.value = null })
 let lastClipboardPointer: Point | null = null
 
 function recordClipboardPointer(event: PointerEvent): void {
@@ -1544,6 +1565,7 @@ function isStandaloneImportMapKeyEvent(event: KeyboardEvent): boolean {
 }
 
 function onWindowKeyDownCapture(event: KeyboardEvent): void {
+  if (!eventOwnedByKeyboardPopup(event) && orbitInput.onKeyDown(event)) return
   if (moveKeyboardTransferPreview(event)) return
   const ownsGesture = selectionRectangleGesture !== null
     || annotationDrag !== null
@@ -1571,6 +1593,7 @@ function forwardMoveTarget(point: Point): void {
 }
 
 function onWindowPointerMove(event: PointerEvent): void {
+  trackPlacementPointer(event)
   if (annotationDrag?.contact.kind === 'pointer' && annotationDrag.contact.id === event.pointerId) {
     updateAnnotationDrag(event)
     event.stopImmediatePropagation()
@@ -2600,6 +2623,13 @@ defineExpose({
 .workspace-map-canvas.is-orbit-add-armed :deep(svg.continuous-warden-map-svg),
 .workspace-map-canvas.is-orbit-add-armed :deep(svg.system-map-svg) {
   user-select: none;
+}
+
+.workspace-map-canvas.is-map-add-armed :deep(svg.continuous-warden-map-svg),
+.workspace-map-canvas.is-map-add-armed :deep(svg.continuous-warden-map-svg *),
+.workspace-map-canvas.is-map-add-armed :deep(svg.system-map-svg),
+.workspace-map-canvas.is-map-add-armed :deep(svg.system-map-svg *) {
+  cursor: crosshair !important;
 }
 
 .system-transfer-placement-prompt {

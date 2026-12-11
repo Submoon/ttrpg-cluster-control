@@ -1,0 +1,48 @@
+---
+title: Clear Add menu and click-based Orbit placement
+status: closed
+---
+
+# Clear Add menu and click-based Orbit placement
+
+## Baseline
+
+User-approved chat mockup: `toolbar-add-popover.html`, 2026-12-11. Implementation starts at fetched `origin/main` `933469aa` on `codex/add-menu-placement`; the original detached checkout was `32b8a08c`. Local main already equals this baseline. Preserve the untracked `.codex/` directory.
+
+## Accepted behavior
+
+- Keep the toolbar Add entry and upward Nuxt UI popover. Open the catalogue immediately, with category/type columns and a neighboring Add Orbit action. Preserve Zone, Jump Route and annotation entry points.
+- Orbit activation closes the chooser and enters map placement directly. First click fixes a host or free center; moving previews size; second click commits the displayed geometry. No preliminary host/center or shape choice. Keep drag and touch navigation and advanced Placement controls.
+- A crosshair and pointer-following type indicator identify an armed placement tool. Ordinary object inspection remains a selection, not an Add intent.
+- Reuse circular Orbit preview, clearance and duplicate-geometry rules; existing handles support later ellipse edits. Existing maps, neighbors, zoom, persistence and history stay unchanged. One accepted Orbit is one history action; cancellation publishes nothing.
+
+## Verification
+
+Candidate: the working-tree implementation on `codex/add-menu-placement`, based on `933469aa`, verified on 2026-12-11. No dependencies or persistence schema changed. The existing mounted Orbit input owner retains one controller reservation across the two contacts; completion still uses the existing history and persistence command.
+
+| Check | Result |
+| --- | --- |
+| `npm run lint` | Passed. |
+| `npm run typecheck` | Passed. |
+| `npm run build` | Passed; existing bundle-size and CSS sourcemap warnings remain. |
+| `node scripts/playwright-pure.mjs` | 830 passed; the remaining Windows junction test was blocked by sandbox permissions, then passed unchanged outside the sandbox. All 831 cases are covered by these runs. |
+| Focused Orbit pointer/touch browser journeys | 2 passed against the production build, including Enter confirmation, exact displayed geometry, cancellation, Undo, compatibility-event suppression, and pinch/resume. |
+| Browser preview smoke selection | 5 passed. |
+| Full browser project | 43 passed, one worker, zero retries, 11.1 minutes. |
+| Development storage project | 1 passed, including aborted IndexedDB writes preserving both snapshots. |
+| Desktop, portrait and landscape visual review | Passed at 1440 × 960, 390 × 844 and 844 × 390. Catalogue and cluster actions remain reachable; keyboard opening focuses the selected category's first type and Escape returns focus to the map. |
+| `git diff --check` | Passed. |
+
+Browser commands used `PLAYWRIGHT_CHANNEL=msedge` and the installed Playwright 1.65.2 runner through `node node_modules/@playwright/test/cli.js test`. The production build ran on port 3100; the development-only storage regression used a separate server on port 3101. Integrated browser commands used `--timeout=90000 --max-failures=1`, without changing repository test timeouts. Responsive and touch checks use browser emulation; they do not certify physical devices or assistive technology.
+
+### Retained evidence and corrections
+
+- Pure suite: `test-results/playwright-1796986945810-18608-5c264c37/`; unchanged junction case rerun: `test-results/playwright-1796987130929-15976-f462d4dc/`.
+- Focused final browser journeys: `test-results/playwright-1796987254364-48060-1b383846/`.
+- Preview smoke: `test-results/playwright-1796987313628-40252-c3bea54f/`.
+- Full browser project: `test-results/playwright-1796987418608-51252-1755861c/`.
+- Development storage: `test-results/playwright-1796988113606-15280-1dded75c/`.
+- Reviewed screenshots: `test-results/add-menu-review/{desktop,menu,compact,landscape}.png`. The disposable capture script was removed after review.
+- Initial browser evidence at `test-results/playwright-1796986510907-13560-e98a9cc0/` showed that treating every editing gesture as an overlay hid the placement cursor during sizing. The cursor now follows the armed creation intent, and keyboard confirmation checks actual popup ownership. The final focused and full browser runs cover the correction.
+- The first broader touch run at `test-results/playwright-1796986727635-52952-524c940a/` reached its final single-tap expectation after successfully exercising pinch/resume. That assertion was updated to the accepted two-contact contract, with an explicit unpublished preview after the first tap.
+- A Nuxt development watcher error involving mixed BigInt/number timestamps interrupted an earlier visual capture. Production-browser qualification avoided that watcher; the final development storage check also passed. No dependency workaround was introduced.

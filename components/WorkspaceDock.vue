@@ -91,6 +91,7 @@
             ref="addTrigger"
           >
             <UIcon name="i-lucide-plus" aria-hidden="true" />
+            <span>Add</span>
             <span
               v-if="props.creationSession || props.clusterAddLabel"
               id="workspace-dock-add-type"
@@ -558,16 +559,17 @@ defineExpose({ openAddChooserFromKeyboard })
   min-width: 0;
   max-width: 100%;
   gap: 0.35rem;
-  padding: 0.5rem;
+  padding: 0;
   border: 1px solid var(--line);
   border-radius: 0.35rem;
-  background: var(--panel-raised);
+  background: var(--panel-bg);
   color: var(--text-primary);
   box-shadow: 0 0.7rem 2rem rgb(0 0 0 / 35%);
 }
 
 :global(.workspace-add-popover-content) {
   box-sizing: border-box;
+  width: min(34rem, var(--reka-popover-content-available-width, calc(100vw - 1.5rem)));
   min-width: min(15rem, var(--reka-popover-content-available-width, calc(100vw - 1.5rem)));
   max-width: min(34rem, var(--reka-popover-content-available-width, calc(100vw - 1.5rem)));
   max-height: min(38rem, var(--reka-popover-content-available-height, calc(100vh - 1.5rem)));
@@ -590,14 +592,6 @@ defineExpose({ openAddChooserFromKeyboard })
   min-width: 0;
   white-space: normal;
   overflow-wrap: anywhere;
-}
-
-:global(.workspace-add-popover-content .object-palette-categories),
-:global(.workspace-add-popover-content .object-palette-items) {
-  display: flex;
-  min-width: 0;
-  flex-wrap: wrap;
-  gap: 0.25rem;
 }
 
 :global(.workspace-add-popover-content .object-palette-controls) {

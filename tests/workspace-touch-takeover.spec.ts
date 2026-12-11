@@ -379,6 +379,13 @@ test('touch takeover cancels Move previews, resumes Add Orbit after pinch, and p
       const freshTap = await starPoint(5)
       await dispatchTouch(orbitCdp, 'touchStart', [freshTap])
       await dispatchTouch(orbitCdp, 'touchEnd', [])
+      await expect(rings).toHaveCount(1)
+      await expect(preview).toBeVisible()
+      // A fresh tap starts the same two-contact placement as a mouse click; it must not
+      // publish the automatic default Orbit formerly created by a single tap.
+      const finishTap = { ...freshTap, id: 6, x: freshTap.x + 45, y: freshTap.y + 20 }
+      await dispatchTouch(orbitCdp, 'touchStart', [finishTap])
+      await dispatchTouch(orbitCdp, 'touchEnd', [])
       await expect(rings).toHaveCount(2)
       await expect(preview).toHaveCount(0)
     })
