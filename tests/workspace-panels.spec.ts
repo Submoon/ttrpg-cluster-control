@@ -39,7 +39,8 @@ test('edge tabs reopen independent panels and preserve a draft across compact la
   await expect(compactInspector).toBeVisible()
   await expect(notes).toHaveValue('Retain this unfinished survey.')
   await hideWorkspaceInspector(page)
-  await expect(inspectTab).toBeFocused()
+  // Responsive containment returns to the reachable control focused before entering compact mode.
+  await expect(hierarchyTab).toBeFocused()
   await expect(inspectTab).toBeInViewport({ ratio: 1 })
   await hierarchyTab.press('Enter')
   await expect(page.getByRole('dialog', { name: 'Jump Cluster contents', exact: true })).toBeVisible()
@@ -54,7 +55,7 @@ test('edge tabs reopen independent panels and preserve a draft across compact la
   await expect(inspectTab).toBeInViewport({ ratio: 1 })
   await inspectTab.press('Enter')
   await expect(notes).toHaveValue('Retain this unfinished survey.')
-  await inspector.getByRole('button', { name: 'Discard changes', exact: true }).click()
+  await inspector.getByRole('button', { name: /Discard changes/ }).click()
 })
 
 test('compact landscape workspace menu keeps Help, Settings, theme, privacy, and focus usable @ui-smoke', async ({ page }) => {

@@ -236,9 +236,7 @@ function focusFirstActivePanelControl(): void {
   if (typeof document === 'undefined') return
   const panel = props.compactPanel
   if (!panel) return
-  panelContent(panel)?.querySelector<HTMLElement>(
-    'button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex="0"]',
-  )?.focus()
+  focusPanel(panel)
 }
 
 function focusActivePanel(event: Event): void {
@@ -278,9 +276,7 @@ watch(() => props.compactPanel, async panel => {
   if (!props.compactModalOpen || !panel) return
   lastCompactPanel = panel
   await nextTick()
-  panelContent(panel)?.querySelector<HTMLElement>(
-    'button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex="0"]',
-  )?.focus()
+  focusPanel(panel)
 })
 </script>
 
@@ -312,6 +308,13 @@ watch(() => props.compactPanel, async panel => {
   right: env(safe-area-inset-right, 0px);
   border-right: 0;
   border-radius: 0.4rem 0 0 0.4rem;
+}
+@media (max-height: 450px) {
+  .map-editor-layout .workspace-panel-tab {
+    min-height: 2.75rem;
+    padding: 0.6rem;
+    writing-mode: horizontal-tb;
+  }
 }
 
 .map-editor-layout.compact-modal-open #workspace-inspector-panel {
