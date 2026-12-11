@@ -24,6 +24,7 @@ test('edge tabs reopen independent panels and preserve a draft across compact la
   await expect(inspector.getByRole('heading', { name: 'Player description' })).toBeVisible()
   await expect(inspector.getByRole('textbox')).toHaveCount(0)
   await editMapObject(page)
+  await expect(inspector.getByLabel('Name', { exact: true })).toBeFocused()
   const notes = inspector.getByLabel('GM notes', { exact: true })
   await notes.fill('Retain this unfinished survey.')
   const name = inspector.getByLabel('Name', { exact: true })

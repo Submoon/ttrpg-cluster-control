@@ -1,5 +1,5 @@
 <template>
-  <section v-if="selectedOrbit && presentedOrbit" class="entity-inspector" aria-label="Orbit inspector">
+  <section v-if="selectedOrbit && presentedOrbit" ref="inspectorElement" class="entity-inspector" aria-label="Orbit inspector">
     <header class="entity-inspector-header">
       <div class="min-w-0">
         <h2 class="orbit-title mt-2 mb-1">Orbit {{ presentedOrbit.order }}</h2>
@@ -12,7 +12,7 @@
         </p>
       </div>
       <div class="flex shrink-0 items-center gap-2">
-        <UButton v-if="!orbitSession" color="neutral" variant="outline" size="sm" icon="i-lucide-pencil" aria-label="Edit Orbit" :disabled="props.saving" @click="emit('request-orbit-edit')">Edit</UButton>
+        <UButton v-if="!orbitSession" ref="editButton" color="neutral" variant="outline" size="sm" icon="i-lucide-pencil" aria-label="Edit Orbit" :disabled="props.saving" @click="emit('request-orbit-edit')">Edit</UButton>
         <span v-else class="text-xs text-muted">Editing</span>
         <UButton
           class="workspace-control panel-close-button"
@@ -291,7 +291,6 @@ const props = defineProps<{
   draftSystem?: StarSystem
   draftOrbit?: Orbit
   session: Extract<EntityInspectorSession, { kind: 'orbit' }> | null
-  hasModifiedEntitySession: boolean
   hasOrbitPlacementPreview: boolean
   saving: boolean
   editorError: string
@@ -328,6 +327,7 @@ const orbitSession = computed(() => {
 })
 const formId = computed(() => `orbit-inspector-form-${selectedOrbit.value?.id ?? 'current'}`)
 const orbitDraft = computed<OrbitDraft>(() => orbitSession.value?.draft ?? readOrbitValues(selectedOrbit.value))
+useInspectorEditFocus(() => !!orbitSession.value, () => controlId('horizontalRadius'))
 const changedFieldCount = computed(() => orbitSession.value
   ? inspectorDraftChangeCount(orbitSession.value.draft, orbitSession.value.initial.values) : 0)
 const unoccupiedCenterValue = '__unoccupied_orbit_center__'

@@ -92,3 +92,11 @@
   .entity-inspector-footer { gap: .45rem; padding-top: .45rem; }
   .entity-inspector-footer-actions { gap: .35rem; }
 }
+
+@media (pointer: coarse) {
+  .entity-inspector-header button,
+  .entity-inspector [role="combobox"],
+  .entity-inspector-disclosure-trigger,
+  .entity-inspector-footer-actions button { min-height: 44px; }
+  .entity-inspector-header .panel-close-button { min-width: 44px; }
+}

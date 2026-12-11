@@ -5,14 +5,9 @@ primary_target: "components/inspector/MapObjectInspector.vue"
 related_targets: ["components/inspector/OrbitInspector.vue"]
 ---
 
----
-title: Readable Inspector and explicit editing
-status: in-progress
----
+# Inspector: read and edit
 
-# Accepted Inspector proposal
-
-Source: the user's approval of the interactive Inspector proposal, 11 December 2026. Fetch baseline: origin/main `933469aaa845b65eddc43c2d4ad391f8085a86c6`. Intentional implementation base: existing PR branch `codex/add-menu-placement` at `755bc3b0503cb6e45ec926a9145feb655a47a680` (eleven ahead, none behind).
+Mode: Operate / Read.
 
 ## Direction contract
 
@@ -28,15 +23,4 @@ Source: the user's approval of the interactive Inspector proposal, 11 December 2
 
 **FINISH:** "unreviewed and undocumented is unfinished; this build ends with the finish review, the verdict, DESIGN.md, and every shipping raster carrying its provenance".
 
-## Acceptance
-
-- Objects show actual read-only text and facts, including empty values, placement and private field masks. Edit is beside the name. Preserve object and route-object session behavior.
-- The edit form prioritizes name, player text and GM notes. Secondary property and placement sections retain all existing controls, and open for validation/focus requests.
-- Current player visibility remains outside Apply/Discard through the existing guarded publication command; use a labeled current value, preserving all four modes and blocked-parent explanation.
-- Show a changed-field count without introducing another draft owner. Preserve error recovery, hidden-panel drafts, scroll/focus recovery and compact completion actions.
-- Orbit consultation follows the same record/Edit pattern while retaining its geometry, host and attachment workflows. Existing Zone/Route fact views gain a consistent prominent editing entry without changing their commands.
-- Then review lower dock/Add behavior separately and propose a coherent interaction model; do not silently implement unapproved broad dock changes.
-
-## Verification
-
-Use the maintained public editor journeys for consultation/edit, hidden drafts, validation and placement. Run focused files/typechecking during implementation, full suite once on the final candidate, independent Standards/Spec code review, and an Impeccable rendered finish review. Preserve existing source and UI conventions.
+Implementation and acceptance: [.scratch/inspect-editing/spec.md](../../.scratch/inspect-editing/spec.md).

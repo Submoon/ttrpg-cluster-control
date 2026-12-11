@@ -165,7 +165,7 @@
         </div>
         <dl v-if="!objectSession" class="entity-inspector-facts">
           <div v-if="selectedObject.placement.kind === 'orbit'"><dt>Playback</dt><dd>{{ selectedObject.isStatic ? 'Static' : 'Moves with its Orbit' }}</dd></div>
-          <div v-if="selectedObject.family === 'JumpPoint'"><dt>Physical Station</dt><dd>{{ physicalStations.find(station => station.id === selectedObject?.jumpStationId)?.name ?? 'Not associated' }}</dd></div>
+          <div v-if="selectedObject.family === 'JumpPoint'"><dt>Physical Station</dt><dd>{{ stationChoices.find(station => station.storedValue === selectedObject?.jumpStationId)?.label ?? 'Not associated' }}</dd></div>
         </dl>
         <fieldset v-if="objectSession" class="entity-inspector-fields entity-inspector-fields--paired" :disabled="props.saving">
           <UFormField v-if="!props.routeObjectContext" label="Placement" class="entity-inspector-full-row" :error="fieldError('placement')">
@@ -402,7 +402,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, nextTick, ref, watch, type ComponentPublicInstance } from 'vue'
+import { computed, nextTick, ref, watch } from 'vue'
 import {
   canPlaceObjectInOrbit,
   isCustomFieldApplicableToObject,
@@ -437,7 +437,6 @@ const props = defineProps<{
   focusEnabled: boolean
   session: Pick<Extract<EntityInspectorSession, { kind: 'object' }>, 'kind' | 'id' | 'targetId' | 'draft' | 'error' | 'errors'> | null
   baseline?: ObjectDraft
-  hasModifiedEntitySession: boolean
   saving: boolean
   editorError: string
   hasChartNameDraft: boolean
@@ -476,8 +475,6 @@ const defaultMarkerColor = computed(() => colorMode.value === 'dark' ? '#e8eee7'
 const selectedObject = computed(() => props.selectedObject)
 const presentedObject = computed(() => props.draftObject ?? props.selectedObject)
 const selectedSystem = computed(() => props.selectedSystem)
-const inspectorElement = ref<HTMLElement | null>(null)
-const editButton = ref<ComponentPublicInstance | null>(null)
 const propertiesOpen = ref(false)
 const placementOpen = ref(false)
 function requestSystemTransfer(): void {
@@ -607,11 +604,7 @@ function openFieldSection(key: string): void {
   if (key.startsWith('native:') || key.startsWith('custom:') || key.startsWith('playerFieldMask:') || key.startsWith('markerColor')) propertiesOpen.value = true
 }
 watch(errorEntries, entries => entries.forEach(([key]) => openFieldSection(key)))
-watch(objectSession, async (current, previous) => {
-  if (current || !previous || !props.focusEnabled || !inspectorElement.value?.contains(document.activeElement)) return
-  await nextTick()
-  if (!objectSession.value && props.focusEnabled) editButton.value?.$el?.focus()
-})
+useInspectorEditFocus(() => !!objectSession.value, () => controlId(selectedObject.value?.family === 'Other' ? 'subtype' : 'name'))
 
 function focusSummary(): void {
   const summary = document.getElementById('object-inspector-validation-summary')
