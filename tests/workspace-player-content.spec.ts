@@ -336,6 +336,7 @@ test('a mixed discovery changes newly generated player links while original link
   const badge = map.locator(`[data-publication-identity="${badgeIdentity}"]`)
   await expect(badge).toBeInViewport()
   await expect(badge).toHaveCSS('pointer-events', 'none')
+  await expect(objectMark.locator(':scope > title')).toContainText('Visibility: Hidden')
   const previousGlyph = await badge.locator('.gm-publication-badge-icon').innerHTML()
   await editMapObject(page)
   const inspector = page.getByRole('region', { name: 'Object inspector', exact: true })
@@ -354,6 +355,7 @@ test('a mixed discovery changes newly generated player links while original link
   await saveMapObject(page)
   await expect(badge).toBeVisible()
   await expect(badge.locator('.gm-publication-badge-icon')).not.toHaveJSProperty('innerHTML', previousGlyph)
+  await expect(objectMark.locator(':scope > title')).toContainText('Visibility: Known type')
 
   await waitForWorkspaceSaved(page)
   const oldUrl = await generateLink()

@@ -236,6 +236,7 @@
                   :aria-label="`Select ${object.name}`"
                   :aria-pressed="isSelectedObject(projection.id, object.id)"
                 >
+                  <title class="gm-publication-admin">{{ objectTooltip(projection.id, object.id) }}</title>
                   <circle
                     class="continuous-warden-object-hit-target"
                     :r="objectHitPaintRadius(projection)"
@@ -602,6 +603,7 @@ import type { DeepReadonly } from 'vue'
 import { pointer, select, zoom, zoomIdentity, zoomTransform, type ZoomBehavior } from 'd3'
 import { prepareSystemObjectTransfer, jumpPointsInCluster, routeContentsFor, minimumOrbitRadius, workspaceSystemFrame, type CatalogueSubtype, type JumpCluster, type JumpRoute, type LocalWorkspace, type Orbit, type OrbitRadii, type Point, type StarSystem, type SystemFrameInsets, type SystemObjectTransferPlacement } from '../domain/workspace'
 import { normalizeOrbitRotation } from '../domain/workspace-orbits'
+import { wardenObjectTooltip } from '../utils/warden-object-tooltip'
 import { getDetachedOrbitCenter, objectPositions, objectsMovedWithOrbit, orbitCenter, orbitPlacementHitsAtPoint, orbitPointAtAngle, orbitRadii as readOrbitRadii, orbitRotation, orbitRotationHandlePoint, rotatePoint, requiredPosition } from '../utils/system-map-geometry'
 import { orbitGeometrySource } from '../utils/orbit-geometry-source'
 import { measureSystemObjectBranchBounds, resolveSystemObjectBranch } from '../utils/system-object-branch'
@@ -1917,6 +1919,11 @@ const sceneObjects = computed(() => new Map(sceneCluster.value.systems.map(syste
 
 function localObject(projectionId: string, objectId: string): StarSystem['objects'][number] | undefined {
   return sceneObjects.value.get(projectionId)?.get(objectId)
+}
+
+function objectTooltip(projectionId: string, objectId: string): string | undefined {
+  const object = localObject(projectionId, objectId)
+  return object ? wardenObjectTooltip(object) : undefined
 }
 
 const objectCaptionLayout = computed(() => {

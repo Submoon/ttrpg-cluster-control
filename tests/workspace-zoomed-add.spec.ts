@@ -21,6 +21,12 @@ test('zoom keeps the visibility badge close and Add accepts clear space beside a
   await centerWorkspaceSelection(page)
   await expect(badge).toBeInViewport()
 
+  // SVG titles on the hit object's own group prevent the ancestor map title
+  // from becoming its native hover tooltip.
+  await hitArea.hover()
+  const objectName = (await star.getAttribute('aria-label'))!.replace(/^Select /, '')
+  await expect(star.locator(':scope > title')).toHaveText(`Name: ${objectName}\nType: Star\nVisibility: Known type`)
+
   async function badgeOffset() {
     const [hit, disk] = await Promise.all([hitArea.boundingBox(), badge.boundingBox()])
     if (!hit || !disk) throw new Error('The object hit area and visibility badge must be painted.')
