@@ -74,6 +74,18 @@
           >
             Privacy policy
           </NuxtLink>
+          <UButton
+            class="workspace-control"
+            :to="githubRepositoryUrl"
+            target="_blank"
+            rel="noopener"
+            icon="i-lucide-github"
+            color="neutral"
+            variant="ghost"
+            size="sm"
+            :aria-label="githubLinkLabel"
+            title="GitHub repository"
+          />
           <div class="workspace-header-theme" role="group" aria-label="Theme">
             <ColorScheme>
               <span class="workspace-header-theme-status">{{ colorMode.value === 'dark' ? 'Dark' : 'Light' }}</span>
@@ -169,6 +181,8 @@ const emit = defineEmits<{
   'open-help': []
 }>()
 
+const githubRepositoryUrl = 'https://github.com/Submoon/ttrpg-cluster-control'
+const githubLinkLabel = 'GitHub repository (opens in a new tab)'
 const workspace = computed(() => props.workspace)
 const colorMode = useColorMode()
 const mobileMenuOpen = defineModel<boolean>('mobileMenuOpen', { default: false })
@@ -205,6 +219,14 @@ const mobileOptions = computed<NavigationMenuItem[]>(() => [
     rel: 'noopener',
     'aria-label': 'Privacy policy (opens in a new tab)',
   }] : []),
+  {
+    label: 'GitHub repository',
+    icon: 'i-lucide-github',
+    to: githubRepositoryUrl,
+    target: '_blank',
+    rel: 'noopener',
+    'aria-label': githubLinkLabel,
+  },
 ])
 
 function restoreMenuToggleFocus(event: Event): void {
