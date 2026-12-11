@@ -23,7 +23,7 @@
           </UButton>
         </div>
       </div>
-      <p class="object-catalogue-hint"><UIcon name="i-lucide-mouse-pointer-2" aria-hidden="true" /> Choose a type, then place it in a Zone or a Route.</p>
+      <p class="object-catalogue-hint"><UIcon name="i-lucide-mouse-pointer-2" aria-hidden="true" /> Choose a type, then place it by clicking in a Zone or on a Route.</p>
     </div>
     <aside class="object-catalogue-actions" aria-label="Map creation actions">
       <section class="object-catalogue-orbits" aria-label="Orbit creation">
@@ -78,6 +78,7 @@ const activeGroup = computed(() => groups.find(group => group.family === activeF
 <style>
 /* Cluster and annotation actions share the palette surface, but not its catalogue layout. */
 .object-palette { margin: 0; padding: 0.6rem; color: var(--text-primary); }
+.object-palette button:not(:disabled):not([aria-disabled="true"]) { cursor: pointer; }
 .object-palette-controls { display: flex; flex-wrap: wrap; gap: 0.4rem; }
 .object-palette:not(.object-catalogue) { border-top: 1px solid var(--line-soft); }
 .object-catalogue { display: grid; grid-template-columns: minmax(0, 1fr) 10rem; padding: 0; }
