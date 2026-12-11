@@ -60,6 +60,7 @@
       </div>
 
       <UPopover
+        v-if="!props.drawingAnnotation"
         v-model:open="addOpen"
         :modal="false"
         :content="{
@@ -72,7 +73,7 @@
           onEscapeKeyDown: consumeChooserEscape,
           onCloseAutoFocus: restoreMapFocusAfterKeyboardAdd,
         }"
-        :ui="{ content: annotationMode ? 'workspace-add-popover-content' : 'workspace-add-popover-content workspace-add-catalogue-popover-content' }"
+        :ui="{ content: annotationMode ? 'workspace-add-popover-content workspace-annotation-popover-content' : 'workspace-add-popover-content workspace-add-catalogue-popover-content' }"
       >
         <UTooltip
           :text="addLabel"
@@ -93,7 +94,7 @@
             ref="addTrigger"
           >
             <UIcon v-if="!addActive" name="i-lucide-plus" aria-hidden="true" />
-            <span class="workspace-dock-add-type">{{ addActive ? activeLabel : 'Add' }}</span>
+            <span class="workspace-dock-add-type">{{ addActive ? activeLabel : annotationMode ? 'Add annotation' : 'Add' }}</span>
             <UIcon name="i-lucide-chevron-down" aria-hidden="true" />
           </UButton>
         </UTooltip>
@@ -200,6 +201,7 @@ import type { UnresolvedExitMovePreview } from '../composables/editor-workflows/
 
 const props = withDefaults(defineProps<{
   emptyMap?: boolean
+  drawingAnnotation?: boolean
   creationSession?: SystemCreationSession | null
   creationTypeLabel?: string
   clusterAddLabel?: string | null
@@ -524,6 +526,7 @@ function focusFirstAddChoice(event: Event): void {
 }
 
 function openAddChooserFromKeyboard(): void {
+  if (props.drawingAnnotation) return
   const focusOwner = document.activeElement
   keyboardOpenedAddChooser = true
   returnFocusToMapAfterClose = false
@@ -646,6 +649,10 @@ defineExpose({ openAddChooserFromKeyboard })
 :global(.workspace-add-catalogue-popover-content) {
   width: min(34rem, var(--reka-popover-content-available-width, calc(100vw - 1.5rem)));
   max-width: min(34rem, var(--reka-popover-content-available-width, calc(100vw - 1.5rem)));
+}
+
+:global(.workspace-annotation-popover-content) {
+  width: min(20rem, var(--reka-popover-content-available-width, calc(100vw - 1.5rem)));
 }
 
 :global(.workspace-add-popover-content .object-palette-heading) {

@@ -113,7 +113,7 @@
             <section class="grid gap-2" aria-labelledby="map-help-annotations">
               <h3 id="map-help-annotations" class="m-0 text-base font-semibold" tabindex="-1">{{ sectionTitles.annotations }}</h3>
               <ul class="m-0 grid list-disc gap-1.5 pl-5">
-                <li>Choose <strong>Annotations</strong> in the dock, then <strong>Add</strong> to draw a shape or place text. Close a polygon by selecting its first vertex again, or choose <strong>Finish polygon</strong>.</li>
+                <li>Choose <strong>Annotations</strong> in the dock, then <strong>Add annotation</strong>. Select a tool and follow its instructions on the map. For a polygon, use <strong>Undo point</strong> to remove the last vertex. Select the first vertex again or choose <strong>Finish polygon</strong> to close it. Set the label and color in Inspect, then save.</li>
                 <li>Choose <strong>Edit</strong> in Inspect for the selected annotation. Select a vertex to drag it or move it with arrow keys; click an edge to insert a vertex. Use <strong>Remove vertex</strong> or Delete when the shape has enough vertices left. Edited rectangles become polygons and lines become polylines.</li>
                 <li>In Select, use Shift-, Ctrl-, or Cmd-click, an empty-space rectangle, or touch long-press to select annotations. Drag a selected mark to move the group; Move can also drag an unselected mark. Use the context menu to set <strong>Private</strong> or <strong>Shared</strong>. Shared Zone annotations also require a Revealed Zone.</li>
               </ul>

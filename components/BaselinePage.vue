@@ -313,6 +313,7 @@
 
           <template #dock>
             <WorkspaceDock
+              :drawing-annotation="!!annotations.placementInstruction.value"
               :empty-map="workspace?.cluster.systems.every(system => system.objects.length === 0) && Object.values(workspace?.cluster.routeContents ?? {}).every(contents => contents.objects.length === 0)"
               ref="workspaceDockRef"
               v-model:add-open="creationChooserOpen"
@@ -355,20 +356,7 @@
               @quit-add="quitSystemAdd"
             >
               <template #add="{ close }">
-                <section v-if="annotationMode" class="object-palette" aria-label="Annotation creation">
-                  <div class="object-palette-controls">
-                    <UButton
-                      v-for="tool in annotationTools"
-                      :key="tool.kind"
-                      size="sm"
-                      color="neutral"
-                      variant="outline"
-                      :icon="tool.icon"
-                      :disabled="annotations.busy.value"
-                      @click="startAnnotation(tool.kind, close)"
-                    >{{ tool.label }}</UButton>
-                  </div>
-                </section>
+                <AnnotationPalette v-if="annotationMode" :busy="annotations.busy.value" @choose="startAnnotation($event, close)" />
                 <template v-else>
                 <ObjectPalette
                   v-model:active-family="objectPaletteActiveFamily"
@@ -605,12 +593,17 @@
                 </p>
                 <div class="flex flex-wrap gap-2">
                   <UButton
+                    v-if="annotations.draft.value?.kind === 'polygon' && annotations.draft.value.points.length"
+                    color="neutral" size="sm" variant="outline"
+                    @click="annotations.undoPoint(); mapControls.focusActiveMap()"
+                  >Undo point</UButton>
+                  <UButton
                     v-if="annotations.draft.value?.kind === 'polygon' && !annotations.draft.value.finished"
-                    size="xs"
+                    size="sm"
                     :disabled="!annotations.canFinish.value"
                     @click="annotations.finish"
                   >Finish polygon</UButton>
-                  <UButton color="neutral" size="xs" variant="ghost" @click="annotations.cancel">Cancel</UButton>
+                  <UButton color="neutral" size="sm" variant="ghost" @click="annotations.cancel(); mapControls.focusActiveMap()">Cancel</UButton>
                 </div>
                 <p v-if="annotations.error.value" class="error-text m-0 w-full" role="alert">{{ annotations.error.value }}</p>
               </div>
@@ -1143,13 +1136,6 @@ let annotationMenuOpener: HTMLElement | undefined
 const selectedMapAnnotation = annotations.selectedAnnotation
 watch(() => [editorUi.mapMode, workspace.value?.id, workspace.value?.cluster.id], () => { annotationMenuPoint.value = null })
 
-const annotationTools = [
-  { kind: 'rectangle', label: 'Draw rectangle', icon: 'i-lucide-square' },
-  { kind: 'circle', label: 'Draw circle', icon: 'i-lucide-circle' },
-  { kind: 'line', label: 'Draw line', icon: 'i-lucide-slash' },
-  { kind: 'polygon', label: 'Draw polygon', icon: 'i-lucide-pentagon' },
-  { kind: 'text', label: 'Place text', icon: 'i-lucide-type' },
-] as const
 const chartNamesDialog = ref<InstanceType<typeof ChartNamesDialog> | null>(null)
 const chartDetailsEditor = ref<InstanceType<typeof ChartDetailsEditor> | null>(null)
 const workspaceMapChrome = ref<InstanceType<typeof WorkspaceMapChrome> | null>(null)

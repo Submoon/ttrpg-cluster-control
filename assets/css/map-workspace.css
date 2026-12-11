@@ -1044,6 +1044,10 @@ p-note {
   font-size: 0.8rem;
 }
 
+@media (pointer: coarse) {
+  .annotation-placement button { min-height: 44px; }
+}
+
 .workspace-map-chrome-region {
   position: absolute;
   z-index: 15;
