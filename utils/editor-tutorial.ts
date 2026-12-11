@@ -266,8 +266,21 @@ const paletteTargets = (kind: string, family = 'CelestialBody') => [
   `[data-tutorial-add="${kind}"]`, `[data-tutorial-family="${family}"]`, add, dock,
 ]
 
-export function tutorialInstruction(run: TutorialRun, tool: TutorialTool, routeDraft: TutorialRouteDraft | null, zoneName: string): TutorialInstruction {
-  return { ...baseInstruction(run, tool, routeDraft, zoneName), cues: tutorialActionCues(run, tool) }
+export function tutorialInstruction(run: TutorialRun, tool: TutorialTool, routeDraft: TutorialRouteDraft | null, zoneName: string, objectSelected = true): TutorialInstruction {
+  const instruction = { ...baseInstruction(run, tool, routeDraft, zoneName), cues: tutorialActionCues(run, tool) }
+  if (!objectSelected && ['inspect-object', 'hierarchy', 'object-visibility', 'hierarchy-visibility'].includes(run.steps[run.index]!)) {
+    return { ...instruction,
+      description: 'Select an object on the map or in Hierarchy to continue. Expand a Zone in the tree if needed.',
+      targets: ['.continuous-warden-object', '.warden-route-object', '#workspace-hierarchy-panel [role="treeitem"][data-object-id]',
+        '#workspace-hierarchy-panel [role="treeitem"][aria-expanded="false"]', '.workspace-map-chrome [aria-label="Hierarchy"][aria-expanded="false"]'],
+      cues: [
+        { selector: '.continuous-warden-object, .warden-route-object, [role="treeitem"][data-object-id]', description: 'Select an object to continue. Its details and visibility will appear in Inspect.', gesture: 'click' },
+        { selector: '[role="treeitem"]', description: 'Expand this Zone, then select one of its objects.', gesture: 'click' },
+        { selector: '[aria-label="Hierarchy"]', description: 'Open Hierarchy to select an object.', gesture: 'click' },
+      ],
+    }
+  }
+  return instruction
 }
 
 function baseInstruction(run: TutorialRun, tool: TutorialTool, routeDraft: TutorialRouteDraft | null, zoneName: string): TutorialInstruction {
@@ -280,7 +293,7 @@ function baseInstruction(run: TutorialRun, tool: TutorialTool, routeDraft: Tutor
 
   switch (step) {
     case 'practice':
-      return { title: 'Try it yourself', description: 'Add another Planet to an Orbit around a Star of your choice. Use what you have learned; a hint is available if you need it.', targets: [] }
+      return { title: 'Try it yourself', description: 'Add another Planet to an Orbit around a Star of your choice. Use what you have learned; a hint is available if you need it.', targets: ['[role="dialog"]:has([data-tutorial="player-link"], [data-tutorial="player-link-error"]) button[aria-label="Close"]'] }
     case 'practice-complete':
       return { title: 'Ready to build your own maps', description: 'You placed another Planet on a stellar Orbit. You can now build, manipulate, connect and share your map. Every chapter remains available in Help.', targets: [object] }
     case 'resize-orbit':

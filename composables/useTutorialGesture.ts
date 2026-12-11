@@ -12,7 +12,9 @@ function svgNode(tag: string, attributes: Record<string, string>) {
 
 function screenPoint(element: SVGGraphicsElement, point: Point): Point | undefined {
   const matrix = element.getScreenCTM()
-  return matrix ? new DOMPoint(point.x, point.y).matrixTransform(matrix) : undefined
+  if (!matrix) return undefined
+  const transformed = new DOMPoint(point.x, point.y).matrixTransform(matrix)
+  return { x: transformed.x, y: transformed.y }
 }
 
 function pointOnTarget(target: Element): Point {
@@ -133,7 +135,7 @@ export function useTutorialGesture() {
               { transform: `translate(${start.x}px, ${start.y}px) scale(.9)`, offset: 0.2 },
               { transform: `translate(${end.x}px, ${end.y}px)`, offset: 0.8 },
               { transform: `translate(${end.x}px, ${end.y}px)`, opacity: 0, offset: 1 }]
-        animation = cursor.animate(frames, { duration: 1700, iterations: 2, easing: 'ease-in-out' })
+        animation = cursor.animate(frames, { duration: 1700, iterations: 2, easing: 'ease-in-out', fill: 'forwards' })
       }
       timer = setTimeout(stop, 3500)
     }, 350)

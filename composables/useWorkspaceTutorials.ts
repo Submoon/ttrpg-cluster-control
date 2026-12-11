@@ -68,11 +68,12 @@ export interface TutorialInvitation {
 }
 
 /** Coordinates transient guides against committed editor state and browser-local invitations. */
-export function useWorkspaceTutorials({ workspace, tool, routeDraft, objectEditing, frameTarget, focusFallback, editorOwnsEscape, openHelp }: {
+export function useWorkspaceTutorials({ workspace, tool, routeDraft, objectEditing, objectSelected, frameTarget, focusFallback, editorOwnsEscape, openHelp }: {
   workspace: Readonly<Ref<LocalWorkspace | null>>
   tool: () => TutorialTool
   routeDraft: () => TutorialRouteDraft | null
   objectEditing: () => boolean
+  objectSelected: () => boolean
   frameTarget: (target: InspectedMapTarget) => boolean
   focusFallback: () => HTMLElement | null
   editorOwnsEscape: () => boolean
@@ -149,20 +150,24 @@ export function useWorkspaceTutorials({ workspace, tool, routeDraft, objectEditi
     if (run.steps[run.index] === 'object-visibility') markOffered('visibility')
     const { target } = run
     const zone = workspace.value.cluster.systems.find(zone => zone.id === target.zoneId)
-    const unavailable = run.guide !== 'annotations' && (!zone
+    const needsObject = ['inspect-object', 'hierarchy', 'object-visibility', 'hierarchy-visibility'].includes(run.steps[run.index]!)
+    const noObjects = needsObject && !workspace.value.cluster.systems.some(zone => zone.objects.length)
+      && !Object.values(workspace.value.cluster.routeContents).some(route => route.objects.length)
+    const unavailable = noObjects || run.guide !== 'annotations' && (!zone
       || (target.hostId && !zone.objects.some(object => object.id === target.hostId))
       || (target.orbitId && !zone.orbits.some(orbit => orbit.id === target.orbitId))
       || (target.jumpPointId && !zone.objects.some(object => object.id === target.jumpPointId)))
     const instruction = unavailable ? {
       title: 'A tutorial target is missing',
-      description: 'Choose an existing target or start its creation chapter from Help.',
+      description: noObjects ? 'Your map has no objects yet. Open Help and choose Place a Star, then return to this guide.'
+        : 'Choose an existing target or start its creation chapter from Help.',
       targets: [tutorialAddTarget],
-    } : tutorialInstruction(run, tool(), routeDraft(), zone?.name ?? '')
+    } : tutorialInstruction(run, tool(), routeDraft(), zone?.name ?? '', objectSelected())
     const practice = run.steps[run.index] === 'practice'
     if (practice && practiceHint) {
       instruction.description = 'Choose Add → Celestial bodies → Planet, then click an Orbit around a Star. If you skipped construction, the Star and Orbit chapters in Help can create the prerequisites.'
-      instruction.targets = [tutorialAddTarget]
-      instruction.cues = []
+      instruction.targets = [...instruction.targets, tutorialAddTarget]
+      instruction.cues = instruction.cues?.filter(cue => cue.selector === '[aria-label="Close"]')
     }
     const lastStep = run.index === run.steps.length - 1
     const routeStep = run.steps[run.index] === 'route'
@@ -335,7 +340,7 @@ export function useWorkspaceTutorials({ workspace, tool, routeDraft, objectEditi
   }
 
   watch([() => workspace.value?.id, () => workspace.value?.cluster.id], () => dismiss(false))
-  watch([workspace, tool, routeDraft], ([current]) => {
+  watch([workspace, tool, routeDraft, objectSelected], ([current]) => {
     if (!run || !current) return
     const next = advanceTutorial(run, current)
     if (next !== run) {

@@ -3,6 +3,7 @@ import {
   centerWorkspaceSelection, clickNormalizedClusterPoint, clickWardenSystemPoint, createSingleSystemWorkspace,
   dockAction, exposedContinuousObjectHitPoint, fitWorkspaceMap, hideWorkspaceInspector, openFieldDefinitionDialog, openMapFilesSection, openWorkspaceHierarchy, quitSystemAdd, selectCatalogueObjectButton, selectInspectorOption, waitForWorkspaceSaved,
   waitForWorkspaceStartup, wardenMap,
+  parseMapCameraTransform, workspaceZoomControls,
 } from './helpers'
 import { importCampaignWorkspace } from './scenarios/campaign-workspace'
 
@@ -23,6 +24,9 @@ test('a new workspace offers a stellar-system tutorial that can be replayed from
   await expect(demonstration).toBeVisible()
   expect(await demonstration.evaluate(element => getComputedStyle(element).pointerEvents)).toBe('none')
   await page.screenshot({ path: test.info().outputPath('automatic-guide.png') })
+  await firstStep.getByText('Place a Star', { exact: true }).click()
+  await expect(demonstration).toHaveCount(0)
+  await expect(firstStep).toBeVisible()
   await firstStep.getByRole('button', { name: 'Next', exact: true }).click()
   await expect(demonstration).toHaveCount(0)
   const secondStep = page.getByRole('dialog', { name: 'Add an Orbit around the Star' })
@@ -57,15 +61,32 @@ test('the stellar-system tutorial follows a Star, Planet, and Moon placed with t
   const map = wardenMap(page)
   const zone = map.getByRole('button', { name: 'Select Tutorial Zone', exact: true })
   const zoneId = (await zone.getAttribute('data-system-id'))!
-  const initialCamera = await map.locator('.continuous-warden-system-overview').getAttribute('transform')
-
   await (await selectCatalogueObjectButton(page, 'star')).click()
+  const camera = map.locator('.cluster-map-content')
+  const initialCamera = parseMapCameraTransform(await camera.getAttribute('transform'))
   await clickWardenSystemPoint(page, zoneId, { x: 0.5, y: 0.5 })
   await expect(page.getByRole('dialog', { name: 'Add an Orbit around the Star' })).toBeVisible()
-  await expect(map.locator('.continuous-warden-system-overview')).not.toHaveAttribute('transform', initialCamera!)
+  await expect.poll(async () => parseMapCameraTransform(await camera.getAttribute('transform')).k).toBeGreaterThan(initialCamera.k)
+  const star = map.getByRole('button', { name: /^Select New star\b/i })
+  const starBounds = (await star.boundingBox())!
+  const leftPanel = (await page.locator('#workspace-hierarchy-panel').boundingBox())!
+  const rightPanel = (await page.locator('#workspace-inspector-panel').boundingBox())!
+  expect(starBounds.x).toBeGreaterThan(leftPanel.x + leftPanel.width)
+  expect(starBounds.x + starBounds.width).toBeLessThan(rightPanel.x)
+  await workspaceZoomControls(page).getByRole('button', { name: 'Zoom out', exact: true }).click()
+  const manualCamera = await camera.getAttribute('transform')
 
   await (await dockAction(page, 'Add orbit')).click()
-  await map.getByRole('button', { name: /^Select New star\b/i }).press('Enter')
+  await expect(camera).toHaveAttribute('transform', manualCamera!)
+  const cursor = page.locator('.editor-tutorial-gesture .tutorial-gesture-cursor')
+  await expect(cursor).toBeVisible()
+  // SVG coordinates must remain valid throughout a click demonstration, including its endpoint.
+  const transforms = await cursor.evaluate(element => element.getAnimations().flatMap(animation =>
+    (animation.effect as KeyframeEffect).getKeyframes().map(frame => frame.transform)))
+  expect(transforms.length).toBeGreaterThan(0)
+  expect(transforms.every(transform => typeof transform === 'string' && transform.includes('translate('))).toBe(true)
+  await expect(map.locator('.continuous-warden-orbit-target')).toHaveCount(0)
+  await star.press('Enter')
   await expect(page.getByRole('dialog', { name: 'Place a Planet on the Orbit' })).toBeVisible()
   const stellarOrbit = map.locator('.continuous-warden-orbit-target')
   await (await selectCatalogueObjectButton(page, 'planet')).click()
@@ -308,6 +329,10 @@ test('editor basics follow the selected object, menus and player dialogs', async
   await expect(hierarchy.getByRole('treeitem', { name: /Select Tutorial planet/ })).toHaveAttribute('aria-selected', 'true')
   await expect(hierarchy.locator('[aria-selected="true"]')).toHaveClass(/driver-active-element/)
   await next.click()
+  await expect(inspector.getByRole('group', { name: 'Configured visibility' })).toHaveClass(/driver-active-element/)
+  await hierarchy.getByRole('treeitem', { name: 'Vesper Prime', exact: true }).click()
+  await expect(tutorial).toContainText('Select an object to continue.')
+  await hierarchy.getByRole('treeitem', { name: /Select Tutorial planet/ }).click()
   await expect(inspector.getByRole('group', { name: 'Configured visibility' })).toHaveClass(/driver-active-element/)
   await inspector.getByRole('button', { name: 'Edit map object' }).click()
   await expect(inspector.getByRole('group', { name: 'Draft visibility' })).toHaveClass(/driver-active-element/)

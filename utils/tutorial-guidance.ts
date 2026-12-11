@@ -59,6 +59,7 @@ export function tutorialActionCues(run: TutorialRun, tool: TutorialTool): Tutori
     cue('[data-tutorial-family]', 'Open this category to find the object type.', 'click'),
     cue('[data-tutorial-add]', 'Choose this tool to begin placement.', 'click'),
   ]
+  if (step === 'practice') cues.unshift(cue('[aria-label="Close"]', 'Close the player-link dialog, then try adding another Planet to a stellar Orbit.', 'click'))
   if (step === 'resize-orbit') cues.unshift(
     cue('[data-orbit-edit-kind="resize"]', 'Drag this handle outward to enlarge the Orbit. You can also focus it and press an arrow key.', 'resize'),
     cue(orbit, 'Select this Orbit to reveal its resize handles.', 'click'),
