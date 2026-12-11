@@ -178,10 +178,9 @@ test('transferring a hosted branch reviews its route attachment and retains its 
   const restore = await reviewJumpClusterBackup(page, 'halo-transfer.json', JSON.stringify(exportJumpCluster(fixture.workspace)))
   await resolveJumpClusterRestoreReview(restore, 'confirm')
   await waitForWorkspaceSaved(page)
-  for (const name of ['Hierarchy', 'Inspect']) {
-    const toggle = page.getByRole('button', { name, exact: true })
-    if (await toggle.getAttribute('aria-expanded') === 'true') await toggle.click()
-  }
+  const closeHierarchy = page.getByRole('button', { name: 'Close hierarchy panel', exact: true })
+  if (await closeHierarchy.isVisible()) await closeHierarchy.click()
+  await hideWorkspaceInspector(page)
   await fitWorkspaceMap(page)
 
   const map = wardenMap(page)
