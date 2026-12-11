@@ -2324,7 +2324,7 @@ function frameStandaloneImportPlacement(usableRect?: SvgViewportRect): boolean {
   return true
 }
 
-function frameSystem(systemId: string, usableRect?: SvgViewportRect, centerTarget = false): boolean {
+function frameSystem(systemId: string, usableRect?: SvgViewportRect, centerTarget = false, tutorial = false): boolean {
   const systems = centerTarget ? renderedProjections.value : projections.value
   const projection = systems.find(candidate => candidate.id === systemId)
   const element = svgElement.value
@@ -2339,12 +2339,13 @@ function frameSystem(systemId: string, usableRect?: SvgViewportRect, centerTarge
     y: projection.envelope.y + delta.y,
   }
   const detailScaleFloor = systemDetailScale(projection, detailSystemIds.value.has(projection.id))
+  const fittedScale = fitMapViewport(targetBounds, rect)?.k ?? detailScaleFloor
   const next = centerMapTargetViewport({
     current,
     targetBounds,
     usableRect: rect,
-    minimumScale: detailScaleFloor,
-    maximumScale: MAP_ZOOM_MAX_SCALE,
+    minimumScale: tutorial ? Math.max(detailScaleFloor, Math.min(1.5, fittedScale)) : detailScaleFloor,
+    maximumScale: tutorial ? Math.max(detailScaleFloor, fittedScale) : MAP_ZOOM_MAX_SCALE,
     prioritizeMinimumScale: true,
     oversizedTargetAnchor: { x: projection.anchor.x + delta.x, y: projection.anchor.y + delta.y },
   })
@@ -2423,6 +2424,7 @@ function frameEntityTarget(
   entityId: string,
   usableRect?: SvgViewportRect,
   centerTarget = false,
+  tutorial = false,
 ): boolean {
   const systems = centerTarget ? renderedProjections.value : projections.value
   const projection = systems.find(candidate => candidate.id === systemId)
@@ -2453,13 +2455,14 @@ function frameEntityTarget(
   const minimumScale = detailSystemIds.value.has(projection.id)
     ? undefined
     : systemDetailScale(projection, false)
+  const fittedScale = fitMapViewport(bounds, rect)?.k ?? MAP_ZOOM_MAX_SCALE
   const next = centerTarget
     ? centerMapTargetViewport({
         current,
         targetBounds: bounds,
         usableRect: rect,
-        minimumScale,
-        maximumScale: MAP_ZOOM_MAX_SCALE,
+        minimumScale: tutorial ? Math.max(minimumScale ?? 0, Math.min(8, fittedScale)) : minimumScale,
+        maximumScale: tutorial ? Math.max(minimumScale ?? 0, fittedScale) : MAP_ZOOM_MAX_SCALE,
       })
     : minimumHistoryRevealViewport({
         current,
@@ -2572,12 +2575,12 @@ function frameSearchTarget(target: import('../utils/workspace-search').SearchTar
   return frameSearchObjectBranch(target.systemId, target.objectId, usableRect)
 }
 
-function centerInspectedTarget(target: InspectedMapTarget, usableRect?: SvgViewportRect): boolean {
+function centerInspectedTarget(target: InspectedMapTarget, usableRect?: SvgViewportRect, tutorial = false): boolean {
   if (target.kind === 'cluster') {
     fitMap(usableRect)
     return true
   }
-  if (target.kind === 'system') return frameSystem(target.systemId, usableRect, true)
+  if (target.kind === 'system') return frameSystem(target.systemId, usableRect, true, tutorial)
   if (target.kind === 'route') return frameRoute(target.routeId, usableRect, true)
   if (target.kind === 'route-object') return frameRouteObject(target.routeId, target.objectId, usableRect)
   if (target.kind === 'object' || target.kind === 'orbit') {
@@ -2587,6 +2590,7 @@ function centerInspectedTarget(target: InspectedMapTarget, usableRect?: SvgViewp
       target.kind === 'object' ? target.objectId : target.orbitId,
       usableRect,
       true,
+      tutorial,
     )
   }
   return false

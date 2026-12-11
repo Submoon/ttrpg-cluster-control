@@ -16,8 +16,15 @@ test('a new workspace offers a stellar-system tutorial that can be replayed from
   await page.getByRole('button', { name: 'Start stellar-system tutorial' }).click()
   const firstStep = page.getByRole('dialog', { name: 'Place a Star' })
   await expect(firstStep).toBeVisible()
+  await expect(firstStep.getByRole('progressbar', { name: 'Build' })).toHaveAttribute('aria-valuenow', '1')
   await expect(page.getByRole('button', { name: 'Add to map', exact: true })).toHaveAttribute('data-tutorial-cue', '')
+  await expect(firstStep).toContainText('Open Add to choose what to place.')
+  const demonstration = page.locator('.editor-tutorial-gesture')
+  await expect(demonstration).toBeVisible()
+  expect(await demonstration.evaluate(element => getComputedStyle(element).pointerEvents)).toBe('none')
+  await page.screenshot({ path: test.info().outputPath('automatic-guide.png') })
   await firstStep.getByRole('button', { name: 'Next', exact: true }).click()
+  await expect(demonstration).toHaveCount(0)
   const secondStep = page.getByRole('dialog', { name: 'Add an Orbit around the Star' })
   await expect(secondStep).toBeVisible()
   await secondStep.getByRole('button', { name: 'Back', exact: true }).click()
@@ -27,11 +34,14 @@ test('a new workspace offers a stellar-system tutorial that can be replayed from
   await expect(page.getByRole('button', { name: 'Add to map', exact: true })).toBeFocused()
 
   await page.getByRole('button', { name: 'Help', exact: true }).click()
+  await page.emulateMedia({ reducedMotion: 'reduce' })
   const help = page.getByRole('dialog', { name: 'Map editor help' })
   await help.getByRole('button', { name: 'Build a stellar system', exact: true }).click()
   await expect(help).toBeHidden()
   await expect(firstStep).toBeVisible()
   await expect(page.getByRole('button', { name: 'Add to map', exact: true })).toBeFocused()
+  await expect(demonstration).toBeVisible()
+  expect(await demonstration.evaluate(element => element.getAnimations({ subtree: true }).length)).toBe(0)
 })
 
 test('the stellar-system tutorial follows a Star, Planet, and Moon placed with the real map tools', async ({ page }) => {
@@ -47,12 +57,12 @@ test('the stellar-system tutorial follows a Star, Planet, and Moon placed with t
   const map = wardenMap(page)
   const zone = map.getByRole('button', { name: 'Select Tutorial Zone', exact: true })
   const zoneId = (await zone.getAttribute('data-system-id'))!
-  await zone.click()
-  await centerWorkspaceSelection(page)
+  const initialCamera = await map.locator('.continuous-warden-system-overview').getAttribute('transform')
 
   await (await selectCatalogueObjectButton(page, 'star')).click()
   await clickWardenSystemPoint(page, zoneId, { x: 0.5, y: 0.5 })
   await expect(page.getByRole('dialog', { name: 'Add an Orbit around the Star' })).toBeVisible()
+  await expect(map.locator('.continuous-warden-system-overview')).not.toHaveAttribute('transform', initialCamera!)
 
   await (await dockAction(page, 'Add orbit')).click()
   await map.getByRole('button', { name: /^Select New star\b/i }).press('Enter')
@@ -70,6 +80,7 @@ test('the stellar-system tutorial follows a Star, Planet, and Moon placed with t
   await (await selectCatalogueObjectButton(page, 'moon')).click()
   await innerOrbit.press('Enter')
   await expect(page.getByRole('dialog', { name: 'Resize an Orbit', exact: true })).toBeVisible()
+  await expect(page.getByRole('progressbar', { name: 'Manipulate' })).toHaveAttribute('aria-valuenow', '1')
   await expect(page.getByRole('button', { name: 'Select', exact: true })).toHaveAttribute('data-tutorial-cue', '')
   await quitSystemAdd(page)
   await expect(innerOrbit).toHaveAttribute('data-tutorial-cue', '')
@@ -96,7 +107,6 @@ test('the stellar-system tutorial follows a Star, Planet, and Moon placed with t
   await page.mouse.up()
   const resize = page.getByRole('dialog', { name: 'Resize a Zone' })
   await expect(resize).toBeVisible()
-  await fitWorkspaceMap(page)
   await zone.press('Enter')
   const corner = map.getByRole('button', { name: 'Resize top left corner of Tutorial Zone' })
   await expect(corner).toHaveAttribute('data-tutorial-cue', '')
@@ -105,6 +115,7 @@ test('the stellar-system tutorial follows a Star, Planet, and Moon placed with t
   await expect(next).toBeVisible()
   await next.getByRole('button', { name: 'Close tutorial' }).click()
   await waitForWorkspaceSaved(page)
+  await centerWorkspaceSelection(page)
   await expect(map.getByRole('button', { name: /^Select New moon\b/i })).toBeVisible()
 })
 
@@ -127,6 +138,7 @@ for (const endpoint of ['From', 'To'] as const) {
     await (await dockAction(page, 'Add Zone')).click()
     await clickNormalizedClusterPoint(page, map, { x: 0.75, y: 0.75 })
     await expect(page.getByRole('dialog', { name: 'Place a Jump Point' })).toBeVisible()
+    await fitWorkspaceMap(page)
     const addedZoneButton = map.locator(`.continuous-warden-name-target:not([data-system-id="${systemId}"])`)
     const addedName = (await addedZoneButton.getAttribute('aria-label'))!.replace(/^Select /, '')
 
@@ -167,7 +179,13 @@ for (const endpoint of ['From', 'To'] as const) {
       await summary.getByRole('button', { name: 'Next', exact: true }).click()
       const basics = page.getByRole('dialog', { name: 'Inspect and edit an object', exact: true })
       await expect(basics).toBeVisible()
-      await basics.getByRole('button', { name: 'Close tutorial' }).click()
+      for (let step = 0; step < 7; step++) {
+        await page.locator('.editor-tutorial-popover').getByRole('button', { name: 'Next', exact: true }).click()
+      }
+      const exercise = page.getByRole('dialog', { name: 'Try it yourself', exact: true })
+      await exercise.getByRole('button', { name: 'Hint', exact: true }).click()
+      await expect(exercise).toContainText('Choose Add → Celestial bodies → Planet')
+      await exercise.getByRole('button', { name: 'Finish', exact: true }).click()
     } else await summary.getByRole('button', { name: 'Finish', exact: true }).click()
     await (await selectCatalogueObjectButton(page, 'vessel')).click()
     await route.press('Enter')

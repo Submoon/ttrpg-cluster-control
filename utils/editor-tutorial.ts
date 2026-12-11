@@ -1,5 +1,6 @@
 import type { CatalogueSubtype, LocalWorkspace } from '../domain/workspace'
 import { editorBasics, editorFeatureSteps, type EditorFeatureStep } from './editor-feature-tutorial'
+import { tutorialActionCues, type TutorialCue } from './tutorial-guidance'
 
 export const tutorialChapters = {
   star: 'Place a Star',
@@ -32,9 +33,9 @@ export interface TutorialChoice extends TutorialTarget {
 export type TutorialTool = CatalogueSubtype | 'orbit' | 'zone' | 'route'
   | 'annotations' | 'annotation-placement' | 'annotation-label' | 'annotation-save' | null
 type TutorialStep = TutorialChapter | EditorFeatureStep | 'annotation' | 'annotation-complete'
-  | 'route-complete' | 'chapter-complete'
+  | 'route-complete' | 'chapter-complete' | 'practice' | 'practice-complete'
 
-interface TutorialRun {
+export interface TutorialRun {
   guide: TutorialGuide
   steps: readonly TutorialStep[]
   index: number
@@ -54,6 +55,7 @@ export interface TutorialInstruction {
   description: string
   targets: readonly string[]
   revealTarget?: boolean
+  cues?: readonly TutorialCue[]
 }
 
 export interface TutorialRouteDraft {
@@ -124,7 +126,7 @@ export function beginTutorial(
 ): TutorialRun {
   const { systems } = workspace.cluster
   const steps: readonly TutorialStep[] = guide === 'stellar-system' ? [
-    ...stellarChapters, 'resize-orbit', 'move-object', 'resize-zone', ...routeChapters, 'route-complete', ...editorBasics,
+    ...stellarChapters, 'resize-orbit', 'move-object', 'resize-zone', ...routeChapters, 'route-complete', ...editorBasics, 'practice', 'practice-complete',
   ]
     : guide === 'editor-basics' ? editorBasics : guide === 'connect-zones' ? [
       ...(systems.length < 2 ? ['zone'] as const : []), 'jump-point', 'route', 'route-complete',
@@ -174,6 +176,19 @@ export function advanceTutorial(run: TutorialRun, workspace: LocalWorkspace): Tu
   const step = run.steps[run.index]
   const advance = (nextTarget = target, addedZoneId = run.addedZoneId) =>
     positionTutorial({ ...run, completed: step, target: nextTarget, addedZoneId }, workspace, run.index + 1)
+
+  if (step === 'practice') {
+    for (const owner of systems) {
+      const planet = owner.objects.find(object => {
+        const { placement } = object
+        return object.subtype === 'planet' && isNew(object) && placement.kind === 'orbit'
+          && owner.orbits.some(orbit => orbit.id === placement.orbitId
+            && owner.objects.some(host => host.id === orbit.hostId && host.subtype === 'star'))
+      })
+      if (planet) return advance({ zoneId: owner.id, hostId: planet.id })
+    }
+    return run
+  }
 
   if (step === 'annotation') {
     const saved = workspace.cluster.annotations.some(isNew)
@@ -252,6 +267,10 @@ const paletteTargets = (kind: string, family = 'CelestialBody') => [
 ]
 
 export function tutorialInstruction(run: TutorialRun, tool: TutorialTool, routeDraft: TutorialRouteDraft | null, zoneName: string): TutorialInstruction {
+  return { ...baseInstruction(run, tool, routeDraft, zoneName), cues: tutorialActionCues(run, tool) }
+}
+
+function baseInstruction(run: TutorialRun, tool: TutorialTool, routeDraft: TutorialRouteDraft | null, zoneName: string): TutorialInstruction {
   const { target } = run
   const step = run.steps[run.index]
   if (step && step in editorFeatureSteps) return editorFeatureSteps[step as EditorFeatureStep]
@@ -260,6 +279,10 @@ export function tutorialInstruction(run: TutorialRun, tool: TutorialTool, routeD
   const orbit = `.continuous-warden-orbit-target[data-orbit-id="${CSS.escape(target.orbitId ?? '')}"]`
 
   switch (step) {
+    case 'practice':
+      return { title: 'Try it yourself', description: 'Add another Planet to an Orbit around a Star of your choice. Use what you have learned; a hint is available if you need it.', targets: [] }
+    case 'practice-complete':
+      return { title: 'Ready to build your own maps', description: 'You placed another Planet on a stellar Orbit. You can now build, manipulate, connect and share your map. Every chapter remains available in Help.', targets: [object] }
     case 'resize-orbit':
       return {
         title: tutorialChapters['resize-orbit'],

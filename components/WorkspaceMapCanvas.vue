@@ -2267,6 +2267,14 @@ function centerInspectedTarget(target: InspectedMapTarget): boolean {
   return map.centerInspectedTarget(target, usableRect)
 }
 
+/** Frames a tutorial action without changing selection or recording manual navigation. */
+function frameTutorialTarget(target: InspectedMapTarget): boolean {
+  if (!props.continuousMap || props.activeView !== 'cluster' || editingGestureActive) return false
+  const usableRect = measureUnobstructedViewport()
+  if (!usableRect) return false
+  return continuousWardenMapRef.value?.centerInspectedTarget(target, usableRect, true) ?? false
+}
+
 function panBy(dx: number, dy: number): void {
   noteManualCameraInteraction()
   currentMap()?.panBy(dx, dy)
@@ -2515,6 +2523,7 @@ defineExpose({
   frameSystemTransferDestination,
   setSystemObjectTransferPreview,
   centerInspectedTarget,
+  frameTutorialTarget,
   frameStandaloneImportPlacement,
   prepareSearchLocator: (objectId: string) => props.continuousMap
     ? continuousWardenMapRef.value?.prepareSearchLocator(objectId)

@@ -6,6 +6,8 @@ import {
 } from '../utils/editor-tutorial'
 import { tutorialAddTarget, useTutorialPopover, type TutorialPrompt } from './useTutorialPopover'
 import { contextualTutorials } from '../utils/editor-feature-tutorial'
+import { tutorialCameraTarget, tutorialProgress } from '../utils/tutorial-guidance'
+import type { InspectedMapTarget } from '../stores/editor-ui'
 
 const tipContent = {
   inspect: {
@@ -66,11 +68,12 @@ export interface TutorialInvitation {
 }
 
 /** Coordinates transient guides against committed editor state and browser-local invitations. */
-export function useWorkspaceTutorials({ workspace, tool, routeDraft, objectEditing, focusFallback, editorOwnsEscape, openHelp }: {
+export function useWorkspaceTutorials({ workspace, tool, routeDraft, objectEditing, frameTarget, focusFallback, editorOwnsEscape, openHelp }: {
   workspace: Readonly<Ref<LocalWorkspace | null>>
   tool: () => TutorialTool
   routeDraft: () => TutorialRouteDraft | null
   objectEditing: () => boolean
+  frameTarget: (target: InspectedMapTarget) => boolean
   focusFallback: () => HTMLElement | null
   editorOwnsEscape: () => boolean
   openHelp: () => void
@@ -84,7 +87,39 @@ export function useWorkspaceTutorials({ workspace, tool, routeDraft, objectEditi
   let contextIndex = 0
   let invitationTimer: number | undefined
   let lastPrompt = ''
+  let framedStep = ''
+  let cameraFrame = 0
+  let practiceHint = false
+  function cancelCamera() {
+    if (cameraFrame) window.cancelAnimationFrame(cameraFrame)
+    cameraFrame = 0
+    window.removeEventListener('pointerdown', cancelCamera, true)
+    window.removeEventListener('wheel', cancelCamera, true)
+    window.removeEventListener('keydown', cancelCamera, true)
+  }
+  function frameAction(current: TutorialRun) {
+    const target = tutorialCameraTarget(current)
+    const key = JSON.stringify([current.index, target])
+    if (key === framedStep) return
+    cancelCamera()
+    framedStep = key
+    if (!target) return
+    // Let the applied edit and its gesture settle. Real navigation cancels pending framing.
+    let attempts = 0
+    const frame = () => {
+      cameraFrame = 0
+      if (frameTarget(target) || ++attempts >= 30) cancelCamera()
+      else cameraFrame = window.requestAnimationFrame(frame)
+    }
+    window.addEventListener('pointerdown', cancelCamera, true)
+    window.addEventListener('wheel', cancelCamera, { capture: true, passive: true })
+    window.addEventListener('keydown', cancelCamera, true)
+    cameraFrame = window.requestAnimationFrame(() => { cameraFrame = window.requestAnimationFrame(frame) })
+  }
   const popover = useTutorialPopover(focusFallback, editorOwnsEscape, () => {
+    cancelCamera()
+    framedStep = ''
+    practiceHint = false
     run = undefined
     stepsVisited.clear()
     showingTip = undefined
@@ -123,20 +158,29 @@ export function useWorkspaceTutorials({ workspace, tool, routeDraft, objectEditi
       description: 'Choose an existing target or start its creation chapter from Help.',
       targets: [tutorialAddTarget],
     } : tutorialInstruction(run, tool(), routeDraft(), zone?.name ?? '')
+    const practice = run.steps[run.index] === 'practice'
+    if (practice && practiceHint) {
+      instruction.description = 'Choose Add → Celestial bodies → Planet, then click an Orbit around a Star. If you skipped construction, the Star and Orbit chapters in Help can create the prerequisites.'
+      instruction.targets = [tutorialAddTarget]
+      instruction.cues = []
+    }
     const lastStep = run.index === run.steps.length - 1
     const routeStep = run.steps[run.index] === 'route'
     const completedRouteId = stepsVisited.get(run.index + 1)?.createdRouteId
     const canAdvance = !routeStep || workspace.value.cluster.routes.some(route => route.id === completedRouteId)
-    const key = JSON.stringify([run.index, instruction, canAdvance])
+    const key = JSON.stringify([run.index, instruction, canAdvance, practiceHint])
     if (key === lastPrompt) return
     lastPrompt = key
     const action = unavailable ? { label: 'Open Help', run: () => {
         dismiss(false)
         openHelp()
-      } } : lastStep ? { label: 'Finish', run: () => dismiss() }
+      } } : lastStep || practice ? { label: 'Finish', run: () => dismiss() }
         : canAdvance ? { label: 'Next', run: () => navigateRun(1) } : undefined
     const back = run.index > 0 ? () => navigateRun(-1) : undefined
-    void popover.show({ ...instruction, action, back }, focusEditor)
+    if (!unavailable) frameAction(run)
+    void popover.show({ ...instruction, action, back, progress: tutorialProgress(run),
+      secondaryAction: practice && !practiceHint ? { label: 'Hint', run: () => { practiceHint = true; paintRun() } } : undefined,
+    }, focusEditor)
   }
 
   function navigateRun(direction: -1 | 1) {
@@ -145,6 +189,7 @@ export function useWorkspaceTutorials({ workspace, tool, routeDraft, objectEditi
     if (index < 0 || index >= run.steps.length) return
     stepsVisited.set(run.index, run)
     run = positionTutorial(stepsVisited.get(index) ?? run, workspace.value, index)
+    practiceHint = false
     paintRun()
   }
 
@@ -197,6 +242,7 @@ export function useWorkspaceTutorials({ workspace, tool, routeDraft, objectEditi
     }
     void popover.show({
       ...steps[contextIndex]!,
+      progress: { label: showingTip === 'fields' ? 'Fields' : 'Encounters', step: contextIndex + 1, total: steps.length },
       revealTarget: true,
       back: contextIndex ? () => move(-1) : undefined,
       action: contextIndex < steps.length - 1

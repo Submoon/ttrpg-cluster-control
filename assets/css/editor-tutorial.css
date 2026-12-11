@@ -63,3 +63,17 @@ body:has([role="listbox"][data-state="open"]) :is(.editor-tutorial-popover, .dri
 .editor-tutorial-popover .driver-popover-arrow-side-right { border-right-color: var(--panel-bg); }
 .editor-tutorial-popover .driver-popover-arrow-side-bottom { border-bottom-color: var(--panel-bg); }
 .editor-tutorial-popover .driver-popover-arrow-side-left { border-left-color: var(--panel-bg); }
+
+.tutorial-progress { margin-bottom: .65rem; font-size: .75rem; color: var(--text-secondary); }
+.tutorial-chapters { display: flex; flex-wrap: wrap; gap: .55rem; margin-bottom: .4rem; }
+.tutorial-chapters [aria-current="step"] { color: var(--focus, #f3bb64); font-weight: 700; }
+.tutorial-progress-bar { height: 3px; margin-top: .35rem; background: var(--line); }
+.tutorial-progress-bar::before { content: ''; display: block; width: var(--tutorial-progress); height: 100%; background: var(--focus, #f3bb64); }
+.editor-tutorial-gesture {
+  position: fixed; inset: 0; width: 100vw; height: 100vh; max-width: none; max-height: none;
+  margin: 0; padding: 0; border: 0; overflow: hidden; background: transparent; pointer-events: none;
+}
+.editor-tutorial-gesture::backdrop { pointer-events: none; background: transparent; }
+.tutorial-gesture-cursor { fill: #f3bb64; stroke: #111b1d; stroke-width: 2; }
+.tutorial-gesture-ring { fill: none; stroke: #f3bb64; opacity: .7; }
+.tutorial-gesture-trail { fill: none; stroke: #f3bb64; stroke-width: 2; stroke-dasharray: 5 5; }

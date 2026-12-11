@@ -3526,6 +3526,7 @@ const tutorials = useWorkspaceTutorials({
     return { destination, fromSystemId, toSystemId, fromPointId, toPointId }
   },
   objectEditing: () => inspectorPanelVisible.value && Boolean(entitySession.value?.kind === 'object' || routeObjectSession.value),
+  frameTarget: target => clusterMapRef.value?.frameTutorialTarget?.(target) ?? false,
   focusFallback: () => workspaceMain.value,
   editorOwnsEscape: () => editingGestureActive.value || Boolean(annotations.draft.value),
   openHelp: () => { helpOpen.value = true },

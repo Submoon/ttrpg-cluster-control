@@ -1,6 +1,8 @@
 import { onScopeDispose, shallowRef } from 'vue'
 import type { AllowedButtons, Driver } from 'driver.js'
 import { createDialogFocusTarget, restoreDialogFocus } from '../utils/dialog-focus'
+import type { TutorialCue, TutorialProgress } from '../utils/tutorial-guidance'
+import { useTutorialGesture } from './useTutorialGesture'
 
 export interface TutorialPrompt {
   title: string
@@ -9,6 +11,9 @@ export interface TutorialPrompt {
   revealTarget?: boolean
   action?: { label: string; run: () => void }
   back?: () => void
+  cues?: readonly TutorialCue[]
+  progress?: TutorialProgress
+  secondaryAction?: { label: string; run: () => void }
 }
 
 export const tutorialAddTarget = '[data-tutorial="add"]'
@@ -82,6 +87,12 @@ export function useTutorialPopover(
   let frame = 0
   let generation = 0
   let returnTo: ReturnType<typeof createDialogFocusTarget> = null
+  let activeCue: TutorialCue | undefined
+  const gesture = useTutorialGesture()
+
+  function resolveCue(current: TutorialPrompt, element: Element | null) {
+    return current.cues?.find(cue => element?.matches(cue.selector))
+  }
 
   function targetToReveal(current: TutorialPrompt) {
     return current.revealTarget ? findTarget(current.targets.slice(0, 1), false) : null
@@ -98,6 +109,9 @@ export function useTutorialPopover(
     presented = current
     target?.removeAttribute('data-tutorial-cue')
     target = findTarget(current.targets)
+    activeCue = resolveCue(current, target)
+    const description = activeCue?.description ?? current.description
+    announcement.value = `${current.title}. ${description}`
     if (target?.matches(actionableTarget) && !target.matches('[aria-label="Quit Add and return to Select"]')) {
       target.setAttribute('data-tutorial-cue', '')
     }
@@ -111,7 +125,7 @@ export function useTutorialPopover(
       element: target ?? undefined,
       popover: {
         title: escapeDriverText(current.title),
-        description: escapeDriverText(current.description),
+        description: escapeDriverText(description),
         side: target?.closest('.workspace-dock, .orbital-playback-controls') ? 'top' : undefined,
         showButtons,
         prevBtnText: 'Back',
@@ -120,6 +134,9 @@ export function useTutorialPopover(
         onNextClick: current.action?.run,
       },
     })
+    const exampleGesture = activeCue?.gesture ?? (target?.matches('button, [role="menuitem"]')
+      && !target.matches('[aria-label="Quit Add and return to Select"]') ? 'click' : undefined)
+    gesture.show(JSON.stringify([current.title, activeCue, target?.getAttribute('aria-label'), target?.getAttribute('data-object-id'), target?.getAttribute('data-orbit-id')]), target, exampleGesture)
     if (navigationFocus && activeButton && !createDialogFocusTarget(
       activeButton instanceof HTMLElement ? activeButton : null,
     )?.isAvailable()) {
@@ -133,7 +150,8 @@ export function useTutorialPopover(
     frame = window.requestAnimationFrame(() => {
       frame = 0
       if (!prompt || document.querySelector(openSelect)) return
-      if (prompt !== presented || targetToReveal(prompt) !== revealedTarget || findTarget(prompt.targets) !== target) {
+      if (prompt !== presented || targetToReveal(prompt) !== revealedTarget || findTarget(prompt.targets) !== target
+        || resolveCue(prompt, target) !== activeCue) {
         present()
         return
       }
@@ -159,6 +177,7 @@ export function useTutorialPopover(
   function dismiss(restoreFocus = true) {
     const wasOpen = Boolean(prompt)
     generation += 1
+    gesture.clear()
     prompt = undefined
     presented = undefined
     revealedTarget = null
@@ -214,6 +233,45 @@ export function useTutorialPopover(
           onCloseClick: () => dismiss(),
           onPopoverRender: ({ wrapper }) => {
             wrapper.setAttribute('aria-modal', 'false')
+            wrapper.querySelector('.tutorial-progress')?.remove()
+            wrapper.querySelector('.tutorial-secondary-action')?.remove()
+            const progress = prompt?.progress
+            if (progress) {
+              const status = document.createElement('div')
+              status.className = 'tutorial-progress'
+              if (progress.chapters) {
+                const chapters = document.createElement('div')
+                chapters.className = 'tutorial-chapters'
+                progress.chapters.forEach((label, index) => {
+                  const chapter = document.createElement('span')
+                  chapter.textContent = label
+                  if (index === progress.chapter) chapter.setAttribute('aria-current', 'step')
+                  chapters.append(chapter)
+                })
+                status.append(chapters)
+              }
+              const bar = document.createElement('div')
+              bar.className = 'tutorial-progress-bar'
+              bar.setAttribute('role', 'progressbar')
+              bar.setAttribute('aria-label', progress.label)
+              bar.setAttribute('aria-valuemin', '1')
+              bar.setAttribute('aria-valuemax', String(progress.total))
+              bar.setAttribute('aria-valuenow', String(progress.step))
+              bar.style.setProperty('--tutorial-progress', `${progress.step / progress.total * 100}%`)
+              const label = document.createElement('span')
+              label.textContent = `${progress.label} · ${progress.step} / ${progress.total}`
+              status.append(label, bar)
+              wrapper.prepend(status)
+            }
+            if (prompt?.secondaryAction) {
+              // Driver owns this external DOM; use its button styles and ordinary keyboard semantics.
+              const button = document.createElement('button')
+              button.type = 'button'
+              button.className = 'driver-popover-footer-btn tutorial-secondary-action'
+              button.textContent = prompt.secondaryAction.label
+              button.addEventListener('click', prompt.secondaryAction.run)
+              wrapper.querySelector('.driver-popover-navigation-btns')?.prepend(button)
+            }
           },
           onPopoverPositioned: ({ wrapper }) => {
             // Stay inside the modal focus scope, but escape its transform and clipping.
