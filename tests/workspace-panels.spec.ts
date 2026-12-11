@@ -1,5 +1,18 @@
 import { expect, test, preparedCampaignTest } from './fixtures'
-import { createSingleSystemWorkspace, createSingleSystemWorkspaceWithPrimaryStar, editMapObject, hideWorkspaceInspector, openWorkspaceHierarchy, selectInspectorOption, waitForWorkspaceStartup, wardenMap, wardenObjectMark } from './helpers'
+import { createSingleSystemWorkspace, createSingleSystemWorkspaceWithPrimaryStar, editMapObject, hideWorkspaceInspector, openWorkspaceHierarchy, selectInspectorOption, waitForWorkspaceSaved, waitForWorkspaceStartup, wardenMap, wardenObjectMark } from './helpers'
+
+test('a saved visibility change stays readable in a narrow Inspector without a persistent save notice', async ({ page }) => {
+  const { systemId, primaryObjectId } = await createSingleSystemWorkspaceWithPrimaryStar(page)
+  await wardenObjectMark(page, systemId, primaryObjectId).press('Enter')
+  const visibility = page.getByRole('combobox', { name: 'Player visibility', exact: true })
+  await selectInspectorOption(visibility, 'Unknown presence')
+  await waitForWorkspaceSaved(page)
+  await expect(page.getByRole('region', { name: 'Workspace feedback and recovery' })).toBeHidden()
+  await page.setViewportSize({ width: 320, height: 640 })
+  const value = visibility.getByText('Unknown presence', { exact: true })
+  await expect(value).toBeInViewport({ ratio: 1 })
+  expect(await value.evaluate(element => element.scrollWidth <= element.clientWidth)).toBe(true)
+})
 
 // Panel visibility crosses DOM focus, responsive containment and retained editor sessions.
 test('edge tabs reopen independent panels and preserve a draft across compact layout @ui-smoke', async ({ page }) => {

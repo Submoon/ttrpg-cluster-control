@@ -26,7 +26,7 @@
 
     <div class="workspace-feedback-actions">
       <span
-        v-if="hasSaveRecovery || (props.showSaved && props.saveState !== 'idle')"
+        v-if="showSaveStatus"
         class="save-feedback"
         :class="{ 'error-text': props.saveState === 'error' }"
         :role="props.saveState === 'error' ? 'alert' : 'status'"
@@ -139,7 +139,7 @@ import type { SaveState } from '../composables/editor-workflows/types'
 const props = defineProps<{
   active: boolean
   inspectorDraftName?: string
-  showSaved?: boolean
+  showSaving?: boolean
   hasChartNameDraft: boolean
   hasUncommittedNames: boolean
   saveState: SaveState
@@ -161,10 +161,10 @@ const recoveryPopoverElement = ref<HTMLElement | null>(null)
 const hasSaveRecovery = computed(() => props.saveState === 'error' || (props.saveState === 'saving' && props.saveError !== null))
 const hasCurrentJsonRecovery = computed(() => hasSaveRecovery.value || !!props.exportError)
 const hasRecoveryError = computed(() => hasSaveRecovery.value || !!props.exportError)
-const hasVisibleFeedback = computed(() => Boolean(props.hasChartNameDraft || props.inspectorDraftName || hasRecoveryError.value || (props.showSaved && props.saveState !== 'idle')))
+const showSaveStatus = computed(() => hasSaveRecovery.value || (props.showSaving && props.saveState === 'saving'))
+const hasVisibleFeedback = computed(() => Boolean(props.hasChartNameDraft || props.inspectorDraftName || hasRecoveryError.value || showSaveStatus.value))
 const visibleSaveMessage = computed(() => {
   if (props.saveState === 'error') return 'Not saved.'
-  if (props.saveState === 'saved') return props.inspectorDraftName ? 'Applied map saved in this browser' : 'Saved in this browser'
   if (!props.saveError) return 'Saving in this browser…'
   return 'Saving to this browser. A previous write failed:'
 })

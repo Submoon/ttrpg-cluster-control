@@ -1,9 +1,11 @@
 <template>
   <div class="grid min-w-0 gap-1.5">
-    <div class="flex min-w-0 flex-wrap items-center justify-between gap-2">
+    <div :class="props.labeledSelect ? 'grid min-w-0 gap-1.5' : 'flex min-w-0 flex-wrap items-center justify-between gap-2'">
       <span class="text-sm font-medium">{{ sectionLabel }}</span>
       <USelect
         v-if="props.labeledSelect"
+        class="w-full min-w-0"
+        :ui="{ value: 'whitespace-normal text-start break-words' }"
         :id="props.focusTargetId"
         :model-value="props.modelValue"
         :items="publicationModes.map(mode => ({ label: publicationPresentation(mode).label, value: mode }))"

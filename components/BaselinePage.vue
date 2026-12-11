@@ -631,7 +631,7 @@
             >
               <WorkspaceFeedback
                 :inspector-draft-name="!inspectorPanelVisible ? inspectorDraftLabel : ''"
-                :show-saved="true"
+                show-saving
                 @resume-inspector-draft="requestPanel('inspector')"
                 :active="!compactPanelOpen"
                 :has-chart-name-draft="hasChartNameDraft"
