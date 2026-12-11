@@ -1,5 +1,5 @@
 import { expect, test } from './fixtures'
-import { waitForWorkspaceSaved, waitForWorkspaceStartup, wardenMap, workspaceNavigation } from './helpers'
+import { clickWardenSystemPoint, createSingleSystemWorkspace, quitSystemAdd, selectCatalogueObjectButton, zoomOutMapToMinimum, waitForWorkspaceSaved, waitForWorkspaceStartup, wardenMap, workspaceNavigation } from './helpers'
 
 async function expectOpenedWorkspace(
   page: import('@playwright/test').Page,
@@ -61,4 +61,40 @@ test('the product root creates and resumes a saved local workspace @preview-smok
   await waitForWorkspaceStartup(page)
   await expectOpenedWorkspace(page, 'Halcyon Spur', 'Lark')
   await expect(label).toBeVisible()
+})
+
+test('placement zoom approaches new marks progressively and honors reduced motion', async ({ page }) => {
+  const { systemId } = await createSingleSystemWorkspace(page)
+  await zoomOutMapToMinimum(page)
+  await (await selectCatalogueObjectButton(page, 'star')).click()
+  const chrome = page.getByRole('navigation', { name: 'Map context and commands' })
+  await expect(chrome.getByRole('button', { name: 'Done, return to Select' })).toHaveCount(0)
+  await expect(workspaceNavigation(page).getByRole('button', { name: 'Change type: Star', exact: true })).toContainText('Star')
+  await expect(workspaceNavigation(page).getByRole('button', { name: 'Done, return to Select' })).toBeVisible()
+  await expect(page.getByRole('status', { name: 'Placement instructions' })).toHaveText('Click in a Zone or on a Route to place it.')
+  const camera = wardenMap(page).locator('.cluster-map-content')
+  const recordCamera = () => camera.evaluate(element => new Promise<string[]>(resolve => {
+    const transforms = new Set([element.getAttribute('transform') ?? ''])
+    const observer = new MutationObserver(() => transforms.add(element.getAttribute('transform') ?? ''))
+    observer.observe(element, { attributes: true, attributeFilter: ['transform'] })
+    // Observe the complete short animation, including an immediate reduced-motion alternative.
+    window.setTimeout(() => { observer.disconnect(); resolve([...transforms]) }, 1400)
+  }))
+  const [approach] = await Promise.all([recordCamera(), clickWardenSystemPoint(page, systemId, { x: 0.5, y: 0.5 })])
+  expect(approach.length).toBeGreaterThan(2)
+  const objects = wardenMap(page).locator('.continuous-warden-object[data-object-id]')
+  await expect(objects).toHaveCount(1)
+  await expect(objects.first()).toBeInViewport()
+  await quitSystemAdd(page)
+  await expect(workspaceNavigation(page).getByRole('button', { name: 'Add to map', exact: true })).toBeFocused()
+  await zoomOutMapToMinimum(page)
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await page.getByRole('button', { name: 'Add to map', exact: true }).click()
+  await page.getByRole('button', { name: 'Add orbit', exact: true }).click()
+  await clickWardenSystemPoint(page, systemId, { x: 0.3, y: 0.5 })
+  const [reducedApproach] = await Promise.all([recordCamera(), clickWardenSystemPoint(page, systemId, { x: 0.4, y: 0.5 })])
+  expect(reducedApproach.length).toBe(2)
+  const orbit = wardenMap(page).locator('.continuous-warden-orbit-target[data-orbit-id]')
+  await expect(orbit).toHaveCount(1)
+  await expect(orbit).toBeInViewport()
 })

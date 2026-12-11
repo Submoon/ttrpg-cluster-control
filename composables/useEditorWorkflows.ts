@@ -436,6 +436,7 @@ export function useEditorWorkflows(options: EditorWorkflowsOptions) {
     createCommittedPositionAppliedHandler: entity.createCommittedPositionAppliedHandler,
     createCommittedOrbitCenterAppliedHandler: entity.createCommittedOrbitCenterAppliedHandler,
     onOrbitRadiiIncreased: options.onOrbitRadiiIncreased,
+    onEntityCreated: mapControls.revealCreatedTarget,
     editorError,
     orbitAdjustments,
     beforeWorkspaceOperation,
@@ -452,6 +453,7 @@ export function useEditorWorkflows(options: EditorWorkflowsOptions) {
   const objectInspectorFocusRequest = ref<ObjectInspectorFocusRequest | null>(null)
   let objectInspectorFocusSequence = 0
   const systemCreation = useSystemCreationWorkflows({
+    onEntityCreated: mapControls.revealCreatedTarget,
     workspace,
     systemMapRef: mapControls.systemMapRef,
     mutations,
@@ -658,6 +660,7 @@ export function useEditorWorkflows(options: EditorWorkflowsOptions) {
       results: searchResults,
       reset: resetSearch,
       reveal: navigation.revealSearchTarget,
+      cancelPendingReveal: navigation.cancelPendingSearchReveal,
     },
     filterCriteria,
     historyGuards: {

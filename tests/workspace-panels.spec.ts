@@ -1,5 +1,86 @@
-import { expect, test } from './fixtures'
-import { createSingleSystemWorkspace, selectInspectorOption, waitForWorkspaceStartup, wardenMap } from './helpers'
+import { expect, test, preparedCampaignTest } from './fixtures'
+import { createSingleSystemWorkspace, createSingleSystemWorkspaceWithPrimaryStar, editMapObject, hideWorkspaceInspector, openWorkspaceHierarchy, selectInspectorOption, waitForWorkspaceSaved, waitForWorkspaceStartup, wardenMap, wardenObjectMark } from './helpers'
+
+test('a saved visibility change stays readable in a narrow Inspector without a persistent save notice', async ({ page }) => {
+  const { systemId, primaryObjectId } = await createSingleSystemWorkspaceWithPrimaryStar(page)
+  await wardenObjectMark(page, systemId, primaryObjectId).press('Enter')
+  const visibility = page.getByRole('combobox', { name: 'Player visibility', exact: true })
+  await selectInspectorOption(visibility, 'Unknown presence')
+  await waitForWorkspaceSaved(page)
+  await expect(page.getByRole('region', { name: 'Workspace feedback and recovery' })).toBeHidden()
+  await page.setViewportSize({ width: 320, height: 640 })
+  const value = visibility.getByText('Unknown presence', { exact: true })
+  await expect(value).toBeInViewport({ ratio: 1 })
+  expect(await value.evaluate(element => element.scrollWidth <= element.clientWidth)).toBe(true)
+})
+
+// Panel visibility crosses DOM focus, responsive containment and retained editor sessions.
+test('edge tabs reopen independent panels and preserve a draft across compact layout @ui-smoke', async ({ page }) => {
+  const { systemId, primaryObjectId } = await createSingleSystemWorkspaceWithPrimaryStar(page, {
+    viewport: { width: 1440, height: 900 },
+  })
+  const hierarchyTab = page.getByRole('button', { name: 'Hierarchy', exact: true })
+  const inspectTab = page.getByRole('button', { name: 'Inspect', exact: true })
+  const toolbar = page.getByRole('navigation', { name: 'Map context and commands', exact: true })
+  await expect(toolbar.getByRole('button', { name: /^(Hierarchy|Inspect)$/ })).toHaveCount(0)
+  await hierarchyTab.focus()
+  await hierarchyTab.press('Enter')
+  const hierarchy = page.getByRole('complementary', { name: 'Jump Cluster contents', exact: true })
+  const closeHierarchy = page.getByRole('button', { name: 'Close hierarchy panel', exact: true })
+  await expect(closeHierarchy).toBeFocused()
+  await expect(hierarchyTab).toBeHidden()
+  await closeHierarchy.click()
+  await expect(hierarchyTab).toBeFocused()
+
+  await wardenObjectMark(page, systemId, primaryObjectId).press('Enter')
+  const inspector = page.getByRole('region', { name: 'Object inspector', exact: true })
+  await expect(inspector.getByRole('heading', { name: 'Player description' })).toBeVisible()
+  await expect(inspector.getByRole('textbox')).toHaveCount(0)
+  await editMapObject(page)
+  await expect(inspector.getByLabel('Name', { exact: true })).toBeFocused()
+  const notes = inspector.getByLabel('GM notes', { exact: true })
+  await notes.fill('Retain this unfinished survey.')
+  const name = inspector.getByLabel('Name', { exact: true })
+  const committedName = await name.inputValue()
+  await name.fill('')
+  await expect(inspector.getByRole('status').filter({ hasText: '2 changed fields' })).toBeVisible()
+  await openWorkspaceHierarchy(page)
+  await hideWorkspaceInspector(page)
+  await expect(inspectTab).toBeFocused()
+  await expect(inspectTab).toContainText('Draft')
+  await expect(page.getByText(`Editing ${committedName} · not applied`, { exact: true })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Resume Inspector draft', exact: true })).toBeVisible()
+  await expect(hierarchy).toBeVisible()
+  await inspectTab.press('Enter')
+  await expect(notes).toHaveValue('Retain this unfinished survey.')
+  await expect(name).toHaveValue('')
+  await expect(hierarchy).toBeVisible()
+  await closeHierarchy.click()
+  await expect(notes).toBeVisible()
+
+  await page.setViewportSize({ width: 390, height: 844 })
+  const compactInspector = page.getByRole('dialog', { name: 'Object inspector', exact: true })
+  await expect(compactInspector).toBeVisible()
+  await expect(notes).toHaveValue('Retain this unfinished survey.')
+  await hideWorkspaceInspector(page)
+  // Responsive containment returns to the reachable control focused before entering compact mode.
+  await expect(hierarchyTab).toBeFocused()
+  await expect(inspectTab).toBeInViewport({ ratio: 1 })
+  await hierarchyTab.press('Enter')
+  await expect(page.getByRole('dialog', { name: 'Jump Cluster contents', exact: true })).toBeVisible()
+  await expect(closeHierarchy).toBeFocused()
+  await closeHierarchy.press('Enter')
+  await expect(hierarchyTab).toBeFocused()
+  await inspectTab.press('Enter')
+  await expect(notes).toHaveValue('Retain this unfinished survey.')
+  await page.setViewportSize({ width: 844, height: 390 })
+  await hideWorkspaceInspector(page)
+  await expect(inspectTab).toBeFocused()
+  await expect(inspectTab).toBeInViewport({ ratio: 1 })
+  await inspectTab.press('Enter')
+  await expect(notes).toHaveValue('Retain this unfinished survey.')
+  await inspector.getByRole('button', { name: /Discard changes/ }).click()
+})
 
 test('compact landscape workspace menu keeps Help, Settings, theme, privacy, and focus usable @ui-smoke', async ({ page }) => {
   const clusterName = 'Vesper Observatory and the Outer Beacon of the Meridian Expanse'
@@ -12,8 +93,8 @@ test('compact landscape workspace menu keeps Help, Settings, theme, privacy, and
   const header = page.locator('header.workspace-header')
   const menuButton = header.getByRole('button', { name: 'Open workspace menu', exact: true })
   const menu = page.getByRole('dialog', { name: 'Workspace menu', exact: true })
-  await expect(header.getByText('TTRPG Cluster Control', { exact: true })).toBeVisible()
-  await expect(header.getByText(clusterName, { exact: true })).toBeHidden()
+  await expect(header.getByLabel('TTRPG Cluster Control', { exact: true })).toBeVisible()
+  await expect(header.getByText(clusterName, { exact: true })).toBeVisible()
   await expect(header.getByRole('button', { name: 'Help', exact: true })).toHaveCount(0)
   await expect(toolbar).toBeInViewport({ ratio: 1 })
 
@@ -139,4 +220,26 @@ test('compact landscape workspace menu keeps Help, Settings, theme, privacy, and
   await page.keyboard.press('Escape')
   await expect(guide).toBeHidden()
   await expect(desktopHelp).toBeFocused()
+})
+
+// Reduced-motion feedback must not make the primary creation/navigation controls unreachable.
+preparedCampaignTest('compact map controls stay reachable with reduced motion @ui-smoke', async ({ campaignWorkspacePage: page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.reload()
+  await waitForWorkspaceStartup(page)
+  const closeInspector = page.getByRole('button', { name: 'Close inspector panel', exact: true })
+  if (await closeInspector.isVisible()) await closeInspector.click()
+  await expect(page.getByText('Motion is disabled by display preferences.', { exact: true })).toBeVisible()
+  for (const name of ['Add to map', 'Zoom in', 'Fit map']) {
+    await expect(page.getByRole('button', { name, exact: true })).toBeInViewport({ ratio: 1 })
+  }
+  await page.getByRole('button', { name: 'Add to map', exact: true }).click()
+  const catalogue = page.getByRole('region', { name: 'Object palette' })
+  await expect(catalogue.getByText('Choose a type, then place it by clicking in a Zone or on a Route.')).toBeInViewport({ ratio: 1 })
+  const installations = catalogue.getByRole('button', { name: 'Installations', exact: true })
+  await installations.click()
+  await expect(catalogue.getByRole('button', { name: 'Add Station', exact: true })).toBeFocused()
+  await catalogue.getByRole('button', { name: 'Categories', exact: true }).click()
+  await expect(installations).toBeFocused()
 })

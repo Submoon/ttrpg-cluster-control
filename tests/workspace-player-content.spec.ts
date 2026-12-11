@@ -12,6 +12,7 @@ import {
   quitSystemAdd,
   saveMapObject,
   selectDraftPublication,
+  selectInspectorOption,
   setHeaderMapActionsOpen,
   waitForWorkspaceSaved,
   wardenMap,
@@ -40,6 +41,7 @@ test('the Warden plays Orbits directly and can make a shared object Static', asy
   await editMapObject(page)
   const inspector = page.getByRole('region', { name: 'Object inspector', exact: true })
   const placement = inspector.getByRole('region', { name: 'Placement and relationships', exact: true })
+  await inspector.getByRole('button', { name: 'Location', exact: true }).click()
   const isStatic = placement.getByRole('checkbox', { name: /^Static$/i })
   await expect(isStatic).not.toBeChecked()
   await isStatic.check()
@@ -336,24 +338,29 @@ test('a mixed discovery changes newly generated player links while original link
   const badge = map.locator(`[data-publication-identity="${badgeIdentity}"]`)
   await expect(badge).toBeInViewport()
   await expect(badge).toHaveCSS('pointer-events', 'none')
+  await expect(objectMark.locator(':scope > title')).toContainText('Visibility: Hidden')
   const previousGlyph = await badge.locator('.gm-publication-badge-icon').innerHTML()
   await editMapObject(page)
   const inspector = page.getByRole('region', { name: 'Object inspector', exact: true })
   await inspector.getByLabel('Player text', { exact: true }).fill(publicText)
   await inspector.getByLabel('GM notes', { exact: true }).fill(privateNotes)
-  const visibility = inspector.getByRole('group', { name: 'Draft visibility', exact: true })
-  const knownType = visibility.getByRole('button', { name: 'Set visibility to Known type', exact: true })
-  await expect(visibility.locator('button[title]')).toHaveCount(0)
-  await knownType.hover()
-  const tooltip = page.getByRole('tooltip')
-  await expect(tooltip).toHaveText('Known type')
-  await selectDraftPublication(inspector, 'Revealed')
+  const visibility = inspector.getByRole('combobox', { name: 'Player visibility', exact: true })
+  await expect(visibility).toContainText('Hidden')
+  await selectInspectorOption(visibility, 'Revealed')
+  const draftDecision = page.getByRole('dialog', { name: 'Edit Jump Cluster details', exact: true })
+  await draftDecision.getByRole('button', { name: 'Stay here', exact: true }).click()
+  await expect(inspector.getByLabel('Player text', { exact: true })).toHaveValue(publicText)
+  await expect(visibility).toContainText('Hidden')
+  await selectInspectorOption(visibility, 'Revealed')
+  await draftDecision.getByRole('button', { name: 'Apply and continue', exact: true }).click()
+  await expect(visibility).toContainText('Revealed')
   await expect(visibility).toHaveAccessibleDescription(/open this map until the system is Revealed/)
   await expect(inspector.getByText(/open this map until the system is Revealed/)).toBeVisible()
-  await selectDraftPublication(inspector, 'Known type')
-  await saveMapObject(page)
+  await selectInspectorOption(visibility, 'Known type')
+  await expect(visibility).toContainText('Known type')
   await expect(badge).toBeVisible()
   await expect(badge.locator('.gm-publication-badge-icon')).not.toHaveJSProperty('innerHTML', previousGlyph)
+  await expect(objectMark.locator(':scope > title')).toContainText('Visibility: Known type')
 
   await waitForWorkspaceSaved(page)
   const oldUrl = await generateLink()
@@ -500,7 +507,7 @@ test('a mixed discovery changes newly generated player links while original link
   await page.setViewportSize({ width: 1440, height: 900 })
   await review.getByRole('button', { name: 'Apply discovery', exact: true }).click()
   await discoveries.getByRole('button', { name: 'Close', exact: true }).click()
-  await expect(page.getByRole('button', { name: 'Map files', exact: true })).toBeFocused()
+  await expect(page.getByRole('button', { name: 'Players', exact: true })).toBeFocused()
   await waitForWorkspaceSaved(page)
 
   await dock.getByRole('button', { name: 'Annotate map', exact: true }).click()

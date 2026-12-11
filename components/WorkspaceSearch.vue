@@ -6,8 +6,7 @@
       :ui="{ kbds: 'inline-flex' }"
     >
       <UButton
-        class="workspace-control workspace-map-search"
-        :class="{ 'workspace-map-icon-control': props.iconOnly }"
+        class="workspace-control workspace-map-search workspace-map-icon-control"
         color="neutral"
         variant="outline"
         size="sm"

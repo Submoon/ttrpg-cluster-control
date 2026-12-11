@@ -12,11 +12,11 @@
     aria-label="Jump Cluster details"
   >
     <template #header>
-      <div class="chart-details-card-heading">
-        <span class="section-kicker">Jump Cluster details</span>
+      <div class="chart-details-card-heading flex items-start justify-between gap-2">
         <h2 class="mt-2 mb-0 [overflow-wrap:anywhere] text-[1.65rem]">
           {{ props.mode === 'cluster' ? props.workspace.cluster.name : props.selectedSystem?.name }}
         </h2>
+        <UButton v-if="chartEditSystemId" color="neutral" variant="outline" size="sm" icon="i-lucide-pencil" aria-label="Edit Jump Cluster details" @click="commands.charts.beginNamesEdit(chartEditSystemId)">Edit</UButton>
       </div>
     </template>
 
@@ -45,17 +45,6 @@
     <template v-if="chartEditSystemId || props.hasChartNameDraft" #footer>
       <div class="chart-details-actions grid gap-2">
         <slot name="before-edit" />
-        <UButton
-          v-if="chartEditSystemId"
-          block
-          class="w-full min-w-0 justify-center"
-          color="primary"
-          variant="soft"
-          aria-label="Edit Jump Cluster details"
-          @click="commands.charts.beginNamesEdit(chartEditSystemId)"
-        >
-          Edit
-        </UButton>
       </div>
       <span v-if="props.hasChartNameDraft" class="chart-details-draft-status save-feedback text-sm" role="status">
         Jump Cluster details editing session

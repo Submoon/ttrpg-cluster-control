@@ -285,7 +285,7 @@ test('touch takeover cancels Move previews, resumes Add Orbit after pinch, and p
   try {
     await test.step('Add Orbit resumes around the same host after pinch only after fresh movement', async () => {
       await centerWorkspaceSelection(page)
-      const quitAdd = page.getByRole('button', { name: 'Quit Add and return to Select' })
+      const quitAdd = page.getByRole('button', { name: 'Done, return to Select' })
       const rings = map.locator(`.continuous-warden-orbit-target[data-system-id="${systemId}"]`)
       const preview = map.locator('.orbit-creation-preview-ring')
       const zoomOutput = workspaceZoomOutput(page)
@@ -379,6 +379,13 @@ test('touch takeover cancels Move previews, resumes Add Orbit after pinch, and p
       const freshTap = await starPoint(5)
       await dispatchTouch(orbitCdp, 'touchStart', [freshTap])
       await dispatchTouch(orbitCdp, 'touchEnd', [])
+      await expect(rings).toHaveCount(1)
+      await expect(preview).toBeVisible()
+      // A fresh tap starts the same two-contact placement as a mouse click; it must not
+      // publish the automatic default Orbit formerly created by a single tap.
+      const finishTap = { ...freshTap, id: 6, x: freshTap.x + 45, y: freshTap.y + 20 }
+      await dispatchTouch(orbitCdp, 'touchStart', [finishTap])
+      await dispatchTouch(orbitCdp, 'touchEnd', [])
       await expect(rings).toHaveCount(2)
       await expect(preview).toHaveCount(0)
     })
@@ -437,6 +444,10 @@ test('touch takeover cancels Move previews, resumes Add Orbit after pinch, and p
       await expect(finish).toBeDisabled()
       await tapPoint(third)
       await expect(finish).toBeEnabled()
+      await tapControl('Undo point', page.getByRole('group', { name: 'Annotation placement' }))
+      await expect(finish).toBeDisabled()
+      await tapPoint(third)
+      await expect(finish).toBeEnabled()
       const firstVertex = map.locator('[data-annotation-close-polygon]')
       await tapPoint(await pointAtCenter(firstVertex))
       await tapControl('Save annotation', page.getByRole('region', { name: 'Annotation details' }))
@@ -444,6 +455,8 @@ test('touch takeover cancels Move previews, resumes Add Orbit after pinch, and p
 
       await expect(dock.getByRole('button', { name: 'Add annotation', exact: true })).toBeVisible()
       const polygon = map.locator('polygon.annotation-polygon')
+      // Pinching can cross the Zone detail threshold; reveal the saved selection before dragging it.
+      await centerWorkspaceSelection(page)
       await expect(polygon).toBeVisible()
       await expect.poll(async () => polygon.evaluate((element: SVGPolygonElement) => element.points.numberOfItems)).toBe(3)
 

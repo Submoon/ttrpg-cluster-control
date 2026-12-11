@@ -11,6 +11,8 @@
 @source not "../../AGENTS.md";
 @source not "../../CONTEXT.md";
 @source not "../../GLOSSARY.md";
+@source not "../../DESIGN.md";
+@source not "../../.impeccable/";
 
 /* These unused Nuxt UI theme utilities trigger page-wide focus-visible selectors during map zoom. */
 @source not inline("group-has-focus-visible/user:scale-115");
@@ -227,20 +229,20 @@
   .secondary-button,
   .quiet-button,
   .tool-button {
-    @apply min-h-[2.65rem] cursor-pointer rounded-[2px] border border-[var(--line-strong)];
+    @apply min-h-[2.75rem] cursor-pointer rounded-[2px] border border-[var(--line-strong)];
   }
 
   .primary-button,
   .secondary-button {
-    @apply inline-flex items-center justify-between gap-[0.8rem] px-[0.85rem] text-[0.7rem] font-bold tracking-[0.06em];
+    @apply inline-flex items-center justify-between gap-[0.5rem] px-[0.85rem] text-sm font-medium tracking-normal;
   }
 
   .quiet-button {
-    @apply min-h-[2rem] px-[0.55rem] text-[0.62rem];
+    @apply min-h-[2rem] px-[0.55rem] text-xs;
   }
 
   .tool-button {
-    @apply inline-flex min-h-[2.3rem] items-center gap-[0.35rem] px-[0.65rem] text-[0.67rem];
+    @apply inline-flex min-h-[2.5rem] items-center gap-[0.35rem] px-[0.65rem] text-sm;
   }
 
   .save-feedback {
@@ -248,13 +250,13 @@
   }
 
   .name-form input {
-    @apply min-h-[2.3rem] text-[0.75rem];
+    @apply min-h-[2.3rem] text-sm;
   }
 
   .field-stack input,
   .field-stack select,
   .field-stack textarea {
-    @apply min-h-[2.4rem] text-[0.74rem];
+    @apply min-h-[2.4rem] text-sm;
   }
 
   .field-stack textarea {

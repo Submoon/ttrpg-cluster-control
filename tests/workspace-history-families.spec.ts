@@ -475,6 +475,10 @@ test('finishing and editing a Zone polygon each create one history entry under i
     expect(harness.history.getStatus().undoDepth).toBe(0)
 
     annotations.start('polygon')
+    annotations.placePoint(first)
+    annotations.undoPoint()
+    expect(annotations.draft.value?.owner).toBeNull()
+    expect(annotations.draft.value?.points).toEqual([])
     annotations.placePoint({ x: 170, y: 190 }, zoneId, first)
     annotations.placePoint({ x: 370, y: 220 }, undefined, second)
     annotations.placePoint({ x: 600, y: 200 }, undefined, third)

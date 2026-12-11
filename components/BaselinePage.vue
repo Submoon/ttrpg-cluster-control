@@ -67,6 +67,7 @@
       </WorkspaceWelcome>
       <section v-else-if="workspace" class="editor">
           <MapEditorLayout
+          :inspector-draft-name="inspectorDraftLabel"
           mode="cluster"
           :hierarchy-label="annotationMode ? 'Annotation hierarchy' : activeView === 'cluster' ? 'Jump Cluster contents' : 'Zone hierarchy'"
           :inspector-label="annotationMode ? 'Annotation inspector' : inspectorLabel"
@@ -78,6 +79,7 @@
           :compact-panel="compactPanel"
           :overlay-open="chartNamesDialogOpen || fieldDefinitionDialogOpen || headerFilesOpen || mobileMenuOpen || recoveryDetailsOpen || historyCapacityRequest !== null || historyOpen || playerPreviewOpen || preparedDiscoveriesEntry !== null || encounterDialog !== null || searchOpen || mapTypeFiltersOpen || helpOpen || publicationMenuRequest !== null || annotationMenuPoint !== null || creationChooserOpen || continuousObjectOwnerChooserOpen || continuousObjectOtherTypeOpen || routeTransferReview !== null || catalogueTransferForm !== null"
           :is-compact-viewport="isCompactViewport"
+          @open-panel="requestPanel"
           @close-panel="closePanel"
         >
           <template #compact-recovery>
@@ -151,6 +153,7 @@
 
           <template #map-chrome>
             <WorkspaceMapChrome
+              :player-presentation-items="playerPresentationItems"
               ref="workspaceMapChrome"
               :workspace="workspace"
               :active-view="activeView"
@@ -165,12 +168,7 @@
               :generated-player-url="generatedPlayerUrl"
               :player-link-busy="playerLinkBusy"
               :player-link-status="playerLinkStatus"
-              :hierarchy-open="hierarchyPanelVisible"
-              :inspector-open="inspectorPanelVisible"
               :compact-modal-open="compactPanelOpen"
-              :creation-session="creationSession"
-              :creation-type-label="creationTypeLabel"
-              :cluster-add-presentation="clusterAddPresentation"
               :cluster-move-presentation="clusterMovePresentation"
               :can-open-search-shortcut="canOpenSearchShortcut"
               :filter-criteria="filterCriteria"
@@ -193,46 +191,19 @@
               @copy-player-link="copyPlayerLink"
               @import-file="handleWorkspaceJsonImport"
               @restore-file="openLocalWorkspaceRestore"
-              @toggle-hierarchy="togglePanel('hierarchy')"
-              @toggle-inspector="togglePanel('inspector')"
               @files-open-change="headerFilesOpen = $event"
-              @quit-add="quitSystemAdd"
               @confirm-system-move="confirmSystemMove"
               @cancel-system-move="cancelSystemMovePreview"
             >
               <template #history>
-                <UTooltip text="Encounter journal">
-                  <UButton
-                    class="workspace-control workspace-map-icon-control"
-                    color="neutral"
-                    variant="outline"
-                    size="sm"
-                    aria-label="Encounter journal"
-                    aria-haspopup="dialog"
-                    :aria-expanded="encounterDialog?.kind === 'journal'"
-                    @click="encounters.open({ kind: 'journal' }, $event.currentTarget)"
-                  >
-                    <UIcon name="i-lucide-book-open" aria-hidden="true" />
-                  </UButton>
-                </UTooltip>
                 <WorkspaceHistoryControls
+                  :additional-tools="[{ label: 'Encounter journal', icon: 'i-lucide-book-open', onSelect: opener => encounters.open({ kind: 'journal' }, opener) }]"
                   v-model:open="historyOpen"
                   :status="historyStatus"
                   :entries="historyEntries"
                   :error="historyTraversalError"
                   @undo="undoWorkspace"
                   @redo="redoWorkspace"
-                />
-              </template>
-              <template #presentation>
-                <WorkspacePlayerPresentationControls
-                  :active="playerPresentationActive"
-                  :starting="playerPresentationStarting"
-                  :target-kind="playerPresentationTarget?.kind ?? null"
-                  @start="startPlayerPresentation"
-                  @frame-element="showPlayerPresentationTarget()"
-                  @open-object="showPlayerPresentationTarget(true)"
-                  @frame-view="framePlayerPresentationView"
                 />
               </template>
             </WorkspaceMapChrome>
@@ -342,6 +313,8 @@
 
           <template #dock>
             <WorkspaceDock
+              :drawing-annotation="!!annotations.placementInstruction.value"
+              :empty-map="workspace?.cluster.systems.every(system => system.objects.length === 0) && Object.values(workspace?.cluster.routeContents ?? {}).every(contents => contents.objects.length === 0)"
               ref="workspaceDockRef"
               v-model:add-open="creationChooserOpen"
               :creation-session="creationSession"
@@ -378,32 +351,23 @@
               @begin-orbit-center-move="beginOrbitCenterMapMove"
               @confirm-orbit-center-move="confirmOrbitCenterMove"
               @cancel-orbit-center-move="cancelOrbitCenterMove"
-              @keyboard-add-escape="restoreMapFocusAfterKeyboardAdd"
+              @keyboard-add-choice="keyboardAddOriginMapKey = activeMapKey"
+              @focus-placement-map="restoreMapFocusAfterKeyboardAdd"
+              @quit-add="quitSystemAdd"
             >
               <template #add="{ close }">
-                <section v-if="annotationMode" class="object-palette" aria-label="Annotation creation">
-                  <div class="object-palette-controls">
-                    <UButton
-                      v-for="tool in annotationTools"
-                      :key="tool.kind"
-                      size="sm"
-                      color="neutral"
-                      variant="outline"
-                      :icon="tool.icon"
-                      :disabled="annotations.busy.value"
-                      @click="startAnnotation(tool.kind, close)"
-                    >{{ tool.label }}</UButton>
-                  </div>
-                </section>
+                <AnnotationPalette v-if="annotationMode" :busy="annotations.busy.value" @choose="startAnnotation($event, close)" />
                 <template v-else>
                 <ObjectPalette
                   v-model:active-family="objectPaletteActiveFamily"
+                  :active-type="creationSession?.type.kind === 'object' ? creationSession.type.subtype : continuousObjectAddType"
                   :saving="saveState === 'saving'"
                   @add-object="chooseObjectCreationType"
                   @add-orbit="chooseOrbitCreationType"
-                />
+                >
+                <template #cluster>
                 <section class="object-palette" aria-label="Cluster creation">
-                  <span class="section-kicker">ADD TO CLUSTER</span>
+                  <p class="object-catalogue-label">Cluster</p>
                   <div class="object-palette-controls">
                     <UButton
                       class="object-palette-button"
@@ -429,6 +393,8 @@
                     </UButton>
                   </div>
                 </section>
+                </template>
+                </ObjectPalette>
                 </template>
               </template>
               <template #placement>
@@ -627,19 +593,24 @@
                 </p>
                 <div class="flex flex-wrap gap-2">
                   <UButton
+                    v-if="annotations.draft.value?.kind === 'polygon' && annotations.draft.value.points.length"
+                    color="neutral" size="sm" variant="outline"
+                    @click="annotations.undoPoint(); mapControls.focusActiveMap()"
+                  >Undo point</UButton>
+                  <UButton
                     v-if="annotations.draft.value?.kind === 'polygon' && !annotations.draft.value.finished"
-                    size="xs"
+                    size="sm"
                     :disabled="!annotations.canFinish.value"
                     @click="annotations.finish"
                   >Finish polygon</UButton>
-                  <UButton color="neutral" size="xs" variant="ghost" @click="annotations.cancel">Cancel</UButton>
+                  <UButton color="neutral" size="sm" variant="ghost" @click="annotations.cancel(); mapControls.focusActiveMap()">Cancel</UButton>
                 </div>
                 <p v-if="annotations.error.value" class="error-text m-0 w-full" role="alert">{{ annotations.error.value }}</p>
               </div>
-              <p v-if="activeView === 'cluster' && (continuousObjectAddType || clusterAddType || clusterMoveTargeting)" class="map-note mb-[1em] flex justify-between gap-3 px-[0.2rem] pt-[0.55rem] pb-[0.1rem] max-[760px]:flex-col">
-                <span>{{ continuousObjectAddType ? `ADD ${continuousObjectAddLabel.toUpperCase()} / CHOOSE A ZONE OR JUMP ROUTE` : clusterAddType === 'system' ? 'ADD ZONE / OPEN CLUSTER SPACE' : clusterAddType === 'route' ? 'ADD JUMP ROUTE / CHOOSE ZONES' : 'MOVE ZONE / CHOOSE A DESTINATION' }}</span>
-                <span>{{ continuousObjectAddType ? 'Choose a Jump Route or a position within a Zone. Focus a route and press Enter to add at its midpoint.' : clusterAddType === 'system' ? 'Choose clear Cluster space, or pan with the arrow keys and press Enter.' : clusterAddType === 'route' ? 'Choose a Zone for each endpoint; local Jump Points are optional.' : 'Choose Move selected Zone on map, then click or use the arrow keys to preview.' }}</span>
-              </p>
+              <div v-if="addPlacementInstruction && !annotationMode" class="annotation-placement map-add-instruction" data-map-obstruction>
+                <p class="m-0" role="status" aria-label="Placement instructions">{{ addPlacementInstruction }}</p>
+                <p v-if="clusterAddPresentation?.error" class="error-text m-0" role="alert">{{ clusterAddPresentation.error }}</p>
+              </div>
             </section>
           </template>
 
@@ -654,6 +625,9 @@
               data-map-obstruction
             >
               <WorkspaceFeedback
+                :inspector-draft-name="!inspectorPanelVisible ? inspectorDraftLabel : ''"
+                show-saving
+                @resume-inspector-draft="requestPanel('inspector')"
                 :active="!compactPanelOpen"
                 :has-chart-name-draft="hasChartNameDraft"
                 :has-uncommitted-names="hasUncommittedNames"
@@ -1025,10 +999,10 @@ import CatalogueTransferDialog from './CatalogueTransferDialog.vue'
 import WorkspaceImportReview from './WorkspaceImportReview.vue'
 import WorkspaceRestoreReview from './WorkspaceRestoreReview.vue'
 import WorkspaceFeedback from './WorkspaceFeedback.vue'
+import { playerPresentationMenuItems } from './workspace-map-files/player-presentation-menu'
 import WorkspaceHeader from './WorkspaceHeader.vue'
 import PlayerViewPreviewDialog from './PlayerViewPreviewDialog.vue'
 import WorkspaceMapChrome from './WorkspaceMapChrome.vue'
-import WorkspacePlayerPresentationControls from './WorkspacePlayerPresentationControls.vue'
 import { usePlayerPresentation } from '../composables/usePlayerPresentation'
 import DropboxRestoreDialog from './DropboxRestoreDialog.vue'
 import GoogleDriveBackupButton from './GoogleDriveBackupButton.vue'
@@ -1162,13 +1136,6 @@ let annotationMenuOpener: HTMLElement | undefined
 const selectedMapAnnotation = annotations.selectedAnnotation
 watch(() => [editorUi.mapMode, workspace.value?.id, workspace.value?.cluster.id], () => { annotationMenuPoint.value = null })
 
-const annotationTools = [
-  { kind: 'rectangle', label: 'Draw rectangle', icon: 'i-lucide-square' },
-  { kind: 'circle', label: 'Draw circle', icon: 'i-lucide-circle' },
-  { kind: 'line', label: 'Draw line', icon: 'i-lucide-slash' },
-  { kind: 'polygon', label: 'Draw polygon', icon: 'i-lucide-pentagon' },
-  { kind: 'text', label: 'Place text', icon: 'i-lucide-type' },
-] as const
 const chartNamesDialog = ref<InstanceType<typeof ChartNamesDialog> | null>(null)
 const chartDetailsEditor = ref<InstanceType<typeof ChartDetailsEditor> | null>(null)
 const workspaceMapChrome = ref<InstanceType<typeof WorkspaceMapChrome> | null>(null)
@@ -1667,6 +1634,13 @@ const {
   showTarget: showPlayerPresentationTarget,
   showView: showPlayerPresentationView,
 } = usePlayerPresentation(workspace, inspectedTarget, () => playerPresentationUrl)
+const playerPresentationItems = computed(() => playerPresentationMenuItems({
+  active: playerPresentationActive.value, starting: playerPresentationStarting.value,
+  targetKind: playerPresentationTarget.value?.kind ?? null,
+}, {
+  start: startPlayerPresentation, closeMenu: closePlayerPresentationMenu, frameView: framePlayerPresentationView,
+  frameElement: () => showPlayerPresentationTarget(), openObject: () => showPlayerPresentationTarget(true),
+}))
 watch(playerPresentationError, description => {
   if (description) toast.add({ title: 'Unable to start player presentation', description, color: 'error' })
 })
@@ -1758,6 +1732,12 @@ const {
   routeSession, hasModifiedRouteSession, offerRouteSystems, chooseRouteSystem, chooseRoutePoint, updateRouteInput, reverseRouteEndpoints,
   applyRouteSession, discardRouteSession, cancelRouteCreation,
 } = inspector
+const inspectorDraftLabel = computed(() => {
+  if (!hasModifiedEntitySession.value) return ''
+  if (routeObjectSession.value) return routeObjectSession.value.draft.name.trim() || inspectorSelectedObject.value?.name || 'Object'
+  const session = entitySession.value
+  return session?.kind === 'object' ? session.draft.name.trim() || inspectorSelectedObject.value?.name || 'Object' : session?.kind === 'orbit' ? 'Orbit' : ''
+})
 const inspectorMode = computed(() => {
   // An admitted route creation session owns the form while retaining the previous inspected target.
   if (activeView.value === 'cluster' && routeSession.value?.routeId === null) return 'cluster'
@@ -1788,7 +1768,7 @@ watch(hydrationState, (state, previous) => {
 const {
   clusterMapRef, systemMapRef, activeMapKey, initialViewport, hierarchyPanelVisible, inspectorPanelVisible,
   isCompactViewport, compactPanelOpen, compactPanel, editingGestureActive, zoomLevel, minimumZoomLevel,
-  requestPanel, closePanel, togglePanel,
+  requestPanel, closePanel,
   zoomActiveMap, panActiveMap, setViewportPercentage, fitActiveMap, centerInspectedTarget, recordViewport, setMapMode,
 } = mapControls
 
@@ -2022,6 +2002,10 @@ function blockedEntityCommandMessage(command: EntityCommand): string {
 }
 
 const headerFilesOpen = ref(false)
+watch(headerFilesOpen, open => {
+  // A newly opened Players/Files menu owns focus over a delayed Search camera reveal.
+  if (open) search.cancelPendingReveal()
+}, { flush: 'sync' })
 const recoveryDetailsOpen = ref(false)
 const workspaceFeedbackRef = ref<HTMLElement | null>(null)
 const objectPaletteActiveFamily = ref<ObjectFamily>('CelestialBody')
@@ -2078,33 +2062,55 @@ const clusterAddPresentation = computed(() => orbitAddArmed.value
   ? {
       label: 'Orbit',
       status: creationSession.value?.type.kind === 'orbit' && creationSession.value.notice
-        ? `ADD Orbit · ${creationSession.value.notice}`
-        : 'ADD Orbit · Choose a host or clear map position.',
+        ? creationSession.value.notice
+        : orbitDragPreview.value || creationSession.value?.preview?.orbitDrag
+          ? 'Click to set the size. Esc cancels.'
+          : 'Click an object or an empty point to set the center.',
       error: editorError.value || undefined,
     }
   : continuousObjectAddType.value !== null
   ? {
       label: continuousObjectAddLabel.value,
       status: continuousObjectPinnedOwnerId.value
-        ? `ADD ${continuousObjectAddLabel.value} · ${continuousObjectOwnerName(continuousObjectPinnedOwnerId.value)} owns this placement. Click an Orbit or clear position in that Zone.`
-        : `ADD ${continuousObjectAddLabel.value} · Choose a Jump Route or a position within a Zone.`,
+        ? `Click an Orbit or an empty point in ${continuousObjectOwnerName(continuousObjectPinnedOwnerId.value)}.`
+        : 'Click in a Zone or on a Route to place it.',
       error: editorError.value || undefined,
     }
   : clusterAddType.value === 'system'
   ? {
       label: 'Zone',
-      status: 'ADD Zone · Choose a clear map point, or pan with the arrow keys and press Enter.',
+      status: 'Click an empty map point, or pan with the arrow keys and press Enter.',
       error: clusterAddError.value,
     }
   : clusterAddType.value === 'route'
     ? {
         label: 'Jump Route',
-        status: `ADD Jump Route · Choose the ${routeSession.value?.endpointToChoose === 'to' ? 'destination' : 'origin'} system.`,
+        status: `Choose the ${routeSession.value?.endpointToChoose === 'to' ? 'destination' : 'origin'} Zone.`,
         error: routeSession.value?.error || undefined,
       }
     : null)
+const addPlacementInstruction = computed(() => {
+  if (clusterAddPresentation.value) return clusterAddPresentation.value.status
+  const session = creationSession.value
+  if (!session) return ''
+  if (session.notice) return session.notice
+  if (session.preview) return 'Review the placement, then confirm.'
+  if (session.candidates.length > 1) return 'Choose a named target.'
+  return 'Click in a Zone or on a Route to place it.'
+})
 const clusterMovePresentation = computed(() => {
-  if (!clusterMoveTargeting.value || clusterAddType.value !== null) return null
+  if (activeView.value !== 'cluster' || mapMode.value !== 'move' || clusterAddType.value !== null) return null
+  const target = inspectedTarget.value
+  if (target?.kind === 'route-object') {
+    return { status: `Move ${inspectorSelectedObject.value?.name ?? 'object'} · Drag the object along its Route.`, previewing: false }
+  }
+  if (target?.kind === 'object') {
+    return { status: `Move ${inspectorSelectedObject.value?.name ?? 'object'} · Drag the object or choose Object placement.`, previewing: false }
+  }
+  if (target?.kind === 'orbit') {
+    return { status: 'Move Orbit · Drag its center or use the Orbit placement controls.', previewing: false }
+  }
+  if (!clusterMoveTargeting.value) return null
   const preview = clusterSystemMovePreview.value
   const systemName = clusterSelectedSystem.value?.name ?? 'selected Zone'
   return {
@@ -3122,6 +3128,16 @@ const cloudRestoreItems = computed<DropdownMenuItem[]>(() => {
 
   return items
 })
+
+async function closePlayerPresentationMenu(): Promise<boolean> {
+  const chrome = workspaceMapChrome.value
+  const currentWorkspace = workspace.value
+  const target = inspectedTarget.value
+  if (!chrome) return false
+  const closed = await chrome.closeMapFilesForDialog()
+  return closed && workspaceMapChrome.value === chrome
+    && workspace.value === currentWorkspace && inspectedTarget.value === target
+}
 
 async function openBackupDialog(
   dialog: Ref<boolean>,

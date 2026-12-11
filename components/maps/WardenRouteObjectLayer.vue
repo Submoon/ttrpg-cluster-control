@@ -31,7 +31,7 @@
       @focus="focusedObjectId = mark.id"
       @blur="focusedObjectId = undefined"
     >
-      <title v-if="showDetail || preview">{{ mark.label }}</title>
+      <title class="gm-publication-admin">{{ preview ? mark.label : mark.tooltip }}</title>
       <circle
         v-if="mark.id === searchLocatorObjectId"
         class="warden-route-object-search-locator"
@@ -70,6 +70,7 @@
 import { computed, ref } from 'vue'
 import type { Point, RouteContents } from '../../domain/workspace'
 import { catalogueObjectLabel } from '../../utils/catalogue-labels'
+import { wardenObjectTooltip } from '../../utils/warden-object-tooltip'
 import { objectMark } from '../../utils/catalogue-marks'
 import type { ContinuousMapRouteGeometry } from '../../utils/continuous-map-route-geometry'
 import { continuousMapObjectCaptionId } from '../../utils/continuous-map-caption-layout'
@@ -174,6 +175,7 @@ const positionedMarks = computed(() => renderedContents.value.objects.flatMap(ob
         publicationIdentity: `route-object-${props.routeId}-${object.id}`,
         captionId: continuousMapObjectCaptionId(props.routeId, object.id),
         label: catalogueObjectLabel(object),
+        tooltip: wardenObjectTooltip(object),
         glyph: objectMark(object),
         selected,
         dimmed: props.dimmedObjectIds?.has(object.id) ?? false,

@@ -5,12 +5,13 @@ import {
   updateChartDetails,
   updateJumpRoute,
   updateSystemObject,
+  updateWorkspaceRouteObject,
   type LocalWorkspace,
   type PublicationMode,
 } from '../../domain/workspace'
 import type { useEditorUiStore } from '../../stores/editor-ui'
 import { orbitBranchObjects } from '../../utils/map-hierarchy'
-import type { OrbitContextTarget, PublicationRequest, PublicationTarget } from './publication-types'
+import type { PublicationChangeTarget, PublicationRequest } from './publication-types'
 import type { useEditorTransitions } from './useEditorTransitions'
 import type { RouteInspectorSession } from './useRouteInspectorSession'
 import type { WorkspaceMutationExecutor, WorkspaceMutationResult } from './workspace-mutations'
@@ -37,7 +38,8 @@ function rejection(
   return { status: 'rejected', reason, message }
 }
 
-function publicationTargetExists(workspace: LocalWorkspace, target: PublicationTarget | OrbitContextTarget): boolean {
+function publicationTargetExists(workspace: LocalWorkspace, target: PublicationChangeTarget): boolean {
+  if (target.kind === 'route-object') return !!workspace.cluster.routeContents[target.routeId]?.objects.some(object => object.id === target.id)
   if (target.kind === 'system') return target.systemId === target.id
     && workspace.cluster.systems.some(system => system.id === target.id)
   const system = workspace.cluster.systems.find(candidate => candidate.id === target.systemId)
@@ -79,8 +81,9 @@ export function usePublicationWorkflows(options: PublicationWorkflowOptions) {
     }
 
     const target = request.targets[0]
-    if (!target || (target.kind !== 'system' && target.kind !== 'object' && target.kind !== 'orbit')
-      || typeof target.id !== 'string' || typeof target.systemId !== 'string') {
+    if (!target || (target.kind !== 'system' && target.kind !== 'object' && target.kind !== 'orbit' && target.kind !== 'route-object')
+      || typeof target.id !== 'string'
+      || (target.kind === 'route-object' ? typeof target.routeId !== 'string' : typeof target.systemId !== 'string')) {
       const invalid = rejection('invalid', 'Choose one supported map item and a valid visibility setting.')
       setError(invalid.message)
       return invalid
@@ -124,6 +127,8 @@ export function usePublicationWorkflows(options: PublicationWorkflowOptions) {
         : requestedMode === 'hidden' ? 'Hidden' : 'Revealed'
       const mutationTarget = capturedTarget.kind === 'system'
         ? { kind: 'system' as const, id: capturedTarget.id }
+        : capturedTarget.kind === 'route-object'
+        ? capturedTarget
         : { kind: capturedTarget.kind, id: capturedTarget.id, systemId: capturedTarget.systemId }
 
       const result = await mutations.execute({
@@ -133,9 +138,14 @@ export function usePublicationWorkflows(options: PublicationWorkflowOptions) {
           target: mutationTarget,
           parent: capturedTarget.kind === 'system'
             ? { kind: 'cluster', id: latest.cluster.id }
+            : capturedTarget.kind === 'route-object'
+            ? { kind: 'route', id: capturedTarget.routeId }
             : { kind: 'system', id: capturedTarget.systemId },
         },
         prepare: currentWorkspace => {
+          if (capturedTarget.kind === 'route-object') {
+            return updateWorkspaceRouteObject(currentWorkspace, capturedTarget.routeId, capturedTarget.id, { publication: requestedMode })
+          }
           if (capturedTarget.kind === 'system') {
             const system = currentWorkspace.cluster.systems.find(candidate => candidate.id === capturedTarget.id)
             if (!system) throw new Error('The selected Zone no longer exists.')

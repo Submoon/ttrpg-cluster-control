@@ -1,8 +1,7 @@
 <template>
-  <section v-if="selectedOrbit && presentedOrbit" class="entity-inspector" aria-label="Orbit inspector">
+  <section v-if="selectedOrbit && presentedOrbit" ref="inspectorElement" class="entity-inspector" aria-label="Orbit inspector">
     <header class="entity-inspector-header">
       <div class="min-w-0">
-        <p class="section-kicker">ZONE STRUCTURE</p>
         <h2 class="orbit-title mt-2 mb-1">Orbit {{ presentedOrbit.order }}</h2>
         <p class="entity-inspector-subtitle m-0">
           <template v-if="isAttachmentDraft">Proposed host · {{ proposedHostLabel }}</template>
@@ -13,7 +12,8 @@
         </p>
       </div>
       <div class="flex shrink-0 items-center gap-2">
-        <UBadge color="neutral" variant="subtle">Orbit</UBadge>
+        <UButton v-if="!orbitSession" ref="editButton" color="neutral" variant="outline" size="sm" icon="i-lucide-pencil" aria-label="Edit Orbit" :disabled="props.saving" @click="emit('request-orbit-edit')">Edit</UButton>
+        <span v-else class="text-xs text-muted">Editing</span>
         <UButton
           class="workspace-control panel-close-button"
           color="neutral"
@@ -28,6 +28,13 @@
     </header>
 
     <form :id="formId" class="entity-inspector-body" novalidate @submit.prevent="applyOrbitSession">
+      <dl v-if="!orbitSession" class="entity-inspector-facts" aria-label="Orbit details">
+        <div><dt>Zone</dt><dd>{{ selectedSystem?.name }}</dd></div>
+        <div><dt>Horizontal radius</dt><dd>{{ orbitDraft.horizontalRadius }} scene units</dd></div>
+        <div><dt>Vertical radius</dt><dd>{{ orbitDraft.verticalRadius }} scene units</dd></div>
+        <div><dt>Rotation</dt><dd>{{ normalizedDraftRotation }}°</dd></div>
+        <div><dt>Order</dt><dd>{{ selectedOrbit.order }}</dd></div>
+      </dl>
       <div
         v-if="summaryMessage || errorEntries.length"
         id="orbit-inspector-validation-summary"
@@ -53,10 +60,9 @@
         </ul>
       </div>
 
-      <section class="entity-inspector-section" aria-labelledby="orbit-geometry-heading">
+      <section v-if="orbitSession" class="entity-inspector-section" aria-labelledby="orbit-geometry-heading">
         <div class="entity-inspector-section-heading">
           <div>
-            <p class="section-kicker">ORBIT GEOMETRY</p>
             <h3 id="orbit-geometry-heading">Axes and rotation</h3>
           </div>
           <span class="entity-inspector-type-chip">Scene units</span>
@@ -98,10 +104,9 @@
         </fieldset>
       </section>
 
-      <section class="entity-inspector-section" aria-labelledby="orbit-order-heading">
+      <section v-if="orbitSession" class="entity-inspector-section" aria-labelledby="orbit-order-heading">
         <div class="entity-inspector-section-heading">
           <div>
-            <p class="section-kicker">HOST RELATIONSHIP</p>
             <h3 id="orbit-order-heading">Host-relative order</h3>
           </div>
         </div>
@@ -169,7 +174,6 @@
       <section class="entity-inspector-section" aria-label="Orbit contents">
         <div class="entity-inspector-section-heading">
           <div>
-            <p class="section-kicker">CURRENT MAP</p>
             <h3>Orbit contents</h3>
           </div>
           <UBadge color="neutral" variant="subtle">{{ placedObjectCount }} {{ placedObjectCount === 1 ? 'object' : 'objects' }}</UBadge>
@@ -209,7 +213,7 @@
     <footer class="entity-inspector-footer">
       <div class="entity-inspector-footer-status">
         <span class="entity-inspector-draft-status" role="status" aria-live="polite">
-          {{ orbitSession ? (props.hasModifiedEntitySession ? 'Unapplied changes' : 'No unapplied changes') : 'Orbit details' }}
+          {{ orbitSession ? (changedFieldCount ? `${changedFieldCount} changed ${changedFieldCount === 1 ? 'field' : 'fields'}` : 'No unapplied changes') : 'Orbit details' }}
         </span>
         <UButton
           v-if="errorEntries.length || summaryMessage"
@@ -238,24 +242,12 @@
       </div>
       <div class="entity-inspector-footer-actions" :class="{ 'entity-inspector-footer-actions--editing': orbitSession }">
         <UButton
-          v-if="!orbitSession"
-          class="workspace-control"
-          color="primary"
-          size="sm"
-          type="button"
-          aria-label="Edit Orbit"
-          :disabled="props.saving"
-          @click="emit('request-orbit-edit')"
-        >
-          Edit
-        </UButton>
-        <UButton
-          v-else
+          v-if="orbitSession"
           class="workspace-control"
           color="primary"
           type="submit"
           :form="formId"
-          :disabled="hasPendingCenterMoveChoice || props.saving"
+          :disabled="hasPendingCenterMoveChoice || props.saving || !changedFieldCount"
         >
           <span>Apply changes</span><span class="sr-only">Save Orbit</span>
         </UButton>
@@ -290,6 +282,7 @@ import type { EntityInspectorSession, OrbitDraft, SaveState } from '../../compos
 import { objectsMovedWithOrbit } from '../../utils/system-map-geometry'
 import { catalogueObjectLabel } from '../../utils/catalogue-labels'
 import WorkspaceFeedback from '../WorkspaceFeedback.vue'
+import { inspectorDraftChangeCount } from '../../utils/inspector-draft-changes'
 
 const props = defineProps<{
   workspace: LocalWorkspace
@@ -298,7 +291,6 @@ const props = defineProps<{
   draftSystem?: StarSystem
   draftOrbit?: Orbit
   session: Extract<EntityInspectorSession, { kind: 'orbit' }> | null
-  hasModifiedEntitySession: boolean
   hasOrbitPlacementPreview: boolean
   saving: boolean
   editorError: string
@@ -335,6 +327,9 @@ const orbitSession = computed(() => {
 })
 const formId = computed(() => `orbit-inspector-form-${selectedOrbit.value?.id ?? 'current'}`)
 const orbitDraft = computed<OrbitDraft>(() => orbitSession.value?.draft ?? readOrbitValues(selectedOrbit.value))
+const rememberCompletionFocus = useInspectorEditFocus(() => !!orbitSession.value, () => props.saving, () => controlId('horizontalRadius'))
+const changedFieldCount = computed(() => orbitSession.value
+  ? inspectorDraftChangeCount(orbitSession.value.draft, orbitSession.value.initial.values) : 0)
 const unoccupiedCenterValue = '__unoccupied_orbit_center__'
 const errorEntries = computed(() => Object.entries(orbitSession.value?.errors ?? {}))
 const summaryMessage = computed(() => orbitSession.value?.error || props.editorError)
@@ -463,7 +458,9 @@ function focusSummary(): void {
 
 function applyOrbitSession(): void {
   const session = orbitSession.value
-  if (session) emit('apply-entity-session', session.id)
+  if (!session) return
+  rememberCompletionFocus()
+  emit('apply-entity-session', session.id)
 }
 
 function discardOrbitSession(): void {

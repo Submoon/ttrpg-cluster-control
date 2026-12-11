@@ -78,7 +78,7 @@
                 <li>Scroll or pinch to zoom between the Jump Cluster and Zone detail. Drag empty map space with one finger to pan, or right-drag with a mouse. Use <strong>Fit map</strong> to see the whole Cluster.</li>
                 <li>Use <strong>Hierarchy</strong> to browse Zones, Jump Routes, objects, and Orbits. Select an item and open <strong>Inspect</strong> to see its details.</li>
                 <li>Type a name in <strong>Search</strong> and select a result to locate it. Map filters dim items on the map; Search filters narrow results. Their type, visibility, and Field criteria are separate.</li>
-                <li>On a small screen, use Hierarchy and Inspect to open their panels. Closing a panel preserves its draft. Right-click a map or Hierarchy item with a mouse to open its menu.</li>
+                <li>Use the <strong>Hierarchy</strong> tab on the left edge of the map and <strong>Inspect</strong> on the right to reopen a closed panel. Close panels from their own headers; drafts are preserved. On a small screen, close the current panel before opening the other. Right-click a map or Hierarchy item with a mouse to open its menu.</li>
               </ul>
             </section>
 
@@ -87,7 +87,7 @@
               <h4 class="m-0 text-sm font-medium">Create and edit</h4>
               <ul class="m-0 grid list-disc gap-1.5 pl-5">
                 <li>Choose <strong>Add → Add Zone</strong> and click clear Cluster space outside existing Zone frames and names. New Zones start as <strong>Revealed</strong>.</li>
-                <li>Choose <strong>Add</strong> and an object type, then click in a Zone, on an Orbit, or on a Jump Route. Choose an owning Zone if asked. Add mode stays active until you choose <strong>Quit Add</strong>. New objects start at <strong>Known type</strong>.</li>
+                <li>Choose <strong>Add</strong> and an object type, then click in a Zone, on an Orbit, or on a Jump Route. Choose an owning Zone if asked. Add mode stays active until you choose <strong>Done</strong>. New objects start at <strong>Known type</strong>.</li>
                 <li>Choose <strong>Add Orbit</strong>, then click an object to host it or clear space in a Zone for an unoccupied center. In Inspect, choose <strong>Edit</strong>, then <strong>Apply changes</strong> or <strong>Discard changes</strong> to complete an object edit.</li>
               </ul>
               <h4 class="m-0 text-sm font-medium">Move and resize</h4>
@@ -113,7 +113,7 @@
             <section class="grid gap-2" aria-labelledby="map-help-annotations">
               <h3 id="map-help-annotations" class="m-0 text-base font-semibold" tabindex="-1">{{ sectionTitles.annotations }}</h3>
               <ul class="m-0 grid list-disc gap-1.5 pl-5">
-                <li>Choose <strong>Annotations</strong> in the dock, then <strong>Add</strong> to draw a shape or place text. Close a polygon by selecting its first vertex again, or choose <strong>Finish polygon</strong>.</li>
+                <li>Choose <strong>Annotations</strong> in the dock, then <strong>Add annotation</strong>. Select a tool and follow its instructions on the map. For a polygon, use <strong>Undo point</strong> to remove the last vertex. Select the first vertex again or choose <strong>Finish polygon</strong> to close it. Set the label and color in Inspect, then save.</li>
                 <li>Choose <strong>Edit</strong> in Inspect for the selected annotation. Select a vertex to drag it or move it with arrow keys; click an edge to insert a vertex. Use <strong>Remove vertex</strong> or Delete when the shape has enough vertices left. Edited rectangles become polygons and lines become polylines.</li>
                 <li>In Select, use Shift-, Ctrl-, or Cmd-click, an empty-space rectangle, or touch long-press to select annotations. Drag a selected mark to move the group; Move can also drag an unselected mark. Use the context menu to set <strong>Private</strong> or <strong>Shared</strong>. Shared Zone annotations also require a Revealed Zone.</li>
               </ul>
@@ -128,12 +128,12 @@
                 <li>A Shared Jump Route appears when at least one endpoint Zone is visible; a Hidden endpoint stays anonymous, and a route with two Hidden endpoints stays withheld. An independently visible route branch can appear without sharing its route.</li>
                 <li><strong>Player text</strong> is public only for a Revealed object. <strong>GM notes</strong> are private and are never included in player views.</li>
                 <li>In <strong>Settings → Fields</strong>, enable <strong>Share with players</strong> for a native or custom definition. Use <strong>Hide this value from players</strong> on an object to mask its value.</li>
-                <li>From an item context menu, use <strong>Add to discovery</strong> to plan visibility changes. Open <strong>Map files → Share with players → Prepared discoveries</strong>, choose <strong>Review player result</strong>, then <strong>Apply discovery</strong> when ready. The review identifies objects still withheld by a Zone and routes withheld by hidden endpoints.</li>
+                <li>From an item context menu, use <strong>Add to discovery</strong> to plan visibility changes. Open <strong>Players → Prepared discoveries</strong>, choose <strong>Review player result</strong>, then <strong>Apply discovery</strong> when ready. The review identifies objects still withheld by a Zone and routes withheld by hidden endpoints.</li>
               </ul>
               <h4 class="m-0 text-sm font-medium">Preview or share</h4>
               <ul class="m-0 grid list-disc gap-1.5 pl-5">
-                <li>Use <strong>Map files → Share with players → Preview player view</strong> to check committed public content. <strong>Player presentation → Start presentation</strong> opens a separate window that follows applied public changes; its framing commands direct the player view.</li>
-                <li>Under <strong>Map files → Share with players</strong>, <strong>Generate player link</strong> creates an immutable snapshot. Anyone with the link can read and copy its shared data; there is no way to revoke a link. Later Warden edits do not change a link already created.</li>
+                <li>Use <strong>Players → Preview player view</strong> to check committed public content. <strong>Players → Start presentation</strong> opens a separate window that follows applied public changes; its framing commands direct the player view.</li>
+                <li>Under <strong>Players</strong>, <strong>Generate player link</strong> creates an immutable snapshot. Anyone with the link can read and copy its shared data; there is no way to revoke a link. Later Warden edits do not change a link already created.</li>
                 <li>The complete URL is limited to 8,192 UTF-8 bytes; messengers may accept less. If a link is too large or compression is unavailable, choose <strong>Export player JSON</strong>. <strong>Open player reader</strong> opens <strong>/player</strong>, where recipients choose <strong>Open player JSON</strong>. Reloading a link restores its snapshot; reloading a file tab requires reopening the file. The hosted app is still needed.</li>
               </ul>
               <p>New Zones start <strong>Revealed</strong> and new objects <strong>Known type</strong>. Review the preview before distributing a link or file. Public documents exclude GM notes and private Fields; private backups and Warden images can include secrets.</p>

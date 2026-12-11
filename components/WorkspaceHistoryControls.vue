@@ -44,20 +44,19 @@
         </UTooltip>
         <template #content><span aria-hidden="true">{{ props.status.redoDepth }}</span></template>
       </UChip>
-      <UTooltip text="History" :ui="historyTooltipUi">
+      <UDropdownMenu :items="toolsItems" :content="{ align: 'end' }">
         <UButton
+          ref="toolsTrigger"
           class="workspace-control workspace-map-icon-control"
           color="neutral"
           variant="outline"
           size="sm"
-          aria-label="History"
-          aria-haspopup="dialog"
-          :aria-expanded="props.open"
-          @click="emit('update:open', true)"
+          aria-label="More tools"
         >
-          <UIcon class="workspace-history-action-icon" name="i-lucide-history" aria-hidden="true" />
+          <UIcon class="workspace-history-action-icon" name="i-lucide-ellipsis" aria-hidden="true" />
+          Tools
         </UButton>
-      </UTooltip>
+      </UDropdownMenu>
     </div>
     <div v-if="feedback || props.error" class="workspace-history-notices" data-map-obstruction>
       <p id="workspace-history-feedback" class="m-0 text-xs text-muted" :class="{ 'sr-only': !feedback }" role="status" aria-live="polite">
@@ -75,6 +74,7 @@
     :open="props.open"
     title="History"
     description="Read the bounded history retained for this editing session."
+    :content="{ onCloseAutoFocus: restoreToolsFocus }"
     :ui="{ content: 'max-h-[calc(100dvh-2rem)] overflow-hidden', body: 'min-h-0 overflow-y-auto' }"
     @update:open="emit('update:open', $event)"
   >
@@ -103,13 +103,30 @@
 </template>
 
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, useTemplateRef } from 'vue'
+import type { DropdownMenuItem } from '@nuxt/ui'
 import { useKbd } from '@nuxt/ui/composables/useKbd'
 import type { WorkspaceHistoryStatus } from '../composables/useWorkspaceHistory'
 import type { WorkspaceHistoryEntry } from '../composables/editor-workflows/workspace-mutations'
 
-const props = defineProps<{ open: boolean; status: WorkspaceHistoryStatus; entries: readonly WorkspaceHistoryEntry[]; error?: string }>()
+type AdditionalTool = Omit<DropdownMenuItem, 'onSelect'> & { onSelect: (opener: HTMLElement | null) => void }
+const props = defineProps<{ open: boolean; status: WorkspaceHistoryStatus; entries: readonly WorkspaceHistoryEntry[]; error?: string; additionalTools?: AdditionalTool[] }>()
 const emit = defineEmits<{ undo: []; redo: []; 'update:open': [open: boolean] }>()
+const toolsTrigger = useTemplateRef('toolsTrigger')
+function restoreToolsFocus(event: Event): void {
+  event.preventDefault()
+  const active = document.activeElement
+  if (active && active !== document.body && active.isConnected
+    && event.currentTarget instanceof Element && !event.currentTarget.contains(active)) return
+  toolsTrigger.value?.$el?.focus({ preventScroll: true })
+}
+const toolsItems = computed<DropdownMenuItem[]>(() => [
+  { label: 'History', icon: 'i-lucide-history', onSelect: () => emit('update:open', true) },
+  ...(props.additionalTools ?? []).map(item => ({
+    ...item,
+    onSelect: () => item.onSelect(toolsTrigger.value?.$el instanceof HTMLElement ? toolsTrigger.value.$el : null),
+  })),
+])
 
 const undoLabel = computed(() => props.status.undoAction
   ? `Undo: ${props.status.undoAction.label} · ${props.status.undoAction.contextLabel}`

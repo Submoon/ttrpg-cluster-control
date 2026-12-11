@@ -2148,68 +2148,71 @@ test('disposing the editor while a map is becoming ready prevents a deferred rev
 
 
 
-test('reopening search while overlay teardown is pending prevents stale framing, focus and locator @pure', async () => {
-  const presentation = deferred<void>()
-  let presentationWaits = 0
-  let presentationAborted = false
-  let frameCount = 0
-  let focusCount = 0
-  const locatedObjects: string[] = []
-  const harness = createSearchHarness(
-    'Kestrel Reach',
-    'Vesper',
-    Promise.resolve(),
-    undefined,
-    (signal) => {
-      presentationWaits += 1
-      return new Promise<SearchPresentationSettlement>((resolve) => {
-        signal.addEventListener('abort', () => {
-          presentationAborted = true
-          resolve('cancelled')
-        }, { once: true })
-        void presentation.promise.then(() => resolve('settled'))
-      })
-    },
-  )
-  try {
-    const system = harness.workspace.value.cluster.systems[0]
-    const object = system?.objects[0]
-    if (!system || !object) throw new Error('The local workspace did not create its first system object.')
-    harness.store.setSelection({ activeView: 'cluster' })
-    harness.workflows.mapControls.systemMapRef.value = createSystemMapHandle({
-      whenReady: async () => true,
-      frameSearchTarget: () => {
-        frameCount += 1
-        return true
+for (const nextAction of ['reopen Search', 'open a map menu'] as const) {
+  test(`${nextAction} while Search teardown is pending prevents stale framing, focus and locator @pure`, async () => {
+    const presentation = deferred<void>()
+    let presentationWaits = 0
+    let presentationAborted = false
+    let frameCount = 0
+    let focusCount = 0
+    const locatedObjects: string[] = []
+    const harness = createSearchHarness(
+      'Kestrel Reach',
+      'Vesper',
+      Promise.resolve(),
+      undefined,
+      (signal) => {
+        presentationWaits += 1
+        return new Promise<SearchPresentationSettlement>((resolve) => {
+          signal.addEventListener('abort', () => {
+            presentationAborted = true
+            resolve('cancelled')
+          }, { once: true })
+          void presentation.promise.then(() => resolve('settled'))
+        })
       },
-      focusMap: () => { focusCount += 1 },
-      prepareSearchLocator: objectId => () => { locatedObjects.push(objectId) },
-    })
-    const search = harness.workflows.search
-    search.open.value = true
-    search.query.value = object.name
-    const result = search.results.value.find(candidate => candidate.target.kind === 'object')
-    if (!result) throw new Error('The applied object was not searchable.')
+    )
+    try {
+      const system = harness.workspace.value.cluster.systems[0]
+      const object = system?.objects[0]
+      if (!system || !object) throw new Error('The local workspace did not create its first system object.')
+      harness.store.setSelection({ activeView: 'cluster' })
+      harness.workflows.mapControls.systemMapRef.value = createSystemMapHandle({
+        whenReady: async () => true,
+        frameSearchTarget: () => {
+          frameCount += 1
+          return true
+        },
+        focusMap: () => { focusCount += 1 },
+        prepareSearchLocator: objectId => () => { locatedObjects.push(objectId) },
+      })
+      const search = harness.workflows.search
+      search.open.value = true
+      search.query.value = object.name
+      const result = search.results.value.find(candidate => candidate.target.kind === 'object')
+      if (!result) throw new Error('The applied object was not searchable.')
 
-    const reveal = search.reveal(result.target)
-    await expect.poll(() => harness.store.activeView).toBe('system')
-    await expect.poll(() => search.open.value).toBe(false)
-    await expect.poll(() => presentationWaits).toBe(1)
-    search.open.value = true
-    presentation.resolve()
+      const reveal = search.reveal(result.target)
+      await expect.poll(() => harness.store.activeView).toBe('system')
+      await expect.poll(() => search.open.value).toBe(false)
+      await expect.poll(() => presentationWaits).toBe(1)
+      if (nextAction === 'reopen Search') search.open.value = true
+      else search.cancelPendingReveal()
+      presentation.resolve()
 
-    expect(await reveal).toEqual({ status: 'rejected', reason: 'stale' })
-    expect(search.open.value).toBe(true)
-    expect(search.query.value).toBe(object.name)
-    expect(presentationAborted).toBe(true)
-    expect(frameCount).toBe(0)
-    expect(focusCount).toBe(0)
-    expect(locatedObjects).toEqual([])
-  } finally {
-    presentation.resolve()
-    harness.dispose()
-  }
-})
+      expect(await reveal).toEqual({ status: 'rejected', reason: 'stale' })
+      expect(search.open.value).toBe(nextAction === 'reopen Search')
+      expect(search.query.value).toBe(object.name)
+      expect(presentationAborted).toBe(true)
+      expect(frameCount).toBe(0)
+      expect(focusCount).toBe(0)
+      expect(locatedObjects).toEqual([])
+    } finally {
+      presentation.resolve()
+      harness.dispose()
+    }
+  })
+}
 
 test('replacing the ready destination map during Search presentation rejects without publishing its prepared locator @pure', async () => {
   const presentation = deferred<SearchPresentationSettlement>()

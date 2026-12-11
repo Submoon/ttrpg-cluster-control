@@ -68,7 +68,7 @@ test('one Warden camera retains selection and focus through semantic zoom, Fit, 
   }, firstPoint)).toBe(true)
   await page.mouse.click(firstPoint.x, firstPoint.y)
   const annotationPlacement = page.getByRole('group', { name: 'Annotation placement' })
-  await expect(annotationPlacement.getByRole('status')).toHaveText(new RegExp(`Zone.*${systemName}.*Place the opposite corner`))
+  await expect(annotationPlacement.getByRole('status')).toHaveText(new RegExp(`Zone.*${systemName}.*Click the opposite corner`))
   const outsideX = frameBefore.x + frameBefore.width + 24
   await page.mouse.click(outsideX, coveredPoint.y + 24)
   const annotationInspector = page.getByRole('region', { name: 'Annotation details' })

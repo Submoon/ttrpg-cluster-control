@@ -13,22 +13,7 @@
   >
     <template #left>
       <div v-if="hasContextStatus" class="workspace-map-context-line">
-        <template v-if="props.creationSession || props.clusterAddPresentation">
-          <span class="workspace-add-status" role="status" aria-live="polite">
-            {{ props.clusterAddPresentation?.status ?? `ADD ${props.creationTypeLabel} · ${creationProgress}` }}
-          </span>
-          <UButton
-            class="workspace-control workspace-add-quit"
-            color="neutral"
-            variant="ghost"
-            size="xs"
-            aria-label="Quit Add and return to Select"
-            @click="emit('quit-add')"
-          >
-            Quit Add
-          </UButton>
-        </template>
-        <template v-else-if="props.clusterMovePresentation">
+        <template v-if="props.clusterMovePresentation">
           <span class="workspace-add-status" role="status" aria-live="polite">
             {{ props.clusterMovePresentation.status }}
           </span>
@@ -56,10 +41,7 @@
           </UButton>
         </template>
       </div>
-      <p v-if="props.clusterAddPresentation?.error" class="workspace-add-error" role="alert">
-        {{ props.clusterAddPresentation.error }}
-      </p>
-      <p v-else-if="props.clusterMovePresentation?.error" class="workspace-add-error" role="alert">
+      <p v-if="props.clusterMovePresentation?.error" class="workspace-add-error" role="alert">
         {{ props.clusterMovePresentation.error }}
       </p>
     </template>
@@ -69,10 +51,9 @@
         {{ activeView === 'cluster' ? 'Jump Cluster' : 'Zone' }}
       </span>
       <slot name="history" />
-      <slot name="presentation" />
       <MapTypeFilters
         v-if="(activeView === 'system' && selectedSystem) || props.continuousMap"
-        :icon-only="true"
+        :icon-only="props.isCompactViewport"
         v-model:open="typeFiltersOpen"
         :selected-types="mapCriteriaValues.types"
         :publication-modes="mapCriteriaValues.publicationModes"
@@ -89,7 +70,7 @@
       />
       <WorkspaceSearch
         ref="workspaceSearch"
-        :icon-only="true"
+        :icon-only="false"
         v-model:open="searchOpen"
         v-model:query="searchQuery"
         :results="props.searchResults"
@@ -117,38 +98,8 @@
           />
         </template>
       </WorkspaceSearch>
-      <div class="workspace-map-panel-actions" role="group" aria-label="Map panels">
-        <UTooltip text="Hierarchy">
-          <UButton
-            class="workspace-control workspace-map-icon-control"
-            color="neutral"
-            :variant="hierarchyOpen ? 'soft' : 'outline'"
-            size="sm"
-            aria-label="Hierarchy"
-            aria-controls="workspace-hierarchy-panel"
-            :aria-expanded="hierarchyOpen"
-            @click="emit('toggle-hierarchy')"
-          >
-            <UIcon name="i-lucide-network" aria-hidden="true" />
-          </UButton>
-        </UTooltip>
-        <UTooltip text="Inspect">
-          <UButton
-            class="workspace-control workspace-map-icon-control"
-            color="neutral"
-            :variant="inspectorOpen ? 'soft' : 'outline'"
-            size="sm"
-            aria-label="Inspect"
-            aria-controls="workspace-inspector-panel"
-            :aria-expanded="inspectorOpen"
-            @click="emit('toggle-inspector')"
-          >
-            <UIcon name="i-lucide-panel-right" aria-hidden="true" />
-          </UButton>
-        </UTooltip>
-      </div>
-
       <WorkspaceMapFilesMenu
+        :player-presentation-items="props.playerPresentationItems"
         ref="mapFiles"
         v-model:open="headerMapActionsOpen"
         :workspace-id="workspace.id"
@@ -208,7 +159,6 @@
 import { computed, ref, watch } from 'vue'
 import type { DropdownMenuItem } from '@nuxt/ui'
 import type { LocalWorkspace, StarSystem } from '../domain/workspace'
-import type { SystemCreationSession } from '../composables/editor-workflows/types'
 import type { PlayerLinkGenerationResult } from '../composables/usePlayerFileExports'
 import type { WardenFilterControl, WardenFilterCriteriaOwner } from '../composables/useWardenFilterCriteria'
 import type { MapImageExporter, MapImageFormat, MapImagePalette } from '../utils/map-image-export'
@@ -235,14 +185,10 @@ const props = withDefaults(defineProps<{
   cloudBackupItems?: readonly DropdownMenuItem[]
   cloudRestoreItems?: readonly DropdownMenuItem[]
   generatePlayerLink: () => Promise<PlayerLinkGenerationResult>
+  playerPresentationItems: DropdownMenuItem[]
   filterCriteria: WardenFilterCriteriaOwner
   isCompactViewport: boolean
-  hierarchyOpen?: boolean
-  inspectorOpen?: boolean
   compactModalOpen?: boolean
-  creationSession?: SystemCreationSession | null
-  creationTypeLabel?: string
-  clusterAddPresentation?: { label: string; status: string; error?: string } | null
   clusterMovePresentation?: { status: string; error?: string; previewing: boolean } | null
   canOpenSearchShortcut: () => boolean
   searchResults: readonly SearchResult[]
@@ -250,12 +196,7 @@ const props = withDefaults(defineProps<{
     { status: 'revealed' } | { status: 'rejected'; reason: 'guard' | 'stale' | 'unavailable' }
   >
 }>(), {
-  hierarchyOpen: false,
-  inspectorOpen: false,
   compactModalOpen: false,
-  creationSession: null,
-  creationTypeLabel: 'object',
-  clusterAddPresentation: null,
   cloudBackupItems: () => [],
   cloudRestoreItems: () => [],
 })
@@ -279,10 +220,7 @@ const emit = defineEmits<{
   'copy-player-link': []
   'import-file': [event: Event]
   'restore-file': [event: Event, returnFocusTarget: HTMLElement | null]
-  'toggle-hierarchy': []
-  'toggle-inspector': []
   'files-open-change': [open: boolean]
-  'quit-add': []
   'confirm-system-move': []
   'cancel-system-move': []
 }>()
@@ -310,19 +248,7 @@ const workspace = computed(() => props.workspace)
 const imageSystems = computed(() => workspace.value?.cluster.systems.map(({ id, name }) => ({ id, name })) ?? [])
 const selectedSystem = computed(() => props.selectedSystem)
 const activeView = computed(() => props.activeView)
-const hierarchyOpen = computed(() => props.hierarchyOpen)
-const inspectorOpen = computed(() => props.inspectorOpen)
-const hasContextStatus = computed(() => Boolean(
-  props.creationSession || props.clusterAddPresentation || props.clusterMovePresentation,
-))
-const creationProgress = computed(() => {
-  const session = props.creationSession
-  if (!session) return ''
-  if (session.notice) return session.notice
-  if (session.preview) return 'Add ready'
-  if (session.candidates.length > 1) return 'Choose a named target'
-  return 'Choose a target'
-})
+const hasContextStatus = computed(() => Boolean(props.clusterMovePresentation))
 const mapFileScope = computed(() => activeView.value === 'cluster'
   ? `Jump Cluster ${workspace.value?.cluster.name ?? ''}`
   : `Zone ${selectedSystem.value?.name ?? ''}`)
@@ -434,11 +360,10 @@ defineExpose({ whenSearchClosingFocusSettled, mapFilesTriggerElement, closeMapFi
 .workspace-add-status {
   min-width: 0;
   color: var(--text-secondary);
-  font: 0.625rem Consolas, monospace;
+  font-size: 0.875rem;
+  line-height: 1.4;
   overflow-wrap: anywhere;
 }
-
-.workspace-add-quit { flex: 0 0 auto; }
 
 .workspace-add-error {
   margin: 0;
@@ -447,8 +372,7 @@ defineExpose({ whenSearchClosingFocusSettled, mapFilesTriggerElement, closeMapFi
   overflow-wrap: anywhere;
 }
 
-:global(.workspace-map-chrome .workspace-map-actions),
-.workspace-map-panel-actions {
+:global(.workspace-map-chrome .workspace-map-actions) {
   display: flex;
   min-width: 0;
   flex-wrap: wrap;
@@ -462,17 +386,6 @@ defineExpose({ whenSearchClosingFocusSettled, mapFilesTriggerElement, closeMapFi
 
 .workspace-map-back {
   flex: 0 0 auto;
-}
-
-:global(.workspace-map-icon-control) {
-  min-width: 2.75rem;
-  min-height: 2.75rem;
-  justify-content: center;
-  padding-inline: 0.55rem;
-}
-
-:global(.workspace-map-icon-control.workspace-control) {
-  font-size: 1.125rem;
 }
 
 :global(.workspace-map-import-button) {

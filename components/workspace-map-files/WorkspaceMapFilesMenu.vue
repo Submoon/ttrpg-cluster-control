@@ -1,7 +1,10 @@
 <template>
   <UDropdownMenu
-    v-model:open="open"
-    :items="items"
+    v-for="menu in menuEntries"
+    :key="menu.kind"
+    :open="open && activeMenu === menu.kind"
+    :items="items[menu.kind]"
+    @update:open="setMenuOpen(menu.kind, $event)"
     :modal="false"
     :content="dropdownContent"
     :ui="{
@@ -16,15 +19,16 @@
     </template>
     <template #default>
       <UButton
-        ref="trigger"
-        aria-label="Map files"
-        icon="i-lucide-folder-open"
+        ref="triggers"
+        :data-menu-kind="menu.kind"
+        :aria-label="menu.label"
+        :icon="menu.icon"
         color="neutral"
-        :variant="open ? 'soft' : 'outline'"
+        :variant="open && activeMenu === menu.kind ? 'soft' : 'outline'"
         size="sm"
         class="workspace-control workspace-map-files-toggle workspace-map-icon-control"
-        :aria-expanded="open"
-      />
+        :aria-expanded="open && activeMenu === menu.kind"
+      >{{ menu.text }}</UButton>
     </template>
     <template #item-leading="{ item, ui, active }">
       <img v-if="item.googleDrive" :src="googleDriveLogo" alt="" class="size-4 shrink-0">
@@ -41,9 +45,12 @@
         <USwitch :model-value="printLight" size="sm" tabindex="-1" />
       </span>
     </template>
+    <template v-if="menu.kind === 'players'" #content-bottom>
+      <div class="border-t border-default p-2">
+        <p class="m-0 mt-2 max-w-64 text-xs text-muted">Live presentation follows your changes. Links and JSON share a snapshot that does not update.</p>
+      </div>
+    </template>
   </UDropdownMenu>
-
-  <MapFilesTriggerHint :trigger="triggerElement()" text="Map files" />
 
   <div
     v-if="props.exportError || (props.playerExportError && !linkDialogOpen) || props.playerLinkBusy"
@@ -100,7 +107,6 @@ import { effectiveWardenMapImageScope, type MapImageScope } from '../../utils/ma
 import { workspaceRestoreLabels } from '../../utils/workspace-restore-labels'
 import MapFilesItemHint from './MapFilesItemHint.vue'
 import WorkspaceMapFilesObstructionMarker from './WorkspaceMapFilesObstructionMarker.vue'
-import MapFilesTriggerHint from './MapFilesTriggerHint.vue'
 // Official product logo from https://developers.google.com/workspace/drive/api/guides/branding.
 import googleDriveLogo from './google-drive.png'
 
@@ -129,6 +135,7 @@ const props = withDefaults(defineProps<{
   cloudBackupItems?: readonly DropdownMenuItem[]
   cloudRestoreItems?: readonly DropdownMenuItem[]
   generatePlayerLink: () => Promise<PlayerLinkGenerationResult>
+  playerPresentationItems: DropdownMenuItem[]
 }>(), {
   cloudBackupItems: () => [],
   cloudRestoreItems: () => [],
@@ -154,7 +161,17 @@ const emit = defineEmits<{
 
 const open = defineModel<boolean>('open', { required: true })
 const closeFocus = useDialogCloseFocusBarrier(open)
-const trigger = useTemplateRef('trigger')
+const triggers = useTemplateRef('triggers')
+type MenuKind = 'files' | 'players'
+const activeMenu = ref<MenuKind>('files')
+const menuEntries: { kind: MenuKind; label: string; text: string; icon: string }[] = [
+  { kind: 'players', label: 'Players', text: 'Players', icon: 'i-lucide-users' },
+  { kind: 'files', label: 'Map files', text: 'Files', icon: 'i-lucide-folder-open' },
+]
+function setMenuOpen(kind: MenuKind, value: boolean): void {
+  if (value) activeMenu.value = kind
+  if (kind === activeMenu.value) open.value = value
+}
 const printLight = ref(false)
 const wardenImageScope = ref<MapImageScope>('cluster')
 const explicitImageSystemId = ref<string | null>(null)
@@ -211,7 +228,6 @@ const groups = computed(() => [
   { value: 'download' as const, label: 'Download or back up', icon: 'i-lucide-download' },
   { value: 'restore' as const, label: 'Import or restore', icon: 'i-lucide-upload' },
   { value: 'image' as const, label: 'Export an image', icon: 'i-lucide-image' },
-  { value: 'share' as const, label: 'Share with players', icon: 'i-lucide-users' },
 ])
 
 function keepSubmenuOpenOnParentFocus(event: Event): void {
@@ -221,7 +237,7 @@ function keepSubmenuOpenOnParentFocus(event: Event): void {
   }
 }
 
-const items = computed<MenuItem[][]>(() => {
+const items = computed<Record<MenuKind, MenuItem[][]>>(() => {
   const content = {
     collisionPadding: 8,
     prioritizePosition: true,
@@ -334,7 +350,7 @@ const items = computed<MenuItem[][]>(() => {
       imageAction('Player', 'svg'),
     ],
     share: [
-      { type: 'label', label: 'Published Jump Cluster · anyone with a link can read and copy it.' },
+      { type: 'label', label: 'Player view · review visibility before sharing' },
       {
         menuValue: 'prepared-discoveries',
         label: 'Prepared discoveries',
@@ -381,7 +397,7 @@ const items = computed<MenuItem[][]>(() => {
     ],
   }
 
-  return [
+  return { players: [children.share, props.playerPresentationItems], files: [
     [{ type: 'label', label: props.scope }],
     groups.value.map(group => ({
       ...group,
@@ -389,7 +405,7 @@ const items = computed<MenuItem[][]>(() => {
       content,
       children: children[group.value],
     })),
-  ]
+  ] }
 })
 
 const filesOverlayOpen = computed(() => open.value || linkDialogOpen.value)
@@ -425,7 +441,7 @@ watch(linkDialogOpen, (visible) => {
 })
 
 function triggerElement(): HTMLElement | null {
-  const button = trigger.value?.$el
+  const button = triggers.value?.find(button => button?.$el?.dataset.menuKind === activeMenu.value)?.$el
   return button instanceof HTMLElement ? button : null
 }
 
@@ -472,17 +488,7 @@ async function focusSharing(
   await new Promise<void>(resolve => requestAnimationFrame(() => resolve()))
   if (props.workspaceId !== workspaceId || !open.value) return
   if (!hasMapFilesFocusOwnership() && !focusStillBelongsToDialog(document.activeElement, closingDialog)) return
-  const mainMenu = ownedMenu(trigger.value?.$el)
-  const shareRow = mainMenu?.querySelector<HTMLElement>('[data-workspace-map-files-item="share"]')?.closest<HTMLElement>('[role="menuitem"]')
-  if (!shareRow) return
-  shareRow.click()
-  await nextTick()
-  if (props.workspaceId !== workspaceId || !open.value) return
-  if (!hasMapFilesFocusOwnership() && !focusStillBelongsToDialog(document.activeElement, closingDialog)) return
-  await new Promise<void>(resolve => requestAnimationFrame(() => resolve()))
-  if (props.workspaceId !== workspaceId || !open.value) return
-  if (!hasMapFilesFocusOwnership() && !focusStillBelongsToDialog(document.activeElement, closingDialog)) return
-  ownedMenu(shareRow)?.querySelector<HTMLElement>(`[data-workspace-map-files-item="${opener}"]`)?.closest<HTMLElement>('[role="menuitem"]')?.focus()
+  ownedMenu(triggerElement())?.querySelector<HTMLElement>(`[data-workspace-map-files-item="${opener}"]`)?.closest<HTMLElement>('[role="menuitem"]')?.focus()
 }
 
 function returnToSharing(event: Event): void {

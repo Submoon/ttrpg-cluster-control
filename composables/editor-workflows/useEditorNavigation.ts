@@ -1020,6 +1020,7 @@ export function useEditorNavigation(options: {
     cleanupAfterDeletion,
     revealHistoryContext,
     revealSearchTarget,
+    cancelPendingSearchReveal: invalidatePendingSearchReveal,
     isSearchContextChangeHeld: searchReveal.isContextChangeHeld,
     setMapMode,
     isEntityCommandBlocked: (command: EntityCommand) => entity.isEntityCommandBlocked(command),
