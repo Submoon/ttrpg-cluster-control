@@ -451,6 +451,8 @@ test('touch takeover cancels Move previews, resumes Add Orbit after pinch, and p
 
       await expect(dock.getByRole('button', { name: 'Add annotation', exact: true })).toBeVisible()
       const polygon = map.locator('polygon.annotation-polygon')
+      // Pinching can cross the Zone detail threshold; reveal the saved selection before dragging it.
+      await centerWorkspaceSelection(page)
       await expect(polygon).toBeVisible()
       await expect.poll(async () => polygon.evaluate((element: SVGPolygonElement) => element.points.numberOfItems)).toBe(3)
 
