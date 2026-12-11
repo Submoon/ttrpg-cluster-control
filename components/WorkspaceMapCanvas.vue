@@ -2526,6 +2526,12 @@ defineExpose({
     const usableRect = props.continuousMap ? measureUnobstructedViewport() : undefined
     return currentMap()?.revealHistoryTarget?.(target, usableRect) ?? false
   },
+  revealCreatedTarget: (target: MapHistoryTarget) => {
+    const usableRect = props.continuousMap ? measureUnobstructedViewport() : undefined
+    return props.continuousMap
+      ? continuousWardenMapRef.value?.revealCreatedTarget(target, usableRect) ?? false
+      : currentMap()?.revealHistoryTarget?.(target, usableRect) ?? false
+  },
   revealHistoryCluster,
   revealHistoryAnnotation,
   whenReady,

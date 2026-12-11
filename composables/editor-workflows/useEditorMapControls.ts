@@ -206,7 +206,7 @@ export function useEditorMapControls(
     const mapKey = activeMapKey.value
     await nextTick()
     if (map !== activeMapHandle() || workspace.value !== currentWorkspace || activeMapKey.value !== mapKey) return
-    map?.revealHistoryTarget?.(target)
+    map?.revealCreatedTarget?.(target)
   }
   function focusActiveMap(): void { activeMapHandle()?.focusMap?.() }
 

@@ -1054,6 +1054,17 @@ p-note {
   transform: translateX(-50%);
   pointer-events: none;
 }
+.map-add-instruction {
+  margin: 0;
+  max-width: min(24rem, calc(100% - 1.5rem));
+  border-radius: 0.35rem;
+  box-shadow: none;
+  color: var(--text-secondary);
+  pointer-events: none;
+}
+@media (max-width: 760px) {
+  .map-add-instruction { max-width: calc(100% - 6.5rem); text-align: center; }
+}
 .workspace-map-chrome-region:has(.workspace-history-controls-has-notice, .workspace-map-files-feedback) { z-index: 20; }
 .workspace-map-chrome-region > * { width: 100%; pointer-events: auto; }
 

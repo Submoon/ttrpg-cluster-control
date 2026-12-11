@@ -17,6 +17,17 @@ interface CenterMapTargetViewportOptions extends MinimumHistoryRevealViewportOpt
   oversizedTargetAnchor?: Point
 }
 
+/** Creation zooms toward the new mark; an already comfortable camera only needs minimum pan. */
+export function createdTargetViewport(options: MinimumHistoryRevealViewportOptions): MapViewport | null {
+  const next = minimumHistoryRevealViewport(options)
+  if (!next || next.k <= options.current.k) return next
+  return {
+    x: options.usableRect.x + options.usableRect.width / 2 - (options.targetBounds.x + options.targetBounds.width / 2) * next.k,
+    y: options.usableRect.y + options.usableRect.height / 2 - (options.targetBounds.y + options.targetBounds.height / 2) * next.k,
+    k: next.k,
+  }
+}
+
 /** Keeps the current camera unless a target needs minimum pan or detail-reveal zoom. */
 export function minimumHistoryRevealViewport(options: MinimumHistoryRevealViewportOptions): MapViewport | null {
   const { current, targetBounds, usableRect } = options

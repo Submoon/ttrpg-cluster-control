@@ -1928,8 +1928,7 @@ async function defaultOrbitCreationTarget(
 
 export async function quitSystemAdd(page: import('@playwright/test').Page): Promise<void> {
   await dismissAddChooser(page)
-  const context = page.getByRole('navigation', { name: 'Map context and commands', exact: true })
-  const quit = context.getByRole('button', { name: 'Quit Add and return to Select', exact: true })
+  const quit = workspaceNavigation(page).getByRole('button', { name: 'Quit Add and return to Select', exact: true })
   await expect(quit).toBeVisible()
   await quit.click()
 }

@@ -169,9 +169,6 @@
               :player-link-busy="playerLinkBusy"
               :player-link-status="playerLinkStatus"
               :compact-modal-open="compactPanelOpen"
-              :creation-session="creationSession"
-              :creation-type-label="creationTypeLabel"
-              :cluster-add-presentation="clusterAddPresentation"
               :cluster-move-presentation="clusterMovePresentation"
               :can-open-search-shortcut="canOpenSearchShortcut"
               :filter-criteria="filterCriteria"
@@ -195,7 +192,6 @@
               @import-file="handleWorkspaceJsonImport"
               @restore-file="openLocalWorkspaceRestore"
               @files-open-change="headerFilesOpen = $event"
-              @quit-add="quitSystemAdd"
               @confirm-system-move="confirmSystemMove"
               @cancel-system-move="cancelSystemMovePreview"
             >
@@ -355,6 +351,7 @@
               @confirm-orbit-center-move="confirmOrbitCenterMove"
               @cancel-orbit-center-move="cancelOrbitCenterMove"
               @keyboard-add-escape="restoreMapFocusAfterKeyboardAdd"
+              @quit-add="quitSystemAdd"
             >
               <template #add="{ close }">
                 <section v-if="annotationMode" class="object-palette" aria-label="Annotation creation">
@@ -615,10 +612,10 @@
                 </div>
                 <p v-if="annotations.error.value" class="error-text m-0 w-full" role="alert">{{ annotations.error.value }}</p>
               </div>
-              <p v-if="activeView === 'cluster' && (continuousObjectAddType || clusterAddType || clusterMoveTargeting)" class="map-note mb-[1em] flex justify-between gap-3 px-[0.2rem] pt-[0.55rem] pb-[0.1rem] max-[760px]:flex-col">
-                <span>{{ continuousObjectAddType ? `ADD ${continuousObjectAddLabel.toUpperCase()} / CHOOSE A ZONE OR JUMP ROUTE` : clusterAddType === 'system' ? 'ADD ZONE / OPEN CLUSTER SPACE' : clusterAddType === 'route' ? 'ADD JUMP ROUTE / CHOOSE ZONES' : 'MOVE ZONE / CHOOSE A DESTINATION' }}</span>
-                <span>{{ continuousObjectAddType ? 'Choose a Jump Route or a position within a Zone. Focus a route and press Enter to add at its midpoint.' : clusterAddType === 'system' ? 'Choose clear Cluster space, or pan with the arrow keys and press Enter.' : clusterAddType === 'route' ? 'Choose a Zone for each endpoint; local Jump Points are optional.' : 'Choose Move selected Zone on map, then click or use the arrow keys to preview.' }}</span>
-              </p>
+              <div v-if="addPlacementInstruction && !annotationMode" class="annotation-placement map-add-instruction" data-map-obstruction>
+                <p class="m-0" role="status" aria-label="Placement instructions">{{ addPlacementInstruction }}</p>
+                <p v-if="clusterAddPresentation?.error" class="error-text m-0" role="alert">{{ clusterAddPresentation.error }}</p>
+              </div>
             </section>
           </template>
 
@@ -2077,33 +2074,42 @@ const clusterAddPresentation = computed(() => orbitAddArmed.value
   ? {
       label: 'Orbit',
       status: creationSession.value?.type.kind === 'orbit' && creationSession.value.notice
-        ? `ADD Orbit · ${creationSession.value.notice}`
+        ? creationSession.value.notice
         : orbitDragPreview.value || creationSession.value?.preview?.orbitDrag
-          ? 'ADD Orbit · Move to size, then click to finish. Esc cancels.'
-          : 'ADD Orbit · Click an object or empty point, then click to set the size.',
+          ? 'Click to set the size. Esc cancels.'
+          : 'Click an object or an empty point to set the center.',
       error: editorError.value || undefined,
     }
   : continuousObjectAddType.value !== null
   ? {
       label: continuousObjectAddLabel.value,
       status: continuousObjectPinnedOwnerId.value
-        ? `ADD ${continuousObjectAddLabel.value} · ${continuousObjectOwnerName(continuousObjectPinnedOwnerId.value)} owns this placement. Click an Orbit or clear position in that Zone.`
-        : `ADD ${continuousObjectAddLabel.value} · Choose a Jump Route or a position within a Zone.`,
+        ? `Click an Orbit or an empty point in ${continuousObjectOwnerName(continuousObjectPinnedOwnerId.value)}.`
+        : 'Click in a Zone or on a Route to place it.',
       error: editorError.value || undefined,
     }
   : clusterAddType.value === 'system'
   ? {
       label: 'Zone',
-      status: 'ADD Zone · Choose a clear map point, or pan with the arrow keys and press Enter.',
+      status: 'Click an empty map point, or pan with the arrow keys and press Enter.',
       error: clusterAddError.value,
     }
   : clusterAddType.value === 'route'
     ? {
         label: 'Jump Route',
-        status: `ADD Jump Route · Choose the ${routeSession.value?.endpointToChoose === 'to' ? 'destination' : 'origin'} system.`,
+        status: `Choose the ${routeSession.value?.endpointToChoose === 'to' ? 'destination' : 'origin'} Zone.`,
         error: routeSession.value?.error || undefined,
       }
     : null)
+const addPlacementInstruction = computed(() => {
+  if (clusterAddPresentation.value) return clusterAddPresentation.value.status
+  const session = creationSession.value
+  if (!session) return ''
+  if (session.notice) return session.notice
+  if (session.preview) return 'Review the placement, then confirm.'
+  if (session.candidates.length > 1) return 'Choose a named target.'
+  return 'Click in a Zone or on a Route to place it.'
+})
 const clusterMovePresentation = computed(() => {
   if (activeView.value !== 'cluster' || mapMode.value !== 'move' || clusterAddType.value !== null) return null
   const target = inspectedTarget.value

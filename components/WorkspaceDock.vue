@@ -116,6 +116,17 @@
         </template>
       </UPopover>
 
+      <UButton
+        v-if="addActive"
+        ref="quitAddTrigger"
+        class="workspace-control workspace-map-icon-control"
+        color="neutral"
+        variant="outline"
+        size="sm"
+        aria-label="Quit Add and return to Select"
+        @click="emit('quit-add')"
+      >Quit Add</UButton>
+
       <SystemCreationControls
         :session="props.creationSession"
         :type-label="props.creationTypeLabel"
@@ -232,6 +243,7 @@ const props = withDefaults(defineProps<{
 })
 
 const emit = defineEmits<{
+  'quit-add': []
   'update-creation-input': [key: keyof SystemCreationSession['inputs'], value: string]
   'add-from-inputs': []
   'choose-creation-candidate': [key: string]
@@ -266,9 +278,16 @@ const shortcutTooltipUi = {
 const addActive = computed(() => !!(props.creationSession || props.clusterAddLabel))
 const addOpen = defineModel<boolean>('addOpen', { default: false })
 const addTrigger = ref<ComponentPublicInstance | null>(null)
+const quitAddTrigger = ref<ComponentPublicInstance | null>(null)
 const addMenu = ref<HTMLElement | null>(null)
 let keyboardOpenedAddChooser = false
 let returnFocusToMapAfterClose = false
+
+watch(addActive, async (active, wasActive) => {
+  if (active || !wasActive || document.activeElement !== quitAddTrigger.value?.$el) return
+  await nextTick()
+  if (!addActive.value) addTriggerElement()?.focus()
+})
 
 type DismissedAddSequence = {
   pointerId: number | null

@@ -13,22 +13,7 @@
   >
     <template #left>
       <div v-if="hasContextStatus" class="workspace-map-context-line">
-        <template v-if="props.creationSession || props.clusterAddPresentation">
-          <span class="workspace-add-status" role="status" aria-live="polite">
-            {{ props.clusterAddPresentation?.status ?? `ADD ${props.creationTypeLabel} · ${creationProgress}` }}
-          </span>
-          <UButton
-            class="workspace-control workspace-add-quit"
-            color="neutral"
-            variant="ghost"
-            size="xs"
-            aria-label="Quit Add and return to Select"
-            @click="emit('quit-add')"
-          >
-            Quit Add
-          </UButton>
-        </template>
-        <template v-else-if="props.clusterMovePresentation">
+        <template v-if="props.clusterMovePresentation">
           <span class="workspace-add-status" role="status" aria-live="polite">
             {{ props.clusterMovePresentation.status }}
           </span>
@@ -56,10 +41,7 @@
           </UButton>
         </template>
       </div>
-      <p v-if="props.clusterAddPresentation?.error" class="workspace-add-error" role="alert">
-        {{ props.clusterAddPresentation.error }}
-      </p>
-      <p v-else-if="props.clusterMovePresentation?.error" class="workspace-add-error" role="alert">
+      <p v-if="props.clusterMovePresentation?.error" class="workspace-add-error" role="alert">
         {{ props.clusterMovePresentation.error }}
       </p>
     </template>
@@ -177,7 +159,6 @@
 import { computed, ref, watch } from 'vue'
 import type { DropdownMenuItem } from '@nuxt/ui'
 import type { LocalWorkspace, StarSystem } from '../domain/workspace'
-import type { SystemCreationSession } from '../composables/editor-workflows/types'
 import type { PlayerLinkGenerationResult } from '../composables/usePlayerFileExports'
 import type { WardenFilterControl, WardenFilterCriteriaOwner } from '../composables/useWardenFilterCriteria'
 import type { MapImageExporter, MapImageFormat, MapImagePalette } from '../utils/map-image-export'
@@ -208,9 +189,6 @@ const props = withDefaults(defineProps<{
   filterCriteria: WardenFilterCriteriaOwner
   isCompactViewport: boolean
   compactModalOpen?: boolean
-  creationSession?: SystemCreationSession | null
-  creationTypeLabel?: string
-  clusterAddPresentation?: { label: string; status: string; error?: string } | null
   clusterMovePresentation?: { status: string; error?: string; previewing: boolean } | null
   canOpenSearchShortcut: () => boolean
   searchResults: readonly SearchResult[]
@@ -219,9 +197,6 @@ const props = withDefaults(defineProps<{
   >
 }>(), {
   compactModalOpen: false,
-  creationSession: null,
-  creationTypeLabel: 'object',
-  clusterAddPresentation: null,
   cloudBackupItems: () => [],
   cloudRestoreItems: () => [],
 })
@@ -246,7 +221,6 @@ const emit = defineEmits<{
   'import-file': [event: Event]
   'restore-file': [event: Event, returnFocusTarget: HTMLElement | null]
   'files-open-change': [open: boolean]
-  'quit-add': []
   'confirm-system-move': []
   'cancel-system-move': []
 }>()
@@ -274,17 +248,7 @@ const workspace = computed(() => props.workspace)
 const imageSystems = computed(() => workspace.value?.cluster.systems.map(({ id, name }) => ({ id, name })) ?? [])
 const selectedSystem = computed(() => props.selectedSystem)
 const activeView = computed(() => props.activeView)
-const hasContextStatus = computed(() => Boolean(
-  props.creationSession || props.clusterAddPresentation || props.clusterMovePresentation,
-))
-const creationProgress = computed(() => {
-  const session = props.creationSession
-  if (!session) return ''
-  if (session.notice) return session.notice
-  if (session.preview) return 'Add ready'
-  if (session.candidates.length > 1) return 'Choose a named target'
-  return 'Choose a target'
-})
+const hasContextStatus = computed(() => Boolean(props.clusterMovePresentation))
 const mapFileScope = computed(() => activeView.value === 'cluster'
   ? `Jump Cluster ${workspace.value?.cluster.name ?? ''}`
   : `Zone ${selectedSystem.value?.name ?? ''}`)
@@ -400,8 +364,6 @@ defineExpose({ whenSearchClosingFocusSettled, mapFilesTriggerElement, closeMapFi
   line-height: 1.4;
   overflow-wrap: anywhere;
 }
-
-.workspace-add-quit { flex: 0 0 auto; }
 
 .workspace-add-error {
   margin: 0;
