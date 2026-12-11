@@ -22,6 +22,7 @@ body:has([role="listbox"][data-state="open"]) :is(.editor-tutorial-popover, .dri
 
 .driver-popover.editor-tutorial-popover {
   --driver-popover-font-family: inherit;
+  margin: 0;
   min-width: min(15rem, calc(100vw - 1rem));
   max-width: min(19rem, calc(100vw - 1rem));
   padding: 0.9rem;

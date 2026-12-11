@@ -11,7 +11,7 @@
     @update:open="!$event && emit('close')"
   >
     <template #body>
-      <div ref="view-start" tabindex="-1" class="grid gap-3 outline-none">
+      <div data-tutorial="encounter-table" ref="view-start" tabindex="-1" class="grid gap-3 outline-none">
         <UAlert v-if="props.error" role="alert" color="error" variant="soft" title="Could not save encounter table" :description="props.error" />
         <template v-if="props.mode === 'table'">
           <div v-if="props.draft?.kind === 'remove'" role="alert" class="grid gap-1">
@@ -29,7 +29,7 @@
                 @update:model-value="emit('set-table-name', String($event ?? ''))"
               />
             </UFormField>
-            <EncounterEntriesEditor
+            <EncounterEntriesEditor data-tutorial="encounter-entries"
               :draft="props.draft"
               :busy="props.busy"
               @add-entry="emit('add-entry')"
@@ -53,8 +53,9 @@
                 <UButton color="neutral" variant="soft" icon="i-lucide-plus" @click="emit('begin-create')">New table</UButton>
               </div>
               <div class="flex flex-wrap gap-2">
-                <UButton size="sm" icon="i-lucide-dices" :disabled="!props.canRoll" @click="emit('record')">Draw at random</UButton>
+                <UButton data-tutorial="encounter-draw" size="sm" icon="i-lucide-dices" :disabled="!props.canRoll" @click="emit('record')">Draw at random</UButton>
                 <UButton
+                  data-tutorial="encounter-journal"
                   ref="journal-trigger"
                   size="sm"
                   color="neutral"
@@ -103,14 +104,14 @@
       <template v-if="props.draft">
         <UButton color="neutral" variant="ghost" :disabled="props.busy" @click="emit('cancel-edit')">Cancel</UButton>
         <UButton v-if="props.draft.kind === 'remove'" color="error" :loading="props.busy" @click="emit('save')">Remove table</UButton>
-        <UButton v-else type="submit" :form="formId" :loading="props.busy">Save table</UButton>
+        <UButton data-tutorial="encounter-save" v-else type="submit" :form="formId" :loading="props.busy">Save table</UButton>
       </template>
       <template v-else>
         <UButton v-if="journalOpen" color="neutral" variant="soft" icon="i-lucide-arrow-left" @click="switchJournalView(false)">Back to table</UButton>
         <template v-else-if="props.mode === 'table'">
           <UButton v-if="props.tableId" color="error" variant="ghost" @click="emit('begin-removal')">Remove table</UButton>
-          <UButton v-if="props.tableId" @click="emit('begin-edit')">Edit table</UButton>
-          <UButton v-else @click="emit('begin-create')">Create table</UButton>
+          <UButton data-tutorial="encounter-edit" v-if="props.tableId" @click="emit('begin-edit')">Edit table</UButton>
+          <UButton data-tutorial="encounter-create" v-else @click="emit('begin-create')">Create table</UButton>
         </template>
         <UButton color="neutral" variant="ghost" @click="emit('close')">Close</UButton>
       </template>

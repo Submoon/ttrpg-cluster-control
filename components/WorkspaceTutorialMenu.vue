@@ -4,6 +4,7 @@
     <div class="flex flex-wrap gap-2">
       <UButton variant="subtle" @click="emit('start', { guide: 'stellar-system', target: { zoneId } })">Build a stellar system</UButton>
       <UButton variant="subtle" @click="emit('start', { guide: 'connect-zones', target: { zoneId } })">Connect two Zones</UButton>
+      <UButton variant="subtle" @click="emit('start', { guide: 'editor-basics', target: { zoneId } })">Inspect, save and share</UButton>
     </div>
     <UCollapsible>
       <UButton color="neutral" variant="outline" trailing-icon="i-lucide-chevron-down">Start a chapter</UButton>

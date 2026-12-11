@@ -5,6 +5,7 @@ import {
   type TutorialGuide, type TutorialRouteDraft, type TutorialTarget, type TutorialTool,
 } from '../utils/editor-tutorial'
 import { tutorialAddTarget, useTutorialPopover, type TutorialPrompt } from './useTutorialPopover'
+import { contextualTutorials } from '../utils/editor-feature-tutorial'
 
 const tipContent = {
   inspect: {
@@ -32,6 +33,8 @@ const tipContent = {
     description: 'Place text, draw shapes, and choose what players can see.',
     targets: ['[aria-label="Annotate map"]'],
   },
+  encounters: contextualTutorials.encounters[0],
+  fields: contextualTutorials.fields[0],
 } satisfies Record<string, TutorialPrompt>
 
 export type TutorialTip = keyof typeof tipContent
@@ -78,6 +81,7 @@ export function useWorkspaceTutorials({ workspace, tool, routeDraft, objectEditi
   let run: TutorialRun | undefined
   let showingTip: TutorialTip | undefined
   let inspectVisibility = false
+  let contextIndex = 0
   let invitationTimer: number | undefined
   let lastPrompt = ''
   const popover = useTutorialPopover(focusFallback, editorOwnsEscape, () => {
@@ -106,6 +110,8 @@ export function useWorkspaceTutorials({ workspace, tool, routeDraft, objectEditi
 
   function paintRun(focusEditor = false) {
     if (!run || !workspace.value) return
+    if (run.steps[run.index] === 'inspect-object') markOffered('inspect')
+    if (run.steps[run.index] === 'object-visibility') markOffered('visibility')
     const { target } = run
     const zone = workspace.value.cluster.systems.find(zone => zone.id === target.zoneId)
     const unavailable = run.guide !== 'annotations' && (!zone
@@ -182,13 +188,40 @@ export function useWorkspaceTutorials({ workspace, tool, routeDraft, objectEditi
     })
   }
 
+  function paintContext() {
+    if (showingTip !== 'encounters' && showingTip !== 'fields') return
+    const steps = contextualTutorials[showingTip]
+    const move = (offset: number) => {
+      contextIndex += offset
+      paintContext()
+    }
+    void popover.show({
+      ...steps[contextIndex]!,
+      revealTarget: true,
+      back: contextIndex ? () => move(-1) : undefined,
+      action: contextIndex < steps.length - 1
+        ? { label: 'Next', run: () => move(1) } : { label: 'Done', run: () => dismiss() },
+    })
+  }
+
+  function contextOpened(tip: 'encounters' | 'fields', open: boolean) {
+    if (!open) {
+      if (showingTip === tip) dismiss(false)
+      return
+    }
+    offer(tip)
+  }
+
   function start(request: TutorialRequest) {
     const current = workspace.value
     if (!import.meta.client || !current) return
     dismiss(false)
     if ('tip' in request && request.tip !== 'annotations') {
       showingTip = request.tip
-      if (request.tip === 'inspect') {
+      if (request.tip === 'encounters' || request.tip === 'fields') {
+        contextIndex = 0
+        paintContext()
+      } else if (request.tip === 'inspect') {
         inspectVisibility = objectEditing()
         paintInspect()
       } else if (request.tip === 'move') {
@@ -240,7 +273,7 @@ export function useWorkspaceTutorials({ workspace, tool, routeDraft, objectEditi
   function offer(tip: TutorialTip, visibility?: VisibilityTipContext) {
     if (!canOffer(tip)) return
     markOffered(tip)
-    if (tip === 'playback') {
+    if (tip === 'playback' || tip === 'encounters' || tip === 'fields') {
       start({ tip })
       return
     }
@@ -275,7 +308,7 @@ export function useWorkspaceTutorials({ workspace, tool, routeDraft, objectEditi
   }, { flush: 'post' })
   onScopeDispose(removeInvitation)
   return {
-    start, dismiss, offerFirstTutorial, canOffer, markOffered, offer, endPlaybackTip,
+    start, dismiss, offerFirstTutorial, canOffer, markOffered, offer, endPlaybackTip, contextOpened,
     invitation, removeInvitation, announcement: popover.announcement,
   }
 }

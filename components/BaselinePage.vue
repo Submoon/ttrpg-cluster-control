@@ -1177,9 +1177,24 @@ function onHelpActiveChange(active: boolean): void {
   mobileHelpOpener.value = null
 }
 
-function startQueuedTutorial(): void {
+async function startQueuedTutorial(): Promise<void> {
   const request = tutorialAfterHelp
   tutorialAfterHelp = undefined
+  if (request && 'tip' in request) {
+    if (request.tip === 'fields') {
+      await openSettingsFields()
+      if (!fieldDefinitionDialogOpen.value) return
+    } else if (request.tip === 'encounters') {
+      const selected = inspectedTarget.value
+      const target = selected?.kind === 'object' || selected?.kind === 'route-object'
+        ? { kind: 'object' as const, id: selected.objectId }
+        : selected?.kind === 'route' ? { kind: 'route' as const, id: selected.routeId }
+          : { kind: 'system' as const, id: selected?.kind === 'system' ? selected.systemId : workspace.value?.cluster.systems[0]?.id }
+      if (!target.id) return
+      await encounters.open({ kind: 'table', target: { ...target, id: target.id } }, null)
+      if (encounterDialog.value?.kind !== 'table') return
+    }
+  }
   if (request) tutorials.start(request)
 }
 
@@ -3516,6 +3531,8 @@ const tutorials = useWorkspaceTutorials({
   openHelp: () => { helpOpen.value = true },
 })
 const { announcement: tutorialAnnouncement, invitation: tutorialInvitation } = tutorials
+watch(() => encounterDialog.value?.kind === 'table', open => tutorials.contextOpened('encounters', open), { flush: 'post' })
+watch(() => fieldDefinitionDialogOpen.value && settingsTab.value === 'fields', open => tutorials.contextOpened('fields', open), { flush: 'post' })
 watch(() => inspectorPanelVisible.value && !chartEditing.value
   && Boolean(inspectorSelectedObject.value), open => {
   if (open) tutorials.offer('inspect')

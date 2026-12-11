@@ -15,7 +15,7 @@
     </template>
     <template #item-label="{ item }">
       <span v-if="'onSelect' in item && item.onSelect === visibilityHelpItem.onSelect" @vue:mounted="emit('visibility-help-shown')">{{ item.label }}</span>
-      <template v-else>{{ item.label }}</template>
+      <span v-else :data-tutorial="item.label === 'Change Visibility' ? 'change-visibility' : undefined">{{ item.label }}</span>
     </template>
   </UDropdownMenu>
 </template>

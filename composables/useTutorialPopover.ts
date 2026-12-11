@@ -20,6 +20,7 @@ const fallbackTargets = [
 ]
 const openSelect = '[role="listbox"][data-state="open"]'
 const compactFocusScope = '.map-editor-layout.compact-modal-open'
+const portalFocusScope = '[role="dialog"][data-state="open"], [role="menu"][data-state="open"]'
 const actionableTarget = 'button, input, [role="button"], [role="slider"], [data-orbit-edit-kind]'
 const escapeLayers = [
   openSelect,
@@ -215,9 +216,18 @@ export function useTutorialPopover(
             wrapper.setAttribute('aria-modal', 'false')
           },
           onPopoverPositioned: ({ wrapper }) => {
-            // Driver can reparent its popover on refresh. Keep it inside the compact focus scope.
-            const scope = document.querySelector(compactFocusScope)
-            if (scope && wrapper.parentElement !== scope) scope.append(wrapper)
+            // Stay inside the modal focus scope, but escape its transform and clipping.
+            // Driver reparents on refresh, so restore the top layer each time.
+            const scope = target?.closest(portalFocusScope) ?? findTarget([portalFocusScope])
+              ?? document.querySelector(compactFocusScope)
+            if (scope) {
+              if (wrapper.parentElement !== scope) scope.append(wrapper)
+              wrapper.setAttribute('popover', 'manual')
+              if (!wrapper.matches(':popover-open')) wrapper.showPopover()
+            } else {
+              if (wrapper.matches(':popover-open')) wrapper.hidePopover()
+              wrapper.removeAttribute('popover')
+            }
           },
         })
         observer = new MutationObserver(trackTargets)
@@ -225,7 +235,7 @@ export function useTutorialPopover(
           childList: true,
           subtree: true,
           attributes: true,
-          attributeFilter: ['data-state', 'inert', 'hidden', 'aria-hidden', 'disabled', 'transform', 'cx', 'cy', 'rx', 'ry'],
+          attributeFilter: ['data-state', 'inert', 'hidden', 'aria-hidden', 'aria-selected', 'aria-pressed', 'aria-expanded', 'disabled', 'transform', 'cx', 'cy', 'rx', 'ry'],
         })
       } catch {
         if (request !== generation) return

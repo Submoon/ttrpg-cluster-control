@@ -1,4 +1,5 @@
 import type { CatalogueSubtype, LocalWorkspace } from '../domain/workspace'
+import { editorBasics, editorFeatureSteps, type EditorFeatureStep } from './editor-feature-tutorial'
 
 export const tutorialChapters = {
   star: 'Place a Star',
@@ -13,7 +14,7 @@ export const tutorialChapters = {
 } as const
 
 export type TutorialChapter = keyof typeof tutorialChapters
-export type TutorialGuide = TutorialChapter | 'stellar-system' | 'connect-zones' | 'annotations'
+export type TutorialGuide = TutorialChapter | 'stellar-system' | 'connect-zones' | 'annotations' | 'editor-basics'
 export type TutorialTarget = {
   zoneId: string
   hostId?: string
@@ -28,7 +29,7 @@ export interface TutorialChoice extends TutorialTarget {
 
 export type TutorialTool = CatalogueSubtype | 'orbit' | 'zone' | 'route'
   | 'annotations' | 'annotation-placement' | 'annotation-label' | 'annotation-save' | null
-type TutorialStep = TutorialChapter | 'annotation' | 'annotation-complete'
+type TutorialStep = TutorialChapter | EditorFeatureStep | 'annotation' | 'annotation-complete'
   | 'route-complete' | 'chapter-complete'
 
 interface TutorialRun {
@@ -106,9 +107,9 @@ export function beginTutorial(
 ): TutorialRun {
   const { systems } = workspace.cluster
   const steps: readonly TutorialStep[] = guide === 'stellar-system' ? [
-    ...stellarChapters, 'resize-zone', ...routeChapters, 'route-complete',
+    ...stellarChapters, 'resize-zone', ...routeChapters, 'route-complete', ...editorBasics,
   ]
-    : guide === 'connect-zones' ? [
+    : guide === 'editor-basics' ? editorBasics : guide === 'connect-zones' ? [
       ...(systems.length < 2 ? ['zone'] as const : []), 'jump-point', 'route', 'route-complete',
     ] : guide === 'route' ? ['route', 'route-complete']
       : guide === 'annotations' ? ['annotation', 'annotation-complete'] : [guide, 'chapter-complete']
@@ -219,6 +220,7 @@ const paletteTargets = (kind: string, family = 'CelestialBody') => [
 export function tutorialInstruction(run: TutorialRun, tool: TutorialTool, routeDraft: TutorialRouteDraft | null, zoneName: string): TutorialInstruction {
   const { target } = run
   const step = run.steps[run.index]
+  if (step && step in editorFeatureSteps) return editorFeatureSteps[step as EditorFeatureStep]
   const zone = `.continuous-warden-name-target[data-system-id="${CSS.escape(target.zoneId)}"]`
   const object = `.continuous-warden-object[data-object-id="${CSS.escape(target.hostId ?? '')}"]`
   const orbit = `.continuous-warden-orbit-target[data-orbit-id="${CSS.escape(target.orbitId ?? '')}"]`
