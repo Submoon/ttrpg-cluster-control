@@ -1,5 +1,5 @@
 import { expect, test } from './fixtures'
-import { waitForWorkspaceSaved, waitForWorkspaceStartup, wardenMap, workspaceNavigation } from './helpers'
+import { clickWardenSystemPoint, createSingleSystemWorkspace, quitSystemAdd, selectCatalogueObjectButton, zoomOutMapToMinimum, waitForWorkspaceSaved, waitForWorkspaceStartup, wardenMap, workspaceNavigation } from './helpers'
 
 async function expectOpenedWorkspace(
   page: import('@playwright/test').Page,
@@ -61,4 +61,23 @@ test('the product root creates and resumes a saved local workspace @preview-smok
   await waitForWorkspaceStartup(page)
   await expectOpenedWorkspace(page, 'Halcyon Spur', 'Lark')
   await expect(label).toBeVisible()
+})
+
+test('placing objects and Orbits at overview zoom immediately reveals their marks', async ({ page }) => {
+  const { systemId } = await createSingleSystemWorkspace(page)
+  await zoomOutMapToMinimum(page)
+  await (await selectCatalogueObjectButton(page, 'star')).click()
+  await clickWardenSystemPoint(page, systemId, { x: 0.5, y: 0.5 })
+  const objects = wardenMap(page).locator('.continuous-warden-object[data-object-id]')
+  await expect(objects).toHaveCount(1)
+  await expect(objects.first()).toBeInViewport()
+  await quitSystemAdd(page)
+  await zoomOutMapToMinimum(page)
+  await page.getByRole('button', { name: 'Add to map', exact: true }).click()
+  await page.getByRole('button', { name: 'Add orbit', exact: true }).click()
+  await clickWardenSystemPoint(page, systemId, { x: 0.3, y: 0.5 })
+  await clickWardenSystemPoint(page, systemId, { x: 0.4, y: 0.5 })
+  const orbit = wardenMap(page).locator('.continuous-warden-orbit-target[data-orbit-id]')
+  await expect(orbit).toHaveCount(1)
+  await expect(orbit).toBeInViewport()
 })

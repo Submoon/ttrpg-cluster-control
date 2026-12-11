@@ -1,5 +1,8 @@
 <template>
   <nav class="workspace-dock" role="toolbar" aria-label="Workspace navigation">
+    <p v-if="props.emptyMap && !addActive && !annotationMode" class="workspace-first-object">
+      Start with Add, then click inside a Zone to place your first object.
+    </p>
     <div class="workspace-dock-tools">
       <div class="workspace-dock-mode workspace-dock-category" role="group" aria-label="Map item category">
         <UTooltip text="Objects" :kbds="['o']" :ui="shortcutTooltipUi">
@@ -123,7 +126,7 @@
         @choose-candidate="emit('choose-creation-candidate', $event)"
       />
       <ClusterSystemPlacementControls
-        v-if="props.clusterAddLabel === 'Zone' || props.clusterMoveTargeting"
+        v-if="props.clusterAddLabel === 'Zone' || (props.clusterMoveTargeting && store.inspectedTarget?.kind === 'system')"
         :purpose="props.clusterAddLabel === 'Zone' ? 'add' : 'move'"
         @begin-map-move="emit('begin-cluster-system-map-move')"
       />
@@ -189,6 +192,7 @@ import OrbitCenterPlacementControls from './OrbitCenterPlacementControls.vue'
 import type { UnresolvedExitMovePreview } from '../composables/editor-workflows/useUnresolvedExitPlacement'
 
 const props = withDefaults(defineProps<{
+  emptyMap?: boolean
   creationSession?: SystemCreationSession | null
   creationTypeLabel?: string
   clusterAddLabel?: string | null

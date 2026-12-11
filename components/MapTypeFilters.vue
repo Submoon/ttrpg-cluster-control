@@ -8,8 +8,7 @@
     >
       <UTooltip :text="props.iconOnly ? props.label : undefined">
         <UButton
-          class="workspace-control"
-          :class="{ 'workspace-map-icon-control': props.iconOnly }"
+          class="workspace-control workspace-map-icon-control"
           color="neutral"
           :variant="open || active ? 'soft' : 'outline'"
           size="sm"

@@ -52,7 +52,16 @@
 .entity-inspector-section + .entity-inspector-section,
 .entity-inspector-delete { border-top: 1px solid var(--line-soft); padding-top: .8rem; }
 .entity-inspector-section-heading { display: flex; align-items: center; justify-content: space-between; gap: .5rem; }
-.entity-inspector-section-heading h3 { margin: .18rem 0 0; font: 500 1rem/1.15 Georgia, serif; }
+.entity-inspector-section-heading h3 { margin: .18rem 0 0; font-size: .875rem; font-weight: 600; line-height: 1.4; }
+.entity-inspector-body > form { display: grid; min-width: 0; gap: 1rem; }
+.entity-inspector-fields:disabled input,
+.entity-inspector-fields:disabled textarea {
+  opacity: 1;
+  border-color: transparent;
+  box-shadow: none;
+  background: transparent;
+  color: var(--text-primary);
+}
 .entity-inspector-fields { display: grid; min-width: 0; gap: .7rem; margin: 0; border: 0; padding: 0; }
 .entity-inspector-footer {
   display: grid;

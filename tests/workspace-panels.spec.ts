@@ -1,4 +1,4 @@
-import { expect, test } from './fixtures'
+import { expect, test, preparedCampaignTest } from './fixtures'
 import { createSingleSystemWorkspace, createSingleSystemWorkspaceWithPrimaryStar, editMapObject, hideWorkspaceInspector, openWorkspaceHierarchy, selectInspectorOption, waitForWorkspaceStartup, wardenMap, wardenObjectMark } from './helpers'
 
 // Panel visibility crosses DOM focus, responsive containment and retained editor sessions.
@@ -24,12 +24,19 @@ test('edge tabs reopen independent panels and preserve a draft across compact la
   const inspector = page.getByRole('region', { name: 'Object inspector', exact: true })
   const notes = inspector.getByLabel('GM notes', { exact: true })
   await notes.fill('Retain this unfinished survey.')
+  const name = inspector.getByLabel('Name', { exact: true })
+  const committedName = await name.inputValue()
+  await name.fill('')
   await openWorkspaceHierarchy(page)
   await hideWorkspaceInspector(page)
   await expect(inspectTab).toBeFocused()
+  await expect(inspectTab).toContainText('Draft')
+  await expect(page.getByText(`Editing ${committedName} · not applied`, { exact: true })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Resume Inspector draft', exact: true })).toBeVisible()
   await expect(hierarchy).toBeVisible()
   await inspectTab.press('Enter')
   await expect(notes).toHaveValue('Retain this unfinished survey.')
+  await expect(name).toHaveValue('')
   await expect(hierarchy).toBeVisible()
   await closeHierarchy.click()
   await expect(notes).toBeVisible()
@@ -69,8 +76,8 @@ test('compact landscape workspace menu keeps Help, Settings, theme, privacy, and
   const header = page.locator('header.workspace-header')
   const menuButton = header.getByRole('button', { name: 'Open workspace menu', exact: true })
   const menu = page.getByRole('dialog', { name: 'Workspace menu', exact: true })
-  await expect(header.getByText('TTRPG Cluster Control', { exact: true })).toBeVisible()
-  await expect(header.getByText(clusterName, { exact: true })).toBeHidden()
+  await expect(header.getByLabel('TTRPG Cluster Control', { exact: true })).toBeVisible()
+  await expect(header.getByText(clusterName, { exact: true })).toBeVisible()
   await expect(header.getByRole('button', { name: 'Help', exact: true })).toHaveCount(0)
   await expect(toolbar).toBeInViewport({ ratio: 1 })
 
@@ -196,4 +203,18 @@ test('compact landscape workspace menu keeps Help, Settings, theme, privacy, and
   await page.keyboard.press('Escape')
   await expect(guide).toBeHidden()
   await expect(desktopHelp).toBeFocused()
+})
+
+// Reduced-motion feedback must not make the primary creation/navigation controls unreachable.
+preparedCampaignTest('compact map controls stay reachable with reduced motion @ui-smoke', async ({ campaignWorkspacePage: page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.reload()
+  await waitForWorkspaceStartup(page)
+  const closeInspector = page.getByRole('button', { name: 'Close inspector panel', exact: true })
+  if (await closeInspector.isVisible()) await closeInspector.click()
+  await expect(page.getByText('Motion is disabled by display preferences.', { exact: true })).toBeVisible()
+  for (const name of ['Add to map', 'Zoom in', 'Fit map']) {
+    await expect(page.getByRole('button', { name, exact: true })).toBeInViewport({ ratio: 1 })
+  }
 })

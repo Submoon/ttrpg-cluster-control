@@ -2,7 +2,6 @@
   <section v-if="selectedObject && presentedObject" class="entity-inspector" aria-label="Object inspector">
     <header class="entity-inspector-header">
       <div class="min-w-0">
-        <p class="section-kicker">{{ catalogueFamilyLabel(presentedObject.family) }}</p>
         <h2 class="object-title mt-2 mb-1 [overflow-wrap:anywhere] text-[1.45rem]">
           <span class="object-mark object-mark-large" aria-hidden="true">{{ objectMark(presentedObject) }}</span>
           <span>{{ presentedObject.name }}</span>
@@ -23,7 +22,23 @@
       />
     </header>
 
-    <form :id="formId" class="entity-inspector-body" novalidate @submit.prevent="applyObjectSession">
+    <div class="entity-inspector-body">
+      <section class="entity-inspector-section" aria-label="Current player visibility">
+        <PublicationModeControl
+          :model-value="selectedObject.publication"
+          :parent-publication="selectedSystem?.publication"
+          label="Player visibility"
+          :focus-target-id="controlId('publication')"
+          :disabled="props.saving || props.publicationBusy"
+          @select="setObjectPublication"
+        />
+        <p class="m-0 text-xs text-muted">Applies immediately. Unfinished edits must be applied or discarded first.</p>
+        <UButton v-if="props.routeObjectContext" color="neutral" variant="outline" size="sm"
+          :disabled="props.saving || props.publicationBusy"
+          @click="emit('stage-route-object-discovery', $event.currentTarget)"
+        >Add to discovery</UButton>
+      </section>
+    <form :id="formId" novalidate @submit.prevent="applyObjectSession">
       <div
         v-if="summaryMessage || errorEntries.length"
         id="object-inspector-validation-summary"
@@ -52,30 +67,9 @@
       <section class="entity-inspector-section" aria-labelledby="object-details-heading">
         <div class="entity-inspector-section-heading">
           <div>
-            <p class="section-kicker">MAP OBJECT</p>
             <h3 id="object-details-heading">Object details</h3>
-            <span class="entity-inspector-type-chip">{{ catalogueSubtypeLabel(presentedObject) }}</span>
           </div>
-          <UBadge color="neutral" variant="subtle">Built-in</UBadge>
         </div>
-        <PublicationModeControl
-          :model-value="objectSession ? objectDraft.publication : selectedObject.publication"
-          :parent-publication="selectedSystem?.publication"
-          :draft="Boolean(objectSession)"
-          :focus-target-id="controlId('publication')"
-          :disabled="props.saving || props.publicationBusy || (Boolean(props.routeObjectContext) && !objectSession)"
-          @select="setObjectPublication"
-        />
-        <UButton
-          v-if="props.routeObjectContext"
-          color="neutral"
-          variant="outline"
-          size="sm"
-          type="button"
-          icon="i-lucide-list-plus"
-          :disabled="props.saving || props.publicationBusy"
-          @click="emit('stage-route-object-discovery', $event.currentTarget)"
-        >Add to discovery</UButton>
         <p v-if="fieldError('publication')" class="feedback m-0 error-text" role="alert">
           {{ fieldError('publication') }}
         </p>
@@ -117,7 +111,7 @@
               :rows="4"
               autoresize
             />
-            <template v-if="!props.routeObjectContext" #hint>This text appears in the player preview when this object is Revealed.</template>
+            <template v-if="!props.routeObjectContext" #description>This text appears in the player preview when this object is Revealed.</template>
           </UFormField>
           <UFormField label="GM notes" class="entity-inspector-full-row" :error="fieldError('description')">
             <UTextarea
@@ -127,7 +121,7 @@
               :rows="5"
               autoresize
             />
-            <template #hint>Private Warden notes are never included in the player preview.</template>
+            <template #description>Private Warden notes are never included in the player preview.</template>
           </UFormField>
         </fieldset>
       </section>
@@ -135,7 +129,6 @@
       <section class="entity-inspector-section" aria-labelledby="object-placement-heading">
         <div class="entity-inspector-section-heading">
           <div>
-            <p class="section-kicker">{{ props.routeObjectContext ? 'JUMP ROUTE' : 'ZONE STRUCTURE' }}</p>
             <h3 id="object-placement-heading">Placement and relationships</h3>
           </div>
           <div class="flex flex-wrap justify-end gap-2">
@@ -223,10 +216,8 @@
       <section v-if="hasNativeFields" class="entity-inspector-section" aria-labelledby="object-native-fields-heading">
         <div class="entity-inspector-section-heading">
           <div>
-            <p class="section-kicker">NATIVE VALUES</p>
             <h3 id="object-native-fields-heading">Catalogue fields</h3>
           </div>
-          <UBadge color="neutral" variant="subtle">Built-in</UBadge>
         </div>
         <fieldset class="entity-inspector-fields entity-inspector-fields--paired" :disabled="!objectSession || props.saving">
           <div v-if="hasAtmosphere" class="grid min-w-0 gap-2">
@@ -271,7 +262,6 @@
       <section class="entity-inspector-section" aria-labelledby="object-custom-fields-heading">
         <div class="entity-inspector-section-heading">
           <div>
-            <p class="section-kicker">CUSTOM VALUES</p>
             <h3 id="object-custom-fields-heading">Custom fields</h3>
           </div>
           <UButton
@@ -350,6 +340,7 @@
         </UButton>
       </section>
     </form>
+    </div>
 
     <footer class="entity-inspector-footer">
       <div class="entity-inspector-footer-status">
@@ -438,7 +429,7 @@ import {
 import type { EntityInspectorSession, ObjectDraft, ObjectInspectorFocusRequest } from '../../composables/editor-workflows/types'
 import type { SystemObjectTransferIntent } from '../../composables/editor-workflows/system-object-transfer-types'
 import { objectDraftValuesFor } from '../../composables/editor-workflows/entity-draft-values'
-import { catalogueFamilyLabel, catalogueSubtypeLabel } from '../../utils/catalogue-labels'
+import { catalogueSubtypeLabel } from '../../utils/catalogue-labels'
 import { objectMark } from '../../utils/catalogue-marks'
 import { useEditorCommands } from '../../composables/editor-workflows/editor-command-context'
 import MarkerColorField from './MarkerColorField.vue'
@@ -619,13 +610,16 @@ function updatePlacement(value: string | number): void {
 }
 
 function setObjectPublication(mode: PublicationMode): void {
-  if (objectSession.value) {
-    objectDraft.value.publication = mode
-    return
-  }
   const object = selectedObject.value
   const system = selectedSystem.value
-  if (!object || !system) return
+  if (!object) return
+  if (props.routeObjectContext) {
+    const routeId = Object.entries(props.workspace.cluster.routeContents)
+      .find(([, contents]) => contents.objects.some(candidate => candidate.id === object.id))?.[0]
+    if (routeId) void commands.publication.set({ targets: [{ kind: 'route-object', id: object.id, routeId }], mode })
+    return
+  }
+  if (!system) return
   void commands.publication.set({
     targets: [{ kind: 'object', id: object.id, systemId: system.id }],
     mode,
@@ -752,7 +746,6 @@ watch(() => [
 
 <style scoped>
 .entity-inspector-feedback { min-width: 0; }
-.entity-inspector-type-chip { display: inline-block; margin-top: .2rem; border: 1px solid var(--line); border-radius: 999px; padding: .12rem .42rem; color: var(--text-muted); font-size: .65rem; }
 .entity-inspector-fields--paired { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .entity-inspector-full,
 .entity-inspector-full-row { width: 100%; }

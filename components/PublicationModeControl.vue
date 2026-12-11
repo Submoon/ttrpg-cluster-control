@@ -1,7 +1,7 @@
 <template>
   <div class="grid min-w-0 gap-1.5">
     <div class="flex min-w-0 flex-wrap items-center justify-between gap-2">
-      <span class="section-kicker">{{ sectionLabel.toUpperCase() }}</span>
+      <span class="text-sm font-medium">{{ sectionLabel }}</span>
       <div
         :id="props.focusTargetId"
         role="group"
@@ -49,6 +49,7 @@ const props = defineProps<{
   parentPublication?: PublicationMode
   disabled?: boolean
   draft?: boolean
+  label?: string
   focusTargetId?: string
   describedBy?: string
   invalid?: boolean
@@ -59,7 +60,7 @@ const emit = defineEmits<{
   select: [mode: PublicationMode]
 }>()
 
-const sectionLabel = computed(() => props.draft ? 'Draft visibility' : 'Configured visibility')
+const sectionLabel = computed(() => props.label ?? (props.draft ? 'Draft visibility' : 'Configured visibility'))
 const statusId = useId()
 const describedBy = computed(() => props.describedBy ? `${statusId} ${props.describedBy}` : statusId)
 const status = computed(() => publicationStatus(

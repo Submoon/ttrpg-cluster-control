@@ -47,7 +47,7 @@ const presentationTest = preparedCampaignTest.extend({
 })
 
 function presentationMenu(editor: Page) {
-  return editor.getByRole('button', { name: 'Player presentation', exact: true })
+  return editor.getByRole('button', { name: 'Players', exact: true })
 }
 
 async function openPresentation(editor: Page): Promise<Page> {
@@ -266,9 +266,8 @@ presentationTest('the second screen can consult published details and browse the
   await objectInspector.getByLabel('Player text', { exact: true }).fill(updatedText)
   await saveMapObject(page)
   await expect(panel.getByText(updatedText, { exact: true })).toBeVisible()
-  await editMapObject(page)
-  await selectDraftPublication(objectInspector, 'Known type')
-  await saveMapObject(page)
+  await objectInspector.getByRole('group', { name: 'Player visibility', exact: true })
+    .getByRole('button', { name: 'Set visibility to Known type', exact: true }).click()
   await expect(panel.getByText('Known type', { exact: true })).toBeVisible()
   await expect(panel.getByText(updatedText, { exact: true })).toHaveCount(0)
 

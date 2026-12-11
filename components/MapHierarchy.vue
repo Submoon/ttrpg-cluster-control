@@ -2,7 +2,6 @@
   <template v-if="store.activeView === 'cluster'">
     <div class="panel-heading flex items-center justify-between gap-[0.8rem]">
       <div>
-        <span class="section-kicker">LOCAL ARCHIVE</span>
         <h2 class="mt-[0.28rem] mb-0 text-2xl">Cluster</h2>
       </div>
       <span class="tree-count whitespace-nowrap">{{ props.workspace.cluster.systems.length }} {{ props.workspace.cluster.systems.length === 1 ? 'Zone' : 'Zones' }}</span>
@@ -207,7 +206,6 @@
   <template v-else-if="selectedSystem">
     <div class="panel-heading grid gap-2">
       <div>
-        <span class="section-kicker">LOCAL ARCHIVE</span>
         <h2 class="mt-[0.28rem] mb-0 text-2xl">Hierarchy</h2>
       </div>
       <div class="flex flex-wrap items-center gap-2">
@@ -1058,13 +1056,14 @@ function endHierarchyComposition(): void {
 .system-link small,
 .tree-copy small {
   color: var(--text-muted);
-  font: 0.58rem Consolas, monospace;
+  font-size: 0.75rem;
+  line-height: 1.4;
 }
 
 .tree-count {
   color: var(--text-muted);
   font-variant-numeric: tabular-nums;
-  font-size: 0.52rem;
+  font-size: 0.75rem;
 }
 
 .hierarchy-panel .tree-row {

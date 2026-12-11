@@ -67,6 +67,7 @@
       </WorkspaceWelcome>
       <section v-else-if="workspace" class="editor">
           <MapEditorLayout
+          :inspector-draft-name="inspectorDraftLabel"
           mode="cluster"
           :hierarchy-label="annotationMode ? 'Annotation hierarchy' : activeView === 'cluster' ? 'Jump Cluster contents' : 'Zone hierarchy'"
           :inspector-label="annotationMode ? 'Annotation inspector' : inspectorLabel"
@@ -152,6 +153,7 @@
 
           <template #map-chrome>
             <WorkspaceMapChrome
+              :player-presentation-items="playerPresentationItems"
               ref="workspaceMapChrome"
               :workspace="workspace"
               :active-view="activeView"
@@ -198,38 +200,14 @@
               @cancel-system-move="cancelSystemMovePreview"
             >
               <template #history>
-                <UTooltip text="Encounter journal">
-                  <UButton
-                    class="workspace-control workspace-map-icon-control"
-                    color="neutral"
-                    variant="outline"
-                    size="sm"
-                    aria-label="Encounter journal"
-                    aria-haspopup="dialog"
-                    :aria-expanded="encounterDialog?.kind === 'journal'"
-                    @click="encounters.open({ kind: 'journal' }, $event.currentTarget)"
-                  >
-                    <UIcon name="i-lucide-book-open" aria-hidden="true" />
-                  </UButton>
-                </UTooltip>
                 <WorkspaceHistoryControls
+                  :additional-tools="[{ label: 'Encounter journal', icon: 'i-lucide-book-open', onSelect: opener => encounters.open({ kind: 'journal' }, opener) }]"
                   v-model:open="historyOpen"
                   :status="historyStatus"
                   :entries="historyEntries"
                   :error="historyTraversalError"
                   @undo="undoWorkspace"
                   @redo="redoWorkspace"
-                />
-              </template>
-              <template #presentation>
-                <WorkspacePlayerPresentationControls
-                  :active="playerPresentationActive"
-                  :starting="playerPresentationStarting"
-                  :target-kind="playerPresentationTarget?.kind ?? null"
-                  @start="startPlayerPresentation"
-                  @frame-element="showPlayerPresentationTarget()"
-                  @open-object="showPlayerPresentationTarget(true)"
-                  @frame-view="framePlayerPresentationView"
                 />
               </template>
             </WorkspaceMapChrome>
@@ -339,6 +317,7 @@
 
           <template #dock>
             <WorkspaceDock
+              :empty-map="workspace?.cluster.systems.every(system => system.objects.length === 0) && Object.values(workspace?.cluster.routeContents ?? {}).every(contents => contents.objects.length === 0)"
               ref="workspaceDockRef"
               v-model:add-open="creationChooserOpen"
               :creation-session="creationSession"
@@ -654,6 +633,9 @@
               data-map-obstruction
             >
               <WorkspaceFeedback
+                :inspector-draft-name="!inspectorPanelVisible ? inspectorDraftLabel : ''"
+                :show-saved="true"
+                @resume-inspector-draft="requestPanel('inspector')"
                 :active="!compactPanelOpen"
                 :has-chart-name-draft="hasChartNameDraft"
                 :has-uncommitted-names="hasUncommittedNames"
@@ -1025,10 +1007,10 @@ import CatalogueTransferDialog from './CatalogueTransferDialog.vue'
 import WorkspaceImportReview from './WorkspaceImportReview.vue'
 import WorkspaceRestoreReview from './WorkspaceRestoreReview.vue'
 import WorkspaceFeedback from './WorkspaceFeedback.vue'
+import { playerPresentationMenuItems } from './workspace-map-files/player-presentation-menu'
 import WorkspaceHeader from './WorkspaceHeader.vue'
 import PlayerViewPreviewDialog from './PlayerViewPreviewDialog.vue'
 import WorkspaceMapChrome from './WorkspaceMapChrome.vue'
-import WorkspacePlayerPresentationControls from './WorkspacePlayerPresentationControls.vue'
 import { usePlayerPresentation } from '../composables/usePlayerPresentation'
 import DropboxRestoreDialog from './DropboxRestoreDialog.vue'
 import GoogleDriveBackupButton from './GoogleDriveBackupButton.vue'
@@ -1667,6 +1649,13 @@ const {
   showTarget: showPlayerPresentationTarget,
   showView: showPlayerPresentationView,
 } = usePlayerPresentation(workspace, inspectedTarget, () => playerPresentationUrl)
+const playerPresentationItems = computed(() => playerPresentationMenuItems({
+  active: playerPresentationActive.value, starting: playerPresentationStarting.value,
+  targetKind: playerPresentationTarget.value?.kind ?? null,
+}, {
+  start: startPlayerPresentation, closeMenu: closePlayerPresentationMenu, frameView: framePlayerPresentationView,
+  frameElement: () => showPlayerPresentationTarget(), openObject: () => showPlayerPresentationTarget(true),
+}))
 watch(playerPresentationError, description => {
   if (description) toast.add({ title: 'Unable to start player presentation', description, color: 'error' })
 })
@@ -1758,6 +1747,12 @@ const {
   routeSession, hasModifiedRouteSession, offerRouteSystems, chooseRouteSystem, chooseRoutePoint, updateRouteInput, reverseRouteEndpoints,
   applyRouteSession, discardRouteSession, cancelRouteCreation,
 } = inspector
+const inspectorDraftLabel = computed(() => {
+  if (!hasModifiedEntitySession.value) return ''
+  if (routeObjectSession.value) return routeObjectSession.value.draft.name.trim() || inspectorSelectedObject.value?.name || 'Object'
+  const session = entitySession.value
+  return session?.kind === 'object' ? session.draft.name.trim() || inspectorSelectedObject.value?.name || 'Object' : session?.kind === 'orbit' ? 'Orbit' : ''
+})
 const inspectorMode = computed(() => {
   // An admitted route creation session owns the form while retaining the previous inspected target.
   if (activeView.value === 'cluster' && routeSession.value?.routeId === null) return 'cluster'
@@ -2022,6 +2017,10 @@ function blockedEntityCommandMessage(command: EntityCommand): string {
 }
 
 const headerFilesOpen = ref(false)
+watch(headerFilesOpen, open => {
+  // A newly opened Players/Files menu owns focus over a delayed Search camera reveal.
+  if (open) search.cancelPendingReveal()
+}, { flush: 'sync' })
 const recoveryDetailsOpen = ref(false)
 const workspaceFeedbackRef = ref<HTMLElement | null>(null)
 const objectPaletteActiveFamily = ref<ObjectFamily>('CelestialBody')
@@ -2106,7 +2105,18 @@ const clusterAddPresentation = computed(() => orbitAddArmed.value
       }
     : null)
 const clusterMovePresentation = computed(() => {
-  if (!clusterMoveTargeting.value || clusterAddType.value !== null) return null
+  if (activeView.value !== 'cluster' || mapMode.value !== 'move' || clusterAddType.value !== null) return null
+  const target = inspectedTarget.value
+  if (target?.kind === 'route-object') {
+    return { status: `Move ${inspectorSelectedObject.value?.name ?? 'object'} · Drag the object along its Route.`, previewing: false }
+  }
+  if (target?.kind === 'object') {
+    return { status: `Move ${inspectorSelectedObject.value?.name ?? 'object'} · Drag the object or choose Object placement.`, previewing: false }
+  }
+  if (target?.kind === 'orbit') {
+    return { status: 'Move Orbit · Drag its center or use the Orbit placement controls.', previewing: false }
+  }
+  if (!clusterMoveTargeting.value) return null
   const preview = clusterSystemMovePreview.value
   const systemName = clusterSelectedSystem.value?.name ?? 'selected Zone'
   return {
@@ -3124,6 +3134,16 @@ const cloudRestoreItems = computed<DropdownMenuItem[]>(() => {
 
   return items
 })
+
+async function closePlayerPresentationMenu(): Promise<boolean> {
+  const chrome = workspaceMapChrome.value
+  const currentWorkspace = workspace.value
+  const target = inspectedTarget.value
+  if (!chrome) return false
+  const closed = await chrome.closeMapFilesForDialog()
+  return closed && workspaceMapChrome.value === chrome
+    && workspace.value === currentWorkspace && inspectedTarget.value === target
+}
 
 async function openBackupDialog(
   dialog: Ref<boolean>,

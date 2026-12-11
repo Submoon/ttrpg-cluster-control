@@ -69,10 +69,9 @@
         {{ activeView === 'cluster' ? 'Jump Cluster' : 'Zone' }}
       </span>
       <slot name="history" />
-      <slot name="presentation" />
       <MapTypeFilters
         v-if="(activeView === 'system' && selectedSystem) || props.continuousMap"
-        :icon-only="true"
+        :icon-only="props.isCompactViewport"
         v-model:open="typeFiltersOpen"
         :selected-types="mapCriteriaValues.types"
         :publication-modes="mapCriteriaValues.publicationModes"
@@ -89,7 +88,7 @@
       />
       <WorkspaceSearch
         ref="workspaceSearch"
-        :icon-only="true"
+        :icon-only="false"
         v-model:open="searchOpen"
         v-model:query="searchQuery"
         :results="props.searchResults"
@@ -118,6 +117,7 @@
         </template>
       </WorkspaceSearch>
       <WorkspaceMapFilesMenu
+        :player-presentation-items="props.playerPresentationItems"
         ref="mapFiles"
         v-model:open="headerMapActionsOpen"
         :workspace-id="workspace.id"
@@ -204,6 +204,7 @@ const props = withDefaults(defineProps<{
   cloudBackupItems?: readonly DropdownMenuItem[]
   cloudRestoreItems?: readonly DropdownMenuItem[]
   generatePlayerLink: () => Promise<PlayerLinkGenerationResult>
+  playerPresentationItems: DropdownMenuItem[]
   filterCriteria: WardenFilterCriteriaOwner
   isCompactViewport: boolean
   compactModalOpen?: boolean
@@ -395,7 +396,8 @@ defineExpose({ whenSearchClosingFocusSettled, mapFilesTriggerElement, closeMapFi
 .workspace-add-status {
   min-width: 0;
   color: var(--text-secondary);
-  font: 0.625rem Consolas, monospace;
+  font-size: 0.875rem;
+  line-height: 1.4;
   overflow-wrap: anywhere;
 }
 
@@ -422,17 +424,6 @@ defineExpose({ whenSearchClosingFocusSettled, mapFilesTriggerElement, closeMapFi
 
 .workspace-map-back {
   flex: 0 0 auto;
-}
-
-:global(.workspace-map-icon-control) {
-  min-width: 2.75rem;
-  min-height: 2.75rem;
-  justify-content: center;
-  padding-inline: 0.55rem;
-}
-
-:global(.workspace-map-icon-control.workspace-control) {
-  font-size: 1.125rem;
 }
 
 :global(.workspace-map-import-button) {

@@ -1,8 +1,8 @@
 <template>
   <div class="orbital-playback-controls" role="group" aria-label="Orbital animation">
     <UButton
-      color="primary"
-      variant="subtle"
+      color="neutral"
+      variant="outline"
       size="xs"
       :icon="props.playing ? 'i-lucide-pause' : 'i-lucide-play'"
       :aria-describedby="props.unavailable ? noticeId : undefined"
@@ -68,6 +68,9 @@ const noticeId = useId()
 }
 
 .orbital-playback-notice {
+  flex-basis: 100%;
+  min-width: 0;
+  overflow-wrap: anywhere;
   margin-inline: .2rem;
   color: var(--ui-text-muted);
   font-size: .75rem;

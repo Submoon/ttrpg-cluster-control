@@ -21,9 +21,11 @@ export interface OrbitContextTarget {
 export type EntityContextTarget = PublicationTarget | OrbitContextTarget | { kind: 'route'; id: string }
 
 export interface PublicationRequest {
-  targets: readonly (PublicationTarget | OrbitContextTarget)[]
+  targets: readonly PublicationChangeTarget[]
   mode: PublicationMode
 }
+
+export type PublicationChangeTarget = PublicationTarget | OrbitContextTarget | { kind: 'route-object'; id: string; routeId: string }
 
 export interface PublicationMenuRequest {
   target: EntityContextTarget

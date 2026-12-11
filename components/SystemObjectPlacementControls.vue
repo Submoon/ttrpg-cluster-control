@@ -18,12 +18,12 @@
         color="neutral"
         variant="outline"
         size="sm"
-        aria-label="Placement"
+        aria-label="Object placement"
         aria-controls="system-object-placement-form"
         :aria-expanded="open"
       >
         <UIcon name="i-lucide-crosshair" aria-hidden="true" />
-        Placement
+        Object placement
       </UButton>
       <template #content>
         <form

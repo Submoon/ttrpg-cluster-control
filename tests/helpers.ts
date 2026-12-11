@@ -841,6 +841,10 @@ export async function setHeaderMapActionsOpen(
   page: import('@playwright/test').Page,
   open: boolean,
 ): Promise<void> {
+  if (!open) {
+    const players = page.getByRole('button', { name: 'Players', exact: true })
+    if (await players.getAttribute('aria-expanded') === 'true') await players.click()
+  }
   const toggle = wardenMapFilesToggle(page)
   await expect(toggle).toBeVisible()
   const isOpen = await toggle.getAttribute('aria-expanded') === 'true'
@@ -856,6 +860,16 @@ export async function openMapFilesSection(
   section: 'Download or back up' | 'Import or restore' | 'Export an image' | 'Share with players',
   input: 'pointer' | 'keyboard' = 'pointer',
 ): Promise<Locator> {
+  if (section === 'Share with players') {
+    const players = page.getByRole('button', { name: 'Players', exact: true })
+    if (await players.getAttribute('aria-expanded') !== 'true') {
+      if (input === 'keyboard') await players.press('Enter')
+      else await players.click()
+    }
+    const menu = page.getByRole('menu', { name: 'Players', exact: true })
+    await expect(menu).toBeVisible()
+    return menu
+  }
   const toggle = wardenMapFilesToggle(page)
   if (input === 'keyboard') {
     if (await toggle.getAttribute('aria-expanded') !== 'true') await toggle.press('Enter')

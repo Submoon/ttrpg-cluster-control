@@ -12,7 +12,7 @@ Draw schematic campaign maps and choose what players can see. The **Warden** is 
 2. In the bottom dock, choose **Objects → Add → Star**. Click inside the Zone to place it, then choose **Quit Add**.
 3. Open **Hierarchy**, select your new object and choose **Edit** in **Inspect**. Change its name, then choose **Apply changes**.
 4. Save an independent backup with **Map files → Download or back up → Download private Jump Cluster JSON**. Keep this file private: it includes GM notes.
-5. Set the intended visibility in **Inspect**, then use **Map files → Share with players → Preview player view**. Check the result before choosing **Generate player link** to send a snapshot to your players.
+5. Set the intended visibility in **Inspect**, then use **Players → Preview player view**. Check the result before choosing **Generate player link** to send a snapshot to your players.
 
 Open **Help** for detailed instructions and keyboard controls. On a small screen, Help and Settings are in the workspace menu; Hierarchy and Inspect open as full-screen panels. Closing a panel preserves its draft.
 
@@ -38,9 +38,9 @@ Use **Encounter table** on Zones, objects and routes for manual choices or rando
 
 - Set Zones and objects to **Hidden**, **Unknown presence**, **Known type** or **Revealed**. A Zone must be Revealed before its objects appear; each object then follows its own visibility. Route objects can appear independently of a private route. Required hidden Orbit hosts can appear anonymously, and shared routes can expose unknown destination positions.
 - Only Revealed objects publish **Player text** and permitted field values. **GM notes** stay private. In **Settings → Fields**, choose **Share with players** for a definition; an object can also hide an individual value.
-- Use **Prepared discoveries** under **Map files → Share with players** to manage planned visibility changes. Add a change from a Zone, object or route's visibility menu, choose **Review player result**, then **Apply discovery** when ready.
+- Use **Players → Prepared discoveries** to manage planned visibility changes. Add a change from a Zone, object or route's visibility menu, choose **Review player result**, then **Apply discovery** when ready.
 - **Preview player view** checks committed public content. **Generate player link** creates an immutable snapshot. Anyone holding it can read and copy it; later edits need a new link. There is no server-side revocation or live synchronization of these links.
-- **Player presentation → Start presentation** opens a separate window for the current public map. It updates with applied player-visible changes; use its framing commands to direct the view. This is separate from sharing a snapshot link.
+- **Players → Start presentation** opens a separate window for the current public map. It updates with applied player-visible changes; use its framing commands to direct the view. This is separate from sharing a snapshot link.
 
 Player links contain compressed public data in the URL fragment. They need the hosted app and are limited to 8,192 UTF-8 bytes; some messengers accept less. If a link is too large or compression is unavailable, use **Export player JSON** and **Open player reader**, or visit [`/player`](https://ttrpg-cluster-control.vercel.app/player). A file must be reopened after reload; a link reloads its snapshot. Player JSON cannot restore an editable Warden map.
 

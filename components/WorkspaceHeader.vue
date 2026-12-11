@@ -18,11 +18,10 @@
 
       <template #default>
         <section
-          v-if="workspace && !compactEditorHeader"
+          v-if="workspace"
           class="workspace-header-cluster"
           aria-label="Current Jump Cluster"
         >
-          <span class="workspace-header-eyebrow">Current Jump Cluster</span>
           <h1 :aria-labelledby="workspaceHeadingLabelId">
             <UPopover
               v-model:open="workspaceNameDisclosureOpen"
@@ -424,12 +423,18 @@ watch(() => workspace.value?.cluster.id, () => {
   }
 
   :global(.workspace-header-compact-editor [data-slot="center"]) {
-    display: none;
+    display: flex;
+    order: 0;
+    flex: 1 1 0;
   }
 
   :global(.workspace-header-compact-editor [data-slot="left"]) {
-    flex: 1 1 auto;
+    flex: 0 0 auto;
   }
+
+  .workspace-header-compact-editor .workspace-header-wordmark { display: none; }
+  .workspace-header-compact-editor .workspace-header-cluster h1 { max-width: 100%; }
+  .workspace-header-compact-editor .workspace-header-cluster { width: 100%; }
 
   :global(.workspace-header-compact-editor [data-slot="right"]) {
     flex: 0 0 auto;

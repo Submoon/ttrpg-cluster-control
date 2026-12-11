@@ -2,6 +2,8 @@
 
 Read this for editor UI changes and their review. The accepted product scope lives in the effort specification; this reference explains boundaries and judgement calls that are easy to miss across components.
 
+Read the [shared design system](../../DESIGN.md) before visual edits. Use the existing Nuxt UI theme and shared control rules; do not introduce a local button treatment for an equivalent action.
+
 ## Navigation
 
 | Concern | Start here |

@@ -1,4 +1,4 @@
-import { computed, onBeforeUnmount, ref, shallowRef, watch, type Ref } from 'vue'
+import { computed, nextTick, onBeforeUnmount, ref, shallowRef, watch, type Ref } from 'vue'
 import type { LocalWorkspace } from '../../domain/workspace'
 import type { EntityInspectorSession, MapHistoryTarget, MapNavigationHandle, MapVisitMemory, MapVisitSelection, OrbitPlacementPreview, SearchContextChangeLease, SearchContextChangeOutcome, SystemMapHandle } from './types'
 import type { useEditorUiStore } from '../../stores/editor-ui'
@@ -199,6 +199,15 @@ export function useEditorMapControls(
   function revealHistoryTarget(target: MapHistoryTarget): boolean {
     return activeMapHandle()?.revealHistoryTarget?.(target) ?? false
   }
+  /** Reveal an accepted creation after the renderer receives it, without changing selection or panels. */
+  async function revealCreatedTarget(target: MapHistoryTarget): Promise<void> {
+    const map = activeMapHandle()
+    const currentWorkspace = workspace.value
+    const mapKey = activeMapKey.value
+    await nextTick()
+    if (map !== activeMapHandle() || workspace.value !== currentWorkspace || activeMapKey.value !== mapKey) return
+    map?.revealHistoryTarget?.(target)
+  }
   function focusActiveMap(): void { activeMapHandle()?.focusMap?.() }
 
   function pruneVisits(normalizeSelection: (key: string, selection: MapVisitSelection) => MapVisitSelection): void {
@@ -241,6 +250,7 @@ export function useEditorMapControls(
     zoomActiveMap,
     panActiveMap,
     revealHistoryTarget,
+    revealCreatedTarget,
     focusActiveMap,
   }
 }

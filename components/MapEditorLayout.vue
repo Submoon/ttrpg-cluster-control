@@ -48,11 +48,12 @@
             icon="i-lucide-panel-right"
             trailing-icon="i-lucide-chevron-left"
             aria-label="Inspect"
+            :aria-description="props.inspectorDraftName ? `Editing ${props.inspectorDraftName}, changes not applied` : undefined"
             aria-controls="workspace-inspector-panel"
             :aria-expanded="props.inspectorVisible"
             data-map-obstruction
             @click="openPanel('inspector')"
-          >Inspect</UButton>
+          >Inspect<span v-if="props.inspectorDraftName" aria-hidden="true"> · Draft</span></UButton>
           <div ref="bottomControlsRegion" class="workspace-bottom-controls" :inert="props.compactModalOpen || undefined">
             <div class="workspace-feedback-region">
               <slot name="feedback" />
@@ -122,6 +123,7 @@ const props = withDefaults(defineProps<{
   overlayOpen: boolean
   isCompactViewport: boolean
   routeSessionActive?: boolean
+  inspectorDraftName?: string
 }>(), {
   routeSessionActive: false,
 })

@@ -76,23 +76,20 @@ test('a Warden prepares a Zone encounter and consults a session-only journal', a
   await expect(page.locator('html')).toHaveAttribute('data-encounter-journal-flash', 'absent')
   await expect(encounterAction).toBeFocused()
 
-  const encounterJournalAction = page.getByRole('button', { name: 'Encounter journal', exact: true })
-  const historyAction = page.getByRole('button', { name: 'History', exact: true })
-  const buttonFrame = (button: HTMLElement) => {
-    const { width, height, borderWidth, borderRadius } = getComputedStyle(button)
-    return { width, height, borderWidth, borderRadius }
-  }
-  expect(await encounterJournalAction.evaluate(buttonFrame)).toEqual(await historyAction.evaluate(buttonFrame))
+  await page.getByRole('button', { name: 'More tools', exact: true }).click()
+  const encounterJournalAction = page.getByRole('menuitem', { name: 'Encounter journal', exact: true })
   await encounterJournalAction.click()
   const journal = page.getByRole('dialog', { name: 'Encounter journal', exact: true })
   await expect(journal).toContainText('Quiet arrival')
   await expect(journal).toContainText('Random draw')
   await expect(journal).toContainText('Manual choice')
   await journal.getByRole('button', { name: 'Close', exact: true }).click()
+  await expect(page.getByRole('button', { name: 'More tools', exact: true })).toBeFocused()
   await waitForWorkspaceSaved(page)
   await page.reload()
   await expect(wardenMap(page)).toBeVisible()
-  await page.getByRole('button', { name: 'Encounter journal', exact: true }).click()
+  await page.getByRole('button', { name: 'More tools', exact: true }).click()
+  await page.getByRole('menuitem', { name: 'Encounter journal', exact: true }).click()
   await expect(journal).toContainText('No encounters recorded in this session.')
   await journal.getByRole('button', { name: 'Close', exact: true }).click()
   const map = wardenMap(page)

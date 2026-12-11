@@ -207,6 +207,8 @@ test('continuous routes support clipped selection, guarded inspection and author
   await expect(objectInspector.getByText(/25\.125%/)).toBeVisible()
 
   await hideWorkspaceInspector(page)
+  await setWorkspaceMapMode(page, 'Move')
+  await expect(page.getByRole('status').filter({ hasText: 'Move New hazard 1 · Drag the object along its Route.' })).toBeVisible()
   const arrivalAim = await exit.locator('.cluster-route-line').evaluate(path => {
     if (!(path instanceof SVGPathElement)) throw new Error('The route needs a painted cubic.')
     const transform = path.getScreenCTM()!

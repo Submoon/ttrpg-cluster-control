@@ -30,13 +30,15 @@ test('a retained chart draft becomes one action that can be undone and redone', 
   await waitForWorkspaceSaved(page)
   await expect(system).toHaveAccessibleName('Select Vesper')
 
-  const history = page.getByRole('button', { name: 'History', exact: true })
+  const tools = page.getByRole('button', { name: 'More tools', exact: true })
+  await tools.click()
+  const history = page.getByRole('menuitem', { name: 'History', exact: true })
   await history.click()
   const dialog = page.getByRole('dialog', { name: 'History', exact: true })
   await expect(dialog.getByRole('list', { name: 'Retained actions in chronological order' })).toContainText('Available through Redo')
   await expect(dialog.getByRole('status', { name: 'Current history position' })).toBeVisible()
   await page.keyboard.press('Escape')
-  await expect(history).toBeFocused()
+  await expect(tools).toBeFocused()
 
   await page.getByRole('button', { name: /^Redo(?:\b|:)/ }).click()
   await waitForWorkspaceSaved(page)
