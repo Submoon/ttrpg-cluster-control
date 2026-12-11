@@ -77,6 +77,7 @@ test('a Jump Point can target the intended Station when two Stations share a nam
   await saveMapObject(page)
   await waitForWorkspaceSaved(page)
 
+  await expect(page.getByRole('button', { name: 'Edit map object', exact: true })).toBeFocused()
   await expect(page.getByText(/Relay.*X 75\s*%/)).toBeVisible()
   const saved = await downloadJson(page, 'Export Jump Cluster JSON')
   const savedPoint = saved.cluster?.systems[0]?.objects.find(object => object.id === point.id)

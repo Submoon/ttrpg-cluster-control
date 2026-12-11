@@ -327,7 +327,7 @@ const orbitSession = computed(() => {
 })
 const formId = computed(() => `orbit-inspector-form-${selectedOrbit.value?.id ?? 'current'}`)
 const orbitDraft = computed<OrbitDraft>(() => orbitSession.value?.draft ?? readOrbitValues(selectedOrbit.value))
-useInspectorEditFocus(() => !!orbitSession.value, () => controlId('horizontalRadius'))
+const rememberCompletionFocus = useInspectorEditFocus(() => !!orbitSession.value, () => props.saving, () => controlId('horizontalRadius'))
 const changedFieldCount = computed(() => orbitSession.value
   ? inspectorDraftChangeCount(orbitSession.value.draft, orbitSession.value.initial.values) : 0)
 const unoccupiedCenterValue = '__unoccupied_orbit_center__'
@@ -458,7 +458,9 @@ function focusSummary(): void {
 
 function applyOrbitSession(): void {
   const session = orbitSession.value
-  if (session) emit('apply-entity-session', session.id)
+  if (!session) return
+  rememberCompletionFocus()
+  emit('apply-entity-session', session.id)
 }
 
 function discardOrbitSession(): void {

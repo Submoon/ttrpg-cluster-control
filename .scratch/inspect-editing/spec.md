@@ -1,6 +1,6 @@
 ---
 title: Readable Inspector and explicit editing
-status: in-progress
+status: implemented
 ---
 
 # Accepted Inspector proposal
@@ -33,3 +33,9 @@ Source: the user's approval of the interactive Inspector proposal, 11 December 2
 ## Verification
 
 Use the maintained public editor journeys for consultation/edit, hidden drafts, validation and placement. Run focused files/typechecking during implementation, full suite once on the final candidate, independent Standards/Spec code review, and an Impeccable rendered finish review. Preserve existing source and UI conventions.
+
+## Review outcome
+
+The independent Impeccable finish review accepted the rendered record and editing layout after enlarging touch targets. Edge touch emulation at 320px verified Edit, Close, visibility, Apply and Discard at 44px or larger. Standards and Spec review identified ambiguous Station names in consultation, a missing accessible placement description, obsolete props and keyboard focus loss. The corrected browser journeys distinguish saved Stations, preserve drafts and validate focus after a real write; an additional delayed IndexedDB check held the write open until Edit was visibly disabled, released it, and verified keyboard focus returned to Edit.
+
+The [lower dock and Add proposal](dock-add.md) is a separate design recommendation, not an implemented behavior change.

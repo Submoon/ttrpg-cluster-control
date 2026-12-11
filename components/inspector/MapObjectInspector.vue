@@ -604,7 +604,7 @@ function openFieldSection(key: string): void {
   if (key.startsWith('native:') || key.startsWith('custom:') || key.startsWith('playerFieldMask:') || key.startsWith('markerColor')) propertiesOpen.value = true
 }
 watch(errorEntries, entries => entries.forEach(([key]) => openFieldSection(key)))
-useInspectorEditFocus(() => !!objectSession.value, () => controlId(selectedObject.value?.family === 'Other' ? 'subtype' : 'name'))
+const rememberCompletionFocus = useInspectorEditFocus(() => !!objectSession.value, () => props.saving, () => controlId(selectedObject.value?.family === 'Other' ? 'subtype' : 'name'))
 
 function focusSummary(): void {
   const summary = document.getElementById('object-inspector-validation-summary')
@@ -711,7 +711,9 @@ function decodeSelectValue(key: string, options: StoredSelectOption[], encodedVa
 
 function applyObjectSession(): void {
   const session = objectSession.value
-  if (session) emit('apply-entity-session', session.id)
+  if (!session) return
+  rememberCompletionFocus()
+  emit('apply-entity-session', session.id)
 }
 
 function discardObjectSession(): void {
