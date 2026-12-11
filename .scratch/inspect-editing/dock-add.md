@@ -1,12 +1,12 @@
-# Lower dock and Add: interaction proposal
+# Lower dock and Add
 
-Status: proposed, not implemented. Audience: a Warden placing several map items while preparing a session. The map should receive a placement gesture only when the Warden has already chosen a tool and can see its effect.
+Implemented on `codex/add-menu-placement` against `origin/main` at `933469aa`. A Warden can place several map items while preparing a session. The map receives a placement gesture after the Warden chooses a tool.
 
 ## Why this matters
 
-The two-column catalogue already separates object categories from types, with Orbit and cluster commands alongside. Keep this structure. The ambiguity is in WorkspaceDock: the same Add control represents an open catalogue and an active placement tool. Its current outside-gesture handler also consumes clicks on other dock tools. That protects the map from accidental placement but makes an intentional switch to Move or Quit Add take two clicks. Keyboard reopening currently targets the first available type, even if a different type is active.
+The dock shows the active placement tool by name. Reopening its catalogue restores the active choice. Clicking another dock control takes effect immediately, while clicking the map with the catalogue open dismisses it without placing an item.
 
-## Recommended behavior
+## Interaction
 
 | Situation | What the Warden sees and does | Result |
 | --- | --- | --- |

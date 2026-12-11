@@ -350,7 +350,8 @@
               @begin-orbit-center-move="beginOrbitCenterMapMove"
               @confirm-orbit-center-move="confirmOrbitCenterMove"
               @cancel-orbit-center-move="cancelOrbitCenterMove"
-              @keyboard-add-escape="restoreMapFocusAfterKeyboardAdd"
+              @keyboard-add-choice="keyboardAddOriginMapKey = activeMapKey"
+              @focus-placement-map="restoreMapFocusAfterKeyboardAdd"
               @quit-add="quitSystemAdd"
             >
               <template #add="{ close }">
@@ -371,6 +372,7 @@
                 <template v-else>
                 <ObjectPalette
                   v-model:active-family="objectPaletteActiveFamily"
+                  :active-type="creationSession?.type.kind === 'object' ? creationSession.type.subtype : continuousObjectAddType"
                   :saving="saveState === 'saving'"
                   @add-object="chooseObjectCreationType"
                   @add-orbit="chooseOrbitCreationType"

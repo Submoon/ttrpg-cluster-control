@@ -234,4 +234,12 @@ preparedCampaignTest('compact map controls stay reachable with reduced motion @u
   for (const name of ['Add to map', 'Zoom in', 'Fit map']) {
     await expect(page.getByRole('button', { name, exact: true })).toBeInViewport({ ratio: 1 })
   }
+  await page.getByRole('button', { name: 'Add to map', exact: true }).click()
+  const catalogue = page.getByRole('region', { name: 'Object palette' })
+  await expect(catalogue.getByText('Choose a type, then place it by clicking in a Zone or on a Route.')).toBeInViewport({ ratio: 1 })
+  const installations = catalogue.getByRole('button', { name: 'Installations', exact: true })
+  await installations.click()
+  await expect(catalogue.getByRole('button', { name: 'Add Station', exact: true })).toBeFocused()
+  await catalogue.getByRole('button', { name: 'Categories', exact: true }).click()
+  await expect(installations).toBeFocused()
 })

@@ -285,7 +285,7 @@ test('touch takeover cancels Move previews, resumes Add Orbit after pinch, and p
   try {
     await test.step('Add Orbit resumes around the same host after pinch only after fresh movement', async () => {
       await centerWorkspaceSelection(page)
-      const quitAdd = page.getByRole('button', { name: 'Quit Add and return to Select' })
+      const quitAdd = page.getByRole('button', { name: 'Done, return to Select' })
       const rings = map.locator(`.continuous-warden-orbit-target[data-system-id="${systemId}"]`)
       const preview = map.locator('.orbit-creation-preview-ring')
       const zoomOutput = workspaceZoomOutput(page)

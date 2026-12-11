@@ -87,7 +87,7 @@
               <h4 class="m-0 text-sm font-medium">Create and edit</h4>
               <ul class="m-0 grid list-disc gap-1.5 pl-5">
                 <li>Choose <strong>Add → Add Zone</strong> and click clear Cluster space outside existing Zone frames and names. New Zones start as <strong>Revealed</strong>.</li>
-                <li>Choose <strong>Add</strong> and an object type, then click in a Zone, on an Orbit, or on a Jump Route. Choose an owning Zone if asked. Add mode stays active until you choose <strong>Quit Add</strong>. New objects start at <strong>Known type</strong>.</li>
+                <li>Choose <strong>Add</strong> and an object type, then click in a Zone, on an Orbit, or on a Jump Route. Choose an owning Zone if asked. Add mode stays active until you choose <strong>Done</strong>. New objects start at <strong>Known type</strong>.</li>
                 <li>Choose <strong>Add Orbit</strong>, then click an object to host it or clear space in a Zone for an unoccupied center. In Inspect, choose <strong>Edit</strong>, then <strong>Apply changes</strong> or <strong>Discard changes</strong> to complete an object edit.</li>
               </ul>
               <h4 class="m-0 text-sm font-medium">Move and resize</h4>

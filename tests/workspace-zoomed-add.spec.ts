@@ -48,7 +48,7 @@ test('zoom keeps the visibility badge close and Add accepts clear space beside a
   expect(Math.abs(zoomedOffset.y - initialOffset.y)).toBeLessThan(1)
 
   await (await selectCatalogueObjectButton(page, 'planet')).click()
-  await expect(page.getByRole('button', { name: 'Quit Add and return to Select', exact: true })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Done, return to Select', exact: true })).toBeVisible()
   const hit = await hitArea.boundingBox()
   if (!hit) throw new Error('The Primary Star must be visible when Add is armed.')
   const x = hit.x + hit.width / 2

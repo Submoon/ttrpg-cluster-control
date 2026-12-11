@@ -9,7 +9,7 @@ Draw schematic campaign maps and choose what players can see. The **Warden** is 
 ## Your first map
 
 1. Enter a **Jump Cluster** name and a **First Zone** name, then choose **Create local workspace**. The first Zone starts empty.
-2. In the bottom dock, choose **Objects → Add → Star**. Click inside the Zone to place it, then choose **Quit Add**.
+2. In the bottom dock, choose **Objects → Add → Star**. Click inside the Zone to place it, then choose **Done**.
 3. Open **Hierarchy**, select your new object and choose **Edit** in **Inspect**. Change its name, then choose **Apply changes**.
 4. Save an independent backup with **Map files → Download or back up → Download private Jump Cluster JSON**. Keep this file private: it includes GM notes.
 5. Set the intended visibility in **Inspect**, then use **Players → Preview player view**. Check the result before choosing **Generate player link** to send a snapshot to your players.

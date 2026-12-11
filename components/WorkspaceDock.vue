@@ -1,6 +1,6 @@
 <template>
   <nav class="workspace-dock" role="toolbar" aria-label="Workspace navigation">
-    <p v-if="props.emptyMap && !addActive && !annotationMode" class="workspace-first-object">
+    <p v-if="props.emptyMap && !addActive && !annotationMode && !addOpen" class="workspace-first-object">
       Start with Add, then click inside a Zone to place your first object.
     </p>
     <div class="workspace-dock-tools">
@@ -54,6 +54,7 @@
             @click="commands.map.changeMode(mode.value)"
           >
             <UIcon :name="mode.icon" aria-hidden="true" />
+            <span>{{ mode.label }}</span>
           </UButton>
         </UTooltip>
       </div>
@@ -63,7 +64,7 @@
         :modal="false"
         :content="{
           side: 'top',
-          align: 'start',
+          align: 'center',
           sideOffset: 8,
           collisionPadding: 12,
           avoidCollisions: true,
@@ -74,7 +75,7 @@
         :ui="{ content: annotationMode ? 'workspace-add-popover-content' : 'workspace-add-popover-content workspace-add-catalogue-popover-content' }"
       >
         <UTooltip
-          :text="annotationMode ? 'Add an annotation' : 'Add to map'"
+          :text="addLabel"
           :kbds="['a']"
           :ui="shortcutTooltipUi"
         >
@@ -83,23 +84,17 @@
             color="primary"
             :variant="addActive ? 'solid' : 'outline'"
             size="sm"
-            :aria-label="annotationMode ? 'Add annotation' : 'Add to map'"
+            :aria-label="addLabel"
             aria-controls="workspace-add-menu"
-            :aria-describedby="props.creationSession || props.clusterAddLabel
-              ? 'workspace-map-tool-shortcut-help workspace-dock-add-type'
-              : 'workspace-map-tool-shortcut-help'"
+            aria-describedby="workspace-map-tool-shortcut-help"
             aria-keyshortcuts="A"
             :aria-expanded="addOpen"
             :aria-pressed="addActive"
             ref="addTrigger"
           >
-            <UIcon name="i-lucide-plus" aria-hidden="true" />
-            <span>Add</span>
-            <span
-              v-if="props.creationSession || props.clusterAddLabel"
-              id="workspace-dock-add-type"
-              class="workspace-dock-add-type"
-            >{{ props.clusterAddLabel ?? props.creationTypeLabel }}</span>
+            <UIcon v-if="!addActive" name="i-lucide-plus" aria-hidden="true" />
+            <span class="workspace-dock-add-type">{{ addActive ? activeLabel : 'Add' }}</span>
+            <UIcon name="i-lucide-chevron-down" aria-hidden="true" />
           </UButton>
         </UTooltip>
         <template #content>
@@ -110,6 +105,7 @@
             role="group"
             :aria-label="annotationMode ? 'Add annotation' : 'Add to map'"
             :data-map-obstruction="addOpen ? '' : undefined"
+            @click.capture="recordChooserActivation"
           >
             <slot name="add" :close="closeAdd" />
           </div>
@@ -123,9 +119,9 @@
         color="neutral"
         variant="outline"
         size="sm"
-        aria-label="Quit Add and return to Select"
+        aria-label="Done, return to Select"
         @click="emit('quit-add')"
-      >Quit Add</UButton>
+      >Done</UButton>
 
       <SystemCreationControls
         :session="props.creationSession"
@@ -259,7 +255,8 @@ const emit = defineEmits<{
   'begin-orbit-center-move': []
   'confirm-orbit-center-move': [token: number]
   'cancel-orbit-center-move': [],
-  'keyboard-add-escape': []
+  'keyboard-add-choice': []
+  'focus-placement-map': []
 }>()
 
 const store = useEditorUiStore()
@@ -276,11 +273,14 @@ const shortcutTooltipUi = {
   kbds: 'inline-flex',
 }
 const addActive = computed(() => !!(props.creationSession || props.clusterAddLabel))
+const activeLabel = computed(() => props.clusterAddLabel ?? props.creationTypeLabel)
+const addLabel = computed(() => addActive.value ? `Change type: ${activeLabel.value}` : annotationMode.value ? 'Add annotation' : 'Add to map')
 const addOpen = defineModel<boolean>('addOpen', { default: false })
 const addTrigger = ref<ComponentPublicInstance | null>(null)
 const quitAddTrigger = ref<ComponentPublicInstance | null>(null)
 const addMenu = ref<HTMLElement | null>(null)
 let keyboardOpenedAddChooser = false
+let keyboardActivatedChoice = false
 let returnFocusToMapAfterClose = false
 
 watch(addActive, async (active, wasActive) => {
@@ -327,6 +327,13 @@ function isInsideAddUi(event: Event): boolean {
   return eventIsWithin(event, addTriggerElement()) || eventIsWithin(event, addMenu.value)
 }
 
+// Only canvas gestures need swallowing; an explicit command should work on its first click.
+function dismissOverMap(event: Event): boolean {
+  if (event.composedPath().some(node => node instanceof Element && node.classList.contains('workspace-canvas'))) return true
+  closeAdd()
+  return false
+}
+
 function consumeOutsideEvent(event: Event): void {
   if (event.cancelable) event.preventDefault()
   event.stopImmediatePropagation()
@@ -349,6 +356,7 @@ function dismissAddForPointerDown(event: PointerEvent): void {
   if (!addOpen.value || !event.isPrimary || event.button < 0
     || isInsideHigherModal() || isInsideAddUi(event)) return
 
+  if (!dismissOverMap(event)) return
   dismissedAddSequence = {
     pointerId: event.pointerId,
     pointerType: event.pointerType,
@@ -378,6 +386,7 @@ function dismissAddForTouchStart(event: TouchEvent): void {
   }
 
   if (!addOpen.value || isInsideHigherModal() || isInsideAddUi(event)) return
+  if (!dismissOverMap(event)) return
   dismissedAddSequence = {
     pointerId: null,
     pointerType: 'touch',
@@ -465,8 +474,24 @@ function consumeChooserEscape(event: KeyboardEvent): void {
   event.preventDefault()
   event.stopPropagation()
   returnFocusToMapAfterClose = keyboardOpenedAddChooser
+  keyboardActivatedChoice = false
   closeAdd()
 }
+
+function recordChooserActivation(event: MouseEvent): void {
+  const button = event.target instanceof Element ? event.target.closest('button') : null
+  keyboardActivatedChoice = event.detail === 0 && !!button
+    && !button.matches('.object-palette-category-button, .object-catalogue-back')
+  if (keyboardActivatedChoice) emit('keyboard-add-choice')
+}
+
+watch(addOpen, open => {
+  if (!open && (keyboardOpenedAddChooser || keyboardActivatedChoice)) {
+    returnFocusToMapAfterClose = !!addMenu.value?.contains(document.activeElement) && !isInsideHigherModal()
+    keyboardOpenedAddChooser = false
+  }
+  keyboardActivatedChoice = false
+}, { flush: 'sync' })
 
 function restoreMapFocusAfterKeyboardAdd(event: Event): void {
   if (!returnFocusToMapAfterClose) return
@@ -477,13 +502,22 @@ function restoreMapFocusAfterKeyboardAdd(event: Event): void {
     || addMenu.value?.contains(activeElement) === true
   event.preventDefault()
   if (addOpen.value || !focusStillBelongsToChooser || !document.hasFocus()) return
-  emit('keyboard-add-escape')
+  emit('focus-placement-map')
+}
+
+function preferredChoice() {
+  const buttons = Array.from(addMenu.value?.querySelectorAll<HTMLButtonElement>('button:not(:disabled)') ?? [])
+    .filter(button => button.getClientRects().length > 0)
+  return buttons.find(button => button.matches('.object-catalogue-type[aria-pressed="true"]'))
+    ?? buttons.find(button => addActive.value && button.textContent?.trim().toLowerCase() === `add ${activeLabel.value}`.toLowerCase())
+    ?? buttons.find(button => button.matches('.object-catalogue-type'))
+    ?? buttons.find(button => button.matches('.object-palette-category-button[aria-pressed="true"]'))
+    ?? buttons[0]
 }
 
 function focusFirstAddChoice(event: Event): void {
-  if (!keyboardOpenedAddChooser || !addOpen.value || !addMenu.value) return
-  const firstChoice = addMenu.value.querySelector<HTMLElement>('.object-palette-items button:not(:disabled)')
-    ?? addMenu.value.querySelector<HTMLElement>('button:not(:disabled)')
+  if (!addOpen.value || !addMenu.value) return
+  const firstChoice = preferredChoice()
   if (!firstChoice) return
   event.preventDefault()
   firstChoice.focus({ preventScroll: true })
@@ -499,8 +533,7 @@ function openAddChooserFromKeyboard(): void {
     const activeElement = document.activeElement
     const focusStillBelongsToMapOrChooser = activeElement === focusOwner || addMenu.value.contains(activeElement)
     if (!focusStillBelongsToMapOrChooser) return
-    const firstChoice = addMenu.value.querySelector<HTMLElement>('.object-palette-items button:not(:disabled)')
-      ?? addMenu.value.querySelector<HTMLElement>('button:not(:disabled)')
+    const firstChoice = preferredChoice()
     firstChoice?.focus({ preventScroll: true })
   })
 }
@@ -574,11 +607,9 @@ defineExpose({ openAddChooserFromKeyboard })
 }
 
 @media (max-width: 480px) {
-  .workspace-dock-add-type {
-    max-width: 7ch;
-    overflow: hidden;
-    text-overflow: ellipsis;
-  }
+  .workspace-dock-mode-button:has(span:not([aria-hidden])) > [aria-hidden="true"] { display: none; }
+  .workspace-dock-tools, .workspace-dock-mode { gap: .25rem; }
+  .workspace-dock-add-type { max-width: 17ch; white-space: normal; overflow-wrap: anywhere; }
 }
 
 .workspace-add-menu {
@@ -613,8 +644,8 @@ defineExpose({ openAddChooserFromKeyboard })
 }
 
 :global(.workspace-add-catalogue-popover-content) {
-  width: min(42rem, var(--reka-popover-content-available-width, calc(100vw - 1.5rem)));
-  max-width: min(42rem, var(--reka-popover-content-available-width, calc(100vw - 1.5rem)));
+  width: min(34rem, var(--reka-popover-content-available-width, calc(100vw - 1.5rem)));
+  max-width: min(34rem, var(--reka-popover-content-available-width, calc(100vw - 1.5rem)));
 }
 
 :global(.workspace-add-popover-content .object-palette-heading) {

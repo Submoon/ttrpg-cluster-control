@@ -203,7 +203,7 @@ test('standalone system review preserves an unrelated chart draft and adds an in
   await expect(placement).toBeHidden()
   await expect(page.locator('.continuous-warden-system-anchor[data-system-id]')).toHaveCount(2)
   await expect(undo).toBeEnabled()
-  await expect(page.getByRole('button', { name: 'Add to map', exact: true })).toHaveAttribute('aria-pressed', 'true')
+  await expect(page.getByRole('button', { name: /^(Add to map|Change type: .+)$/ })).toHaveAttribute('aria-pressed', 'true')
   await page.getByRole('button', { name: 'Select', exact: true }).click()
 
   await page.reload()

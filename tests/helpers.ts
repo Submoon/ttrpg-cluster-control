@@ -645,7 +645,7 @@ export async function ensureMapDragPointsReachable(
 ): Promise<void> {
   const sourceCount = await source.count()
   if (sourceCount === 0) {
-    const addToggle = page.getByRole('button', { name: 'Add to map', exact: true })
+    const addToggle = page.getByRole('button', { name: /^(Add to map|Change type: .+)$/ })
     await expect(addToggle).toBeVisible()
     if (await addToggle.getAttribute('aria-expanded') !== 'true') await addToggle.click()
     await expect(source).toBeVisible()
@@ -653,7 +653,7 @@ export async function ensureMapDragPointsReachable(
   const paletteSource = await source.getAttribute('draggable') === 'true'
   const ensureSourceVisible = async (): Promise<void> => {
     if (!paletteSource) return
-    const addToggle = page.getByRole('button', { name: 'Add to map', exact: true })
+    const addToggle = page.getByRole('button', { name: /^(Add to map|Change type: .+)$/ })
     if (await addToggle.getAttribute('aria-expanded') !== 'true') await addToggle.click()
     await expect(source).toBeVisible()
     await source.scrollIntoViewIfNeeded()
@@ -753,7 +753,7 @@ export async function dragHtmlElementToWorldPoint(
   duringDrag?: () => Promise<void>,
 ): Promise<void> {
   if (!(await source.isVisible())) {
-    await page.getByRole('button', { name: 'Add to map', exact: true }).click()
+    await page.getByRole('button', { name: /^(Add to map|Change type: .+)$/ }).click()
   }
   await source.scrollIntoViewIfNeeded()
   await map.scrollIntoViewIfNeeded()
@@ -1238,7 +1238,7 @@ export async function dockAction(
   page: import('@playwright/test').Page,
   name: string,
 ): Promise<import('@playwright/test').Locator> {
-  const toggle = page.getByRole('button', { name: 'Add to map', exact: true })
+  const toggle = page.getByRole('button', { name: /^(Add to map|Change type: .+)$/ })
   await expect(toggle).toBeVisible()
   if (await toggle.getAttribute('aria-expanded') !== 'true') await toggle.click()
   const actions = page.getByRole('group', { name: 'Add to map', exact: true })
@@ -1292,10 +1292,9 @@ export async function addClusterSystem(
 }
 
 async function dismissAddChooser(page: import('@playwright/test').Page): Promise<void> {
-  const addToggle = page.getByRole('button', { name: /^(Add to map|Add annotation)$/, includeHidden: true })
+  const addToggle = page.getByRole('button', { name: /^(Add to map|Add annotation|Change type: .+)$/, includeHidden: true })
   if (await addToggle.getAttribute('aria-expanded') === 'true') {
-    // Its outside-dismiss capture consumes the first pointer gesture on another control.
-    // Dismiss only the chooser; Add remains armed until Confirm or Quit Add.
+    // Dismiss only the chooser so placement stays active.
     await page.keyboard.press('Escape')
     await expect(addToggle).toHaveAttribute('aria-expanded', 'false')
   }
@@ -1450,7 +1449,7 @@ export async function editFieldDefinition(dialog: import('@playwright/test').Loc
 }
 
 export async function editMapObject(page: import('@playwright/test').Page): Promise<void> {
-  const addToggle = page.getByRole('button', { name: 'Add to map', exact: true, includeHidden: true })
+  const addToggle = page.getByRole('button', { name: /^(Add to map|Change type: .+)$/, includeHidden: true })
   if (await addToggle.getAttribute('aria-expanded') === 'true') {
     await addToggle.click()
     await expect(addToggle).toHaveAttribute('aria-expanded', 'false')
@@ -1753,9 +1752,8 @@ export async function selectCatalogueObjectButton(
   page: import('@playwright/test').Page,
   subtype: typeof catalogueSubtypes[number],
 ): Promise<import('@playwright/test').Locator> {
-  // The modal Add popover aria-hides its trigger while open, so keep this locator stable
-  // for the expanded-state assertion after opening it.
-  const addMenu = page.getByRole('button', { name: 'Add to map', exact: true, includeHidden: true })
+  // The same trigger names the active type once placement starts.
+  const addMenu = page.getByRole('button', { name: /^(Add to map|Change type: .+)$/, includeHidden: true })
   const palette = page.getByRole('region', { name: 'Object palette' })
   if (await addMenu.getAttribute('aria-expanded') !== 'true') {
     await addMenu.click()
@@ -1766,6 +1764,8 @@ export async function selectCatalogueObjectButton(
     .map(word => word.charAt(0).toUpperCase() + word.slice(1))
     .join(' ')
   const category = objectPaletteCategoryBySubtype[subtype]
+  const back = palette.getByRole('button', { name: 'Categories', exact: true })
+  if (await back.isVisible()) await back.click()
   await palette.getByRole('group', { name: 'Object categories' })
     .getByRole('button', { name: category, exact: true })
     .click()
@@ -1928,7 +1928,7 @@ async function defaultOrbitCreationTarget(
 
 export async function quitSystemAdd(page: import('@playwright/test').Page): Promise<void> {
   await dismissAddChooser(page)
-  const quit = workspaceNavigation(page).getByRole('button', { name: 'Quit Add and return to Select', exact: true })
+  const quit = workspaceNavigation(page).getByRole('button', { name: 'Done, return to Select', exact: true })
   await expect(quit).toBeVisible()
   await quit.click()
 }

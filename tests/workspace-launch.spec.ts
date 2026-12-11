@@ -68,9 +68,9 @@ test('placement zoom approaches new marks progressively and honors reduced motio
   await zoomOutMapToMinimum(page)
   await (await selectCatalogueObjectButton(page, 'star')).click()
   const chrome = page.getByRole('navigation', { name: 'Map context and commands' })
-  await expect(chrome.getByRole('button', { name: 'Quit Add and return to Select' })).toHaveCount(0)
-  await expect(workspaceNavigation(page).getByRole('button', { name: 'Add to map', exact: true })).toContainText('Star')
-  await expect(workspaceNavigation(page).getByRole('button', { name: 'Quit Add and return to Select' })).toBeVisible()
+  await expect(chrome.getByRole('button', { name: 'Done, return to Select' })).toHaveCount(0)
+  await expect(workspaceNavigation(page).getByRole('button', { name: 'Change type: Star', exact: true })).toContainText('Star')
+  await expect(workspaceNavigation(page).getByRole('button', { name: 'Done, return to Select' })).toBeVisible()
   await expect(page.getByRole('status', { name: 'Placement instructions' })).toHaveText('Click in a Zone or on a Route to place it.')
   const camera = wardenMap(page).locator('.cluster-map-content')
   const recordCamera = () => camera.evaluate(element => new Promise<string[]>(resolve => {
