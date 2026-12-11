@@ -46,3 +46,9 @@ Browser commands used `PLAYWRIGHT_CHANNEL=msedge` and the installed Playwright 1
 - Initial browser evidence at `test-results/playwright-1796986510907-13560-e98a9cc0/` showed that treating every editing gesture as an overlay hid the placement cursor during sizing. The cursor now follows the armed creation intent, and keyboard confirmation checks actual popup ownership. The final focused and full browser runs cover the correction.
 - The first broader touch run at `test-results/playwright-1796986727635-52952-524c940a/` reached its final single-tap expectation after successfully exercising pinch/resume. That assertion was updated to the accepted two-contact contract, with an explicit unpublished preview after the first tap.
 - A Nuxt development watcher error involving mixed BigInt/number timestamps interrupted an earlier visual capture. Production-browser qualification avoided that watcher; the final development storage check also passed. No dependency workaround was introduced.
+
+## Follow-up wording review — 2026-12-11
+
+At `eb3b4a37`, with fetched `origin/main` unchanged at `933469aa`, clarify the placement hint to “Choose a type, then place it in a Zone or a Route.” Remove the repeated selected-category heading above the type list, keeping the accessible group name. The user requested four alternative arrangements for Objects, Orbits and Cluster actions; those remain chat proposals pending selection.
+
+This copy-only follow-up passed focused ESLint, `git diff --check`, and a disposable browser check of the actual catalogue at desktop and 390px portrait widths. Screenshots are retained as `test-results/add-menu-review/revised-desktop.png` and `revised-compact.png`. No behavior tests were added and the prior full-suite results above belong to the initial implementation.

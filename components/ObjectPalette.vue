@@ -14,7 +14,6 @@
       </div>
       <div ref="typeChoices" class="object-palette-items" role="group" :aria-label="activeGroup.label">
         <p class="object-catalogue-label">Type</p>
-        <p class="object-catalogue-family">{{ activeGroup.label }}</p>
         <UButton v-for="type in activeGroup.types" :key="type.value" type="button" color="neutral" variant="outline"
           class="object-palette-button object-catalogue-type" :disabled="props.saving" :aria-label="`Add ${type.label}`"
           @click="emit('add-object', type.value)">
@@ -26,7 +25,7 @@
         </UButton>
       </div>
     </div>
-    <p class="object-catalogue-hint"><UIcon name="i-lucide-mouse-pointer-2" aria-hidden="true" /> Choose a type, then place it on the map.</p>
+    <p class="object-catalogue-hint"><UIcon name="i-lucide-mouse-pointer-2" aria-hidden="true" /> Choose a type, then place it in a Zone or a Route.</p>
   </section>
 </template>
 
@@ -85,7 +84,6 @@ function focusTypes(): void { typeChoices.value?.querySelector<HTMLButtonElement
 .object-catalogue .object-palette-category-button[aria-pressed="true"] { color: var(--accent); background: var(--accent-soft); }
 .object-catalogue .object-palette-items { display: flex; flex-direction: column; align-items: stretch; gap: 0.5rem; min-width: 0; padding: 0.75rem; }
 .object-catalogue-label { margin: 0; color: var(--text-muted); font-size: 0.7rem; letter-spacing: 0.07em; text-transform: uppercase; }
-.object-catalogue-family { margin: 0 0 0.25rem; font-size: 0.85rem; font-weight: 600; }
 .object-catalogue .object-catalogue-type { justify-content: flex-start; gap: 0.7rem; min-height: 3.5rem; padding: 0.65rem; text-align: left; white-space: normal; background: var(--panel-raised); }
 .object-catalogue .object-mark { flex: 0 0 auto; color: var(--accent); }
 .object-catalogue-type-copy { display: flex; flex-direction: column; gap: 0.15rem; min-width: 0; }
