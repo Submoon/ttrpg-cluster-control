@@ -12,6 +12,7 @@ import {
   resolveJumpClusterRestoreReview,
   saveMapObject,
   selectDraftPublication,
+  selectInspectorOption,
   setJsonFile,
   wardenMap,
   workspaceZoomControls,
@@ -266,8 +267,7 @@ presentationTest('the second screen can consult published details and browse the
   await objectInspector.getByLabel('Player text', { exact: true }).fill(updatedText)
   await saveMapObject(page)
   await expect(panel.getByText(updatedText, { exact: true })).toBeVisible()
-  await objectInspector.getByRole('group', { name: 'Player visibility', exact: true })
-    .getByRole('button', { name: 'Set visibility to Known type', exact: true }).click()
+  await selectInspectorOption(objectInspector.getByRole('combobox', { name: 'Player visibility', exact: true }), 'Known type')
   await expect(panel.getByText('Known type', { exact: true })).toBeVisible()
   await expect(panel.getByText(updatedText, { exact: true })).toHaveCount(0)
 

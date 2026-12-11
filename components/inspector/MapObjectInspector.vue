@@ -1,15 +1,18 @@
 <template>
-  <section v-if="selectedObject && presentedObject" class="entity-inspector" aria-label="Object inspector">
+  <section v-if="selectedObject && presentedObject" ref="inspectorElement" class="entity-inspector" aria-label="Object inspector">
     <header class="entity-inspector-header">
       <div class="min-w-0">
         <h2 class="object-title mt-2 mb-1 [overflow-wrap:anywhere] text-[1.45rem]">
           <span class="object-mark object-mark-large" aria-hidden="true">{{ objectMark(presentedObject) }}</span>
-          <span>{{ presentedObject.name }}</span>
+          <span>{{ selectedObject.name }}</span>
         </h2>
         <p class="entity-inspector-subtitle m-0">
-          {{ catalogueSubtypeLabel(presentedObject) }}
+          {{ catalogueSubtypeLabel(presentedObject) }} · {{ props.routeObjectContext?.summary ?? selectedSystem?.name }}
         </p>
       </div>
+      <div class="entity-inspector-header-actions">
+      <UButton v-if="!objectSession" ref="editButton" color="neutral" variant="outline" size="sm" icon="i-lucide-pencil" aria-label="Edit map object" :disabled="props.saving" @click="emit('request-object-edit')">Edit</UButton>
+      <span v-else class="text-xs text-muted">Editing</span>
       <UButton
         class="workspace-control panel-close-button shrink-0"
         color="neutral"
@@ -20,6 +23,7 @@
         aria-label="Hide inspector"
         @click="emit('hide')"
       />
+      </div>
     </header>
 
     <div class="entity-inspector-body">
@@ -28,17 +32,19 @@
           :model-value="selectedObject.publication"
           :parent-publication="selectedSystem?.publication"
           label="Player visibility"
+          labeled-select
           :focus-target-id="controlId('publication')"
           :disabled="props.saving || props.publicationBusy"
           @select="setObjectPublication"
         />
-        <p class="m-0 text-xs text-muted">Applies immediately. Unfinished edits must be applied or discarded first.</p>
+        <p class="m-0 text-xs text-muted">Changes to visibility apply immediately.</p>
         <UButton v-if="props.routeObjectContext" color="neutral" variant="outline" size="sm"
           :disabled="props.saving || props.publicationBusy"
           @click="emit('stage-route-object-discovery', $event.currentTarget)"
         >Add to discovery</UButton>
       </section>
     <form :id="formId" novalidate @submit.prevent="applyObjectSession">
+      <MapObjectReadout v-if="!objectSession" :object="selectedObject" :settings="props.workspace.objectFieldSettings" />
       <div
         v-if="summaryMessage || errorEntries.length"
         id="object-inspector-validation-summary"
@@ -64,7 +70,7 @@
         </ul>
       </div>
 
-      <section class="entity-inspector-section" aria-labelledby="object-details-heading">
+      <section v-if="objectSession" class="entity-inspector-section" aria-labelledby="object-details-heading">
         <div class="entity-inspector-section-heading">
           <div>
             <h3 id="object-details-heading">Object details</h3>
@@ -74,17 +80,6 @@
           {{ fieldError('publication') }}
         </p>
         <fieldset class="entity-inspector-fields" :disabled="!objectSession || props.saving">
-          <UFormField label="Marker color" :error="fieldError('markerColor')">
-            <MarkerColorField
-              :model-value="objectDraft.markerColor"
-              :default-color="defaultMarkerColor"
-              :trigger-id="controlId('markerColor')"
-              :hex-input-id="controlId('markerColor-hex')"
-              :error="fieldError('markerColor')"
-              :disabled="!objectSession || props.saving"
-              @update:model-value="objectDraft.markerColor = $event"
-            />
-          </UFormField>
           <UFormField v-if="selectedObject.family === 'Other'" label="Type label" :error="fieldError('subtype')">
             <UInput
               :id="controlId('subtype')"
@@ -126,11 +121,9 @@
         </fieldset>
       </section>
 
-      <section class="entity-inspector-section" aria-labelledby="object-placement-heading">
+      <InspectorDisclosure v-model:open="placementOpen" label="Location" :summary="placementSummary">
+      <section class="entity-inspector-section" aria-label="Placement and relationships">
         <div class="entity-inspector-section-heading">
-          <div>
-            <h3 id="object-placement-heading">Placement and relationships</h3>
-          </div>
           <div class="flex flex-wrap justify-end gap-2">
             <UButton
               v-if="props.systemTransferEnabled"
@@ -170,10 +163,11 @@
             </UButton>
           </div>
         </div>
-        <p v-if="props.routeObjectContext" class="entity-inspector-subtitle m-0">
-          {{ props.routeObjectContext.summary }} · {{ routePlacementSummary }}
-        </p>
-        <fieldset class="entity-inspector-fields entity-inspector-fields--paired" :disabled="!objectSession || props.saving">
+        <dl v-if="!objectSession" class="entity-inspector-facts">
+          <div v-if="selectedObject.placement.kind === 'orbit'"><dt>Playback</dt><dd>{{ selectedObject.isStatic ? 'Static' : 'Moves with its Orbit' }}</dd></div>
+          <div v-if="selectedObject.family === 'JumpPoint'"><dt>Physical Station</dt><dd>{{ physicalStations.find(station => station.id === selectedObject?.jumpStationId)?.name ?? 'Not associated' }}</dd></div>
+        </dl>
+        <fieldset v-if="objectSession" class="entity-inspector-fields entity-inspector-fields--paired" :disabled="props.saving">
           <UFormField v-if="!props.routeObjectContext" label="Placement" class="entity-inspector-full-row" :error="fieldError('placement')">
             <USelect
               :id="controlId('placement')"
@@ -212,7 +206,14 @@
           </p>
         </fieldset>
       </section>
+      </InspectorDisclosure>
 
+      <InspectorDisclosure v-if="objectSession" v-model:open="propertiesOpen" label="Properties" summary="Appearance, catalogue and custom fields">
+      <section class="entity-inspector-section">
+        <UFormField label="Marker color" :error="fieldError('markerColor')">
+          <MarkerColorField :model-value="objectDraft.markerColor" :default-color="defaultMarkerColor" :trigger-id="controlId('markerColor')" :hex-input-id="controlId('markerColor-hex')" :error="fieldError('markerColor')" :disabled="props.saving" @update:model-value="objectDraft.markerColor = $event" />
+        </UFormField>
+      </section>
       <section v-if="hasNativeFields" class="entity-inspector-section" aria-labelledby="object-native-fields-heading">
         <div class="entity-inspector-section-heading">
           <div>
@@ -325,6 +326,7 @@
         </fieldset>
       </section>
 
+      </InspectorDisclosure>
       <section class="entity-inspector-delete">
         <UButton
           class="workspace-control entity-inspector-delete-button"
@@ -345,7 +347,7 @@
     <footer class="entity-inspector-footer">
       <div class="entity-inspector-footer-status">
         <span class="entity-inspector-draft-status" role="status" aria-live="polite">
-          {{ objectSession ? (props.hasModifiedEntitySession ? 'Unapplied changes' : 'No unapplied changes') : 'Object details' }}
+          {{ objectSession ? (changedFieldCount ? `${changedFieldCount} changed ${changedFieldCount === 1 ? 'field' : 'fields'}` : 'No unapplied changes') : 'Object details' }}
         </span>
         <UButton
           v-if="errorEntries.length || summaryMessage"
@@ -374,25 +376,12 @@
       <div class="entity-inspector-footer-actions" :class="{ 'entity-inspector-footer-actions--editing': objectSession }">
         <slot v-if="!objectSession" name="before-edit" />
         <UButton
-          v-if="!objectSession"
-          class="workspace-control"
-          color="primary"
-          size="sm"
-          type="button"
-          aria-label="Edit map object"
-          :disabled="props.saving"
-          @click="emit('request-object-edit')"
-        >
-          Edit
-        </UButton>
-        <UButton
-          v-else
+          v-if="objectSession"
           class="workspace-control"
           color="primary"
           type="submit"
           :form="formId"
-          :disabled="props.saving"
-          @click="applyObjectSession"
+          :disabled="props.saving || !changedFieldCount"
         >
           <span>Apply changes</span><span class="sr-only">Save map object</span>
         </UButton>
@@ -413,7 +402,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, nextTick, watch } from 'vue'
+import { computed, nextTick, ref, watch, type ComponentPublicInstance } from 'vue'
 import {
   canPlaceObjectInOrbit,
   isCustomFieldApplicableToObject,
@@ -434,6 +423,9 @@ import { objectMark } from '../../utils/catalogue-marks'
 import { useEditorCommands } from '../../composables/editor-workflows/editor-command-context'
 import MarkerColorField from './MarkerColorField.vue'
 import WorkspaceFeedback from '../WorkspaceFeedback.vue'
+import InspectorDisclosure from './InspectorDisclosure.vue'
+import MapObjectReadout from './MapObjectReadout.vue'
+import { inspectorDraftChangeCount } from '../../utils/inspector-draft-changes'
 
 const props = defineProps<{
   workspace: LocalWorkspace
@@ -444,6 +436,7 @@ const props = defineProps<{
   focusRequest: ObjectInspectorFocusRequest | null
   focusEnabled: boolean
   session: Pick<Extract<EntityInspectorSession, { kind: 'object' }>, 'kind' | 'id' | 'targetId' | 'draft' | 'error' | 'errors'> | null
+  baseline?: ObjectDraft
   hasModifiedEntitySession: boolean
   saving: boolean
   editorError: string
@@ -483,6 +476,10 @@ const defaultMarkerColor = computed(() => colorMode.value === 'dark' ? '#e8eee7'
 const selectedObject = computed(() => props.selectedObject)
 const presentedObject = computed(() => props.draftObject ?? props.selectedObject)
 const selectedSystem = computed(() => props.selectedSystem)
+const inspectorElement = ref<HTMLElement | null>(null)
+const editButton = ref<ComponentPublicInstance | null>(null)
+const propertiesOpen = ref(false)
+const placementOpen = ref(false)
 function requestSystemTransfer(): void {
   const system = selectedSystem.value
   const object = selectedObject.value
@@ -496,6 +493,7 @@ const objectSession = computed(() => {
 })
 const objectDraft = computed<ObjectDraft>(() => objectSession.value?.draft
   ?? objectDraftValuesFor(selectedObject.value, props.workspace.objectFieldSettings))
+const changedFieldCount = computed(() => props.baseline ? inspectorDraftChangeCount(objectDraft.value, props.baseline) : 0)
 const nativeFieldIds = nativePlayerFieldIds
 const unsetSelectValue = '__entity_inspector_unset__'
 const selectValuePrefix = '__entity_inspector_option__:'
@@ -541,6 +539,11 @@ const placementItems = computed(() => [
     value: `orbit:${orbit.id}`,
   })),
 ])
+const placementSummary = computed(() => {
+  if (props.routeObjectContext) return `${props.routeObjectContext.summary} · ${routePlacementSummary.value}`
+  const placement = placementItems.value.find(item => item.value === objectDraft.value.placement)?.label ?? 'Zone-level position'
+  return `${selectedSystem.value?.name ?? 'Zone'} · ${placement}`
+})
 const stationChoices = computed<StoredSelectOption[]>(() => {
   const branch = props.routeObjectContext?.contents ?? selectedSystem.value
   const counts = new Map<string, number>()
@@ -590,12 +593,25 @@ function fieldError(key: string): string | undefined {
   return objectSession.value?.errors[key]
 }
 
-function focusControl(key: string): void {
+async function focusControl(key: string): Promise<void> {
+  openFieldSection(key)
+  await nextTick()
   const control = document.getElementById(controlId(key))
   if (!(control instanceof HTMLElement)) return
   control.scrollIntoView({ block: 'center', behavior: 'smooth' })
   control.focus({ preventScroll: true })
 }
+
+function openFieldSection(key: string): void {
+  if (['placement', 'routePercentage', 'isStatic', 'jumpStationId'].includes(key)) placementOpen.value = true
+  if (key.startsWith('native:') || key.startsWith('custom:') || key.startsWith('playerFieldMask:') || key.startsWith('markerColor')) propertiesOpen.value = true
+}
+watch(errorEntries, entries => entries.forEach(([key]) => openFieldSection(key)))
+watch(objectSession, async (current, previous) => {
+  if (current || !previous || !props.focusEnabled || !inspectorElement.value?.contains(document.activeElement)) return
+  await nextTick()
+  if (!objectSession.value && props.focusEnabled) editButton.value?.$el?.focus()
+})
 
 function focusSummary(): void {
   const summary = document.getElementById('object-inspector-validation-summary')

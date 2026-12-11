@@ -2,7 +2,18 @@
   <div class="grid min-w-0 gap-1.5">
     <div class="flex min-w-0 flex-wrap items-center justify-between gap-2">
       <span class="text-sm font-medium">{{ sectionLabel }}</span>
+      <USelect
+        v-if="props.labeledSelect"
+        :id="props.focusTargetId"
+        :model-value="props.modelValue"
+        :items="publicationModes.map(mode => ({ label: publicationPresentation(mode).label, value: mode }))"
+        :aria-label="sectionLabel"
+        :aria-describedby="describedBy"
+        :disabled="props.disabled"
+        @update:model-value="emit('select', $event)"
+      />
       <div
+        v-else
         :id="props.focusTargetId"
         role="group"
         :aria-label="sectionLabel"
@@ -54,6 +65,7 @@ const props = defineProps<{
   describedBy?: string
   invalid?: boolean
   presentationContext?: 'object' | 'system'
+  labeledSelect?: boolean
 }>()
 
 const emit = defineEmits<{

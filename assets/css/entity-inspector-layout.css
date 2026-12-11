@@ -48,6 +48,18 @@
 
 .entity-inspector-section,
 .entity-inspector-delete { min-width: 0; }
+.entity-inspector-header-actions { display: flex; flex: 0 0 auto; align-items: center; gap: .4rem; }
+.entity-inspector-readout { display: grid; gap: 1.2rem; }
+.entity-inspector-readout h3 { margin: 0; font-size: .875rem; font-weight: 600; }
+.entity-inspector-prose { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; font-size: .875rem; }
+.entity-inspector-private { display: inline-flex; align-items: center; gap: .25rem; color: var(--text-muted); font-size: .75rem; font-weight: 400; }
+.entity-inspector-facts { display: grid; gap: .65rem; margin: 0; font-size: .875rem; }
+.entity-inspector-facts > div { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.5fr); gap: .65rem; }
+.entity-inspector-facts dt { color: var(--text-secondary); overflow-wrap: anywhere; }
+.entity-inspector-facts dd { margin: 0; overflow-wrap: anywhere; white-space: pre-wrap; }
+.entity-inspector-disclosure { min-width: 0; border-top: 1px solid var(--line-soft); padding-top: .5rem; }
+.entity-inspector-disclosure-trigger { width: 100%; justify-content: flex-start; text-align: left; white-space: normal; }
+.entity-inspector-disclosure-content { display: grid; gap: 1rem; padding-top: .75rem; }
 .entity-inspector-section { display: grid; gap: .65rem; }
 .entity-inspector-section + .entity-inspector-section,
 .entity-inspector-delete { border-top: 1px solid var(--line-soft); padding-top: .8rem; }

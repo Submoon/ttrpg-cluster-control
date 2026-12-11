@@ -352,6 +352,7 @@ test('transferring a hosted branch reviews its route attachment and retains its 
   const detachTrigger = routeObjectInspector.getByRole('button', { name: 'Detach…' })
   await routeObjectInspector.getByRole('button', { name: 'Edit map object' }).click()
   await routeObjectInspector.getByLabel('Name', { exact: true }).fill('Unapplied route object name')
+  await routeObjectInspector.getByRole('button', { name: 'Location', exact: true }).click()
   await detachTrigger.press('Enter')
   const detach = page.getByRole('dialog', { name: 'Detach from Jump Route' })
   await expect(detach.getByRole('button', { name: 'Detach to Zone' })).toBeDisabled()

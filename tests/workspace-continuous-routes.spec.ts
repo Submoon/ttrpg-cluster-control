@@ -201,6 +201,7 @@ test('continuous routes support clipped selection, guarded inspection and author
   const objectInspector = page.getByRole('complementary', { name: 'Object inspector' })
   await expect(objectInspector.getByText(/50%/)).toBeVisible()
   await objectInspector.getByRole('button', { name: 'Edit map object' }).click()
+  await objectInspector.getByRole('button', { name: 'Location', exact: true }).click()
   await objectInspector.getByLabel('Route position (%)').fill('25.125')
   await objectInspector.getByRole('button', { name: /Apply changes/ }).click()
   await waitForWorkspaceSaved(page)
