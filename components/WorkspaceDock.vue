@@ -532,6 +532,12 @@ defineExpose({ openAddChooserFromKeyboard })
   margin-inline-end: 0.15rem;
 }
 
+/* Keyboard hints have no actions. On touch they must not intercept taps on nearby map controls. */
+@media (pointer: coarse) and (hover: none) {
+  :global([data-reka-popper-content-wrapper]:has(.workspace-map-shortcut-tooltip-content)),
+  :global(.workspace-map-shortcut-tooltip-content) { pointer-events: none; }
+}
+
 :global(.workspace-map-shortcut-tooltip-content) {
   box-sizing: border-box;
   height: auto;
