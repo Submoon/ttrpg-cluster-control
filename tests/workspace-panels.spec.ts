@@ -1,5 +1,61 @@
 import { expect, test } from './fixtures'
-import { createSingleSystemWorkspace, selectInspectorOption, waitForWorkspaceStartup, wardenMap } from './helpers'
+import { createSingleSystemWorkspace, createSingleSystemWorkspaceWithPrimaryStar, editMapObject, hideWorkspaceInspector, openWorkspaceHierarchy, selectInspectorOption, waitForWorkspaceStartup, wardenMap, wardenObjectMark } from './helpers'
+
+// Panel visibility crosses DOM focus, responsive containment and retained editor sessions.
+test('edge tabs reopen independent panels and preserve a draft across compact layout @ui-smoke', async ({ page }) => {
+  const { systemId, primaryObjectId } = await createSingleSystemWorkspaceWithPrimaryStar(page, {
+    viewport: { width: 1440, height: 900 },
+  })
+  const hierarchyTab = page.getByRole('button', { name: 'Hierarchy', exact: true })
+  const inspectTab = page.getByRole('button', { name: 'Inspect', exact: true })
+  const toolbar = page.getByRole('navigation', { name: 'Map context and commands', exact: true })
+  await expect(toolbar.getByRole('button', { name: /^(Hierarchy|Inspect)$/ })).toHaveCount(0)
+  await hierarchyTab.focus()
+  await hierarchyTab.press('Enter')
+  const hierarchy = page.getByRole('complementary', { name: 'Jump Cluster contents', exact: true })
+  const closeHierarchy = page.getByRole('button', { name: 'Close hierarchy panel', exact: true })
+  await expect(closeHierarchy).toBeFocused()
+  await expect(hierarchyTab).toBeHidden()
+  await closeHierarchy.click()
+  await expect(hierarchyTab).toBeFocused()
+
+  await wardenObjectMark(page, systemId, primaryObjectId).press('Enter')
+  await editMapObject(page)
+  const inspector = page.getByRole('region', { name: 'Object inspector', exact: true })
+  const notes = inspector.getByLabel('GM notes', { exact: true })
+  await notes.fill('Retain this unfinished survey.')
+  await openWorkspaceHierarchy(page)
+  await hideWorkspaceInspector(page)
+  await expect(inspectTab).toBeFocused()
+  await expect(hierarchy).toBeVisible()
+  await inspectTab.press('Enter')
+  await expect(notes).toHaveValue('Retain this unfinished survey.')
+  await expect(hierarchy).toBeVisible()
+  await closeHierarchy.click()
+  await expect(notes).toBeVisible()
+
+  await page.setViewportSize({ width: 390, height: 844 })
+  const compactInspector = page.getByRole('dialog', { name: 'Object inspector', exact: true })
+  await expect(compactInspector).toBeVisible()
+  await expect(notes).toHaveValue('Retain this unfinished survey.')
+  await hideWorkspaceInspector(page)
+  await expect(inspectTab).toBeFocused()
+  await expect(inspectTab).toBeInViewport({ ratio: 1 })
+  await hierarchyTab.press('Enter')
+  await expect(page.getByRole('dialog', { name: 'Jump Cluster contents', exact: true })).toBeVisible()
+  await expect(closeHierarchy).toBeFocused()
+  await closeHierarchy.press('Enter')
+  await expect(hierarchyTab).toBeFocused()
+  await inspectTab.press('Enter')
+  await expect(notes).toHaveValue('Retain this unfinished survey.')
+  await page.setViewportSize({ width: 844, height: 390 })
+  await hideWorkspaceInspector(page)
+  await expect(inspectTab).toBeFocused()
+  await expect(inspectTab).toBeInViewport({ ratio: 1 })
+  await inspectTab.press('Enter')
+  await expect(notes).toHaveValue('Retain this unfinished survey.')
+  await inspector.getByRole('button', { name: 'Discard changes', exact: true }).click()
+})
 
 test('compact landscape workspace menu keeps Help, Settings, theme, privacy, and focus usable @ui-smoke', async ({ page }) => {
   const clusterName = 'Vesper Observatory and the Outer Beacon of the Meridian Expanse'

@@ -78,7 +78,7 @@
                 <li>Scroll or pinch to zoom between the Jump Cluster and Zone detail. Drag empty map space with one finger to pan, or right-drag with a mouse. Use <strong>Fit map</strong> to see the whole Cluster.</li>
                 <li>Use <strong>Hierarchy</strong> to browse Zones, Jump Routes, objects, and Orbits. Select an item and open <strong>Inspect</strong> to see its details.</li>
                 <li>Type a name in <strong>Search</strong> and select a result to locate it. Map filters dim items on the map; Search filters narrow results. Their type, visibility, and Field criteria are separate.</li>
-                <li>On a small screen, use Hierarchy and Inspect to open their panels. Closing a panel preserves its draft. Right-click a map or Hierarchy item with a mouse to open its menu.</li>
+                <li>Use the <strong>Hierarchy</strong> tab on the left edge of the map and <strong>Inspect</strong> on the right to reopen a closed panel. Close panels from their own headers; drafts are preserved. On a small screen, close the current panel before opening the other. Right-click a map or Hierarchy item with a mouse to open its menu.</li>
               </ul>
             </section>
 

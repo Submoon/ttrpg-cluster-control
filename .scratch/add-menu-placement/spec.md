@@ -67,4 +67,16 @@ Baseline: `ec77b0c4`, with fetched `origin/main` unchanged at `933469aa`. The Wa
 
 The existing zoom/Add browser journey was extended before the fix. On the stable production renderer it failed because the hovered object's direct title was absent (`test-results/playwright-1796999133370-43184-380ed972/`). That renderer was unchanged from the current branch; earlier development attempts failed at startup, before the reproduction, with a missing dynamically imported page module. The direct DOM failure identified the missing tooltip boundary without needing instrumentation or bisection.
 
-After the fix, focused ESLint, Nuxt typecheck, production build and four existing browser journeys passed: object hover, hosted branch transfer into a Route (including hidden captions at low zoom), changed publication state, and SVG/PNG exports (`test-results/playwright-1796999455904-3436-a8e38353/`). Assertions cover the object-specific native title and its content; they do not capture the operating system's native tooltip window. No temporary debug instrumentation remains. The panel-opening alternatives requested afterward are chat proposals only.
+After the fix, focused ESLint, Nuxt typecheck, production build and four existing browser journeys passed: object hover, hosted branch transfer into a Route (including hidden captions at low zoom), changed publication state, and SVG/PNG exports (`test-results/playwright-1796999455904-3436-a8e38353/`). Assertions cover the object-specific native title and its content; they do not capture the operating system's native tooltip window. No temporary debug instrumentation remains.
+
+## Accepted lateral panel tabs — 2026-12-11
+
+The user selected “Languettes latérales” and requested implementation and an update to PR #99. Baseline: `f72ec09d3b0fc416836d26115b309a59138ccf18`; fetched `origin/main` remains `933469aaa845b65eddc43c2d4ad391f8085a86c6`, with no upstream commits missing from this branch. Retain the current PR branch and all preceding changes.
+
+- Remove Hierarchy and Inspect toggles from the map toolbar. A closed panel exposes a labelled vertical tab on its own map edge, with the appropriate icon and inward chevron.
+- Opening a tab reveals its existing panel and transfers keyboard focus to a usable panel control. The existing header/entity close action restores focus to the tab when focus was inside the closed panel. Keep both panels independent on desktop.
+- Preserve mounted panel trees, draft/session ownership, selection, hierarchy expansion, scroll and resize state. Reuse the viewport owner's commands. No persisted data or domain changes.
+- On compact screens retain the existing full-screen panel and focus containment/recovery behavior, showing one panel at a time. Close it before choosing the other edge tab. The map toolbar and bottom controls keep their measured clearances; tabs are map obstructions with touch-sized widths.
+- Use Nuxt UI Button with its supported default slot, icon and trailing-icon props. Custom edge positioning belongs to MapEditorLayout because it depends on map chrome clearances and retained panel state; a modal/drawer replacement would remount the existing trees.
+
+Verification uses existing public browser journeys, updated to close panels through their own controls, plus a focused panel journey for independent hide/reopen, retained edits, focus return and responsive recovery. No new controller seam is introduced. Review scope is the diff from the baseline above.

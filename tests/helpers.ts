@@ -1127,21 +1127,19 @@ export async function openWorkspaceZoomNavigation(
 }
 
 /**
- * Opens Hierarchy through public Map chrome and intentionally dismisses the Add chooser first.
+ * Opens Hierarchy through its edge tab and intentionally dismisses the Add chooser first.
  * Reuse the returned locator after preparing a palette drag source; calling this helper again dismisses that chooser.
  */
 export async function openWorkspaceHierarchy(
   page: import('@playwright/test').Page,
   name: 'Zone hierarchy' | 'Jump Cluster contents' | 'Annotation hierarchy' = 'Jump Cluster contents',
 ): Promise<import('@playwright/test').Locator> {
-  const toggle = page.getByRole('button', { name: 'Hierarchy', exact: true })
-  await expect(toggle).toBeVisible()
   await dismissAddChooser(page)
-  if (await toggle.getAttribute('aria-expanded') !== 'true') {
-    await toggle.click()
-  }
   const desktopHierarchy = page.getByRole('complementary', { name, exact: true })
   const compactHierarchy = page.getByRole('dialog', { name, exact: true })
+  if (!(await desktopHierarchy.isVisible()) && !(await compactHierarchy.isVisible())) {
+    await page.getByRole('button', { name: 'Hierarchy', exact: true }).click()
+  }
   await expect.poll(async () =>
     await desktopHierarchy.isVisible() || await compactHierarchy.isVisible(),
   ).toBe(true)
@@ -1155,10 +1153,8 @@ export async function hideWorkspaceInspector(page: import('@playwright/test').Pa
 
   const compactClose = page.getByRole('button', { name: 'Close inspector panel', exact: true })
   const desktopHide = page.getByRole('button', { name: 'Hide inspector', exact: true })
-  const toggle = page.getByRole('button', { name: 'Inspect', exact: true })
   if (await compactClose.isVisible()) await compactClose.click()
   else if (await desktopHide.isVisible()) await desktopHide.click()
-  else if (await toggle.getAttribute('aria-expanded') === 'true') await toggle.click()
   await expect(inspector).toBeHidden()
 }
 

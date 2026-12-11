@@ -6,6 +6,7 @@ import {
   createSingleSystemWorkspaceWithPrimaryStar,
   clickWardenSystemPoint,
   dockAction,
+  hideWorkspaceInspector,
   quitSystemAdd,
   selectInspectorOption,
   selectCatalogueObjectButton,
@@ -111,14 +112,9 @@ async function createHostedOrbit(page: Page): Promise<{
 }
 
 async function closeVisiblePanels(page: Page): Promise<void> {
-  const hierarchy = page.getByRole('button', { name: 'Hierarchy', exact: true })
-  if (await hierarchy.count() && await hierarchy.getAttribute('aria-expanded') === 'true') {
-    await hierarchy.click()
-  }
-  const inspect = page.getByRole('button', { name: 'Inspect', exact: true })
-  if (await inspect.count() && await inspect.getAttribute('aria-expanded') === 'true') {
-    await inspect.click()
-  }
+  const closeHierarchy = page.getByRole('button', { name: 'Close hierarchy panel', exact: true })
+  if (await closeHierarchy.isVisible()) await closeHierarchy.click()
+  await hideWorkspaceInspector(page)
 }
 
 async function orbitDragPoints(

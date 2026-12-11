@@ -21,8 +21,8 @@ import {
 
 async function hidePanels(page: Page): Promise<void> {
   await hideWorkspaceInspector(page)
-  const hierarchy = page.getByRole('button', { name: 'Hierarchy', exact: true })
-  if (await hierarchy.getAttribute('aria-expanded') === 'true') await hierarchy.click()
+  const closeHierarchy = page.getByRole('button', { name: 'Close hierarchy panel', exact: true })
+  if (await closeHierarchy.isVisible()) await closeHierarchy.click()
 }
 
 async function rightPanMap(page: Page, map: Locator): Promise<void> {

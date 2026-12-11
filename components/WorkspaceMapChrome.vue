@@ -117,37 +117,6 @@
           />
         </template>
       </WorkspaceSearch>
-      <div class="workspace-map-panel-actions" role="group" aria-label="Map panels">
-        <UTooltip text="Hierarchy">
-          <UButton
-            class="workspace-control workspace-map-icon-control"
-            color="neutral"
-            :variant="hierarchyOpen ? 'soft' : 'outline'"
-            size="sm"
-            aria-label="Hierarchy"
-            aria-controls="workspace-hierarchy-panel"
-            :aria-expanded="hierarchyOpen"
-            @click="emit('toggle-hierarchy')"
-          >
-            <UIcon name="i-lucide-network" aria-hidden="true" />
-          </UButton>
-        </UTooltip>
-        <UTooltip text="Inspect">
-          <UButton
-            class="workspace-control workspace-map-icon-control"
-            color="neutral"
-            :variant="inspectorOpen ? 'soft' : 'outline'"
-            size="sm"
-            aria-label="Inspect"
-            aria-controls="workspace-inspector-panel"
-            :aria-expanded="inspectorOpen"
-            @click="emit('toggle-inspector')"
-          >
-            <UIcon name="i-lucide-panel-right" aria-hidden="true" />
-          </UButton>
-        </UTooltip>
-      </div>
-
       <WorkspaceMapFilesMenu
         ref="mapFiles"
         v-model:open="headerMapActionsOpen"
@@ -237,8 +206,6 @@ const props = withDefaults(defineProps<{
   generatePlayerLink: () => Promise<PlayerLinkGenerationResult>
   filterCriteria: WardenFilterCriteriaOwner
   isCompactViewport: boolean
-  hierarchyOpen?: boolean
-  inspectorOpen?: boolean
   compactModalOpen?: boolean
   creationSession?: SystemCreationSession | null
   creationTypeLabel?: string
@@ -250,8 +217,6 @@ const props = withDefaults(defineProps<{
     { status: 'revealed' } | { status: 'rejected'; reason: 'guard' | 'stale' | 'unavailable' }
   >
 }>(), {
-  hierarchyOpen: false,
-  inspectorOpen: false,
   compactModalOpen: false,
   creationSession: null,
   creationTypeLabel: 'object',
@@ -279,8 +244,6 @@ const emit = defineEmits<{
   'copy-player-link': []
   'import-file': [event: Event]
   'restore-file': [event: Event, returnFocusTarget: HTMLElement | null]
-  'toggle-hierarchy': []
-  'toggle-inspector': []
   'files-open-change': [open: boolean]
   'quit-add': []
   'confirm-system-move': []
@@ -310,8 +273,6 @@ const workspace = computed(() => props.workspace)
 const imageSystems = computed(() => workspace.value?.cluster.systems.map(({ id, name }) => ({ id, name })) ?? [])
 const selectedSystem = computed(() => props.selectedSystem)
 const activeView = computed(() => props.activeView)
-const hierarchyOpen = computed(() => props.hierarchyOpen)
-const inspectorOpen = computed(() => props.inspectorOpen)
 const hasContextStatus = computed(() => Boolean(
   props.creationSession || props.clusterAddPresentation || props.clusterMovePresentation,
 ))
@@ -447,8 +408,7 @@ defineExpose({ whenSearchClosingFocusSettled, mapFilesTriggerElement, closeMapFi
   overflow-wrap: anywhere;
 }
 
-:global(.workspace-map-chrome .workspace-map-actions),
-.workspace-map-panel-actions {
+:global(.workspace-map-chrome .workspace-map-actions) {
   display: flex;
   min-width: 0;
   flex-wrap: wrap;

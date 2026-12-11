@@ -78,6 +78,7 @@
           :compact-panel="compactPanel"
           :overlay-open="chartNamesDialogOpen || fieldDefinitionDialogOpen || headerFilesOpen || mobileMenuOpen || recoveryDetailsOpen || historyCapacityRequest !== null || historyOpen || playerPreviewOpen || preparedDiscoveriesEntry !== null || encounterDialog !== null || searchOpen || mapTypeFiltersOpen || helpOpen || publicationMenuRequest !== null || annotationMenuPoint !== null || creationChooserOpen || continuousObjectOwnerChooserOpen || continuousObjectOtherTypeOpen || routeTransferReview !== null || catalogueTransferForm !== null"
           :is-compact-viewport="isCompactViewport"
+          @open-panel="requestPanel"
           @close-panel="closePanel"
         >
           <template #compact-recovery>
@@ -165,8 +166,6 @@
               :generated-player-url="generatedPlayerUrl"
               :player-link-busy="playerLinkBusy"
               :player-link-status="playerLinkStatus"
-              :hierarchy-open="hierarchyPanelVisible"
-              :inspector-open="inspectorPanelVisible"
               :compact-modal-open="compactPanelOpen"
               :creation-session="creationSession"
               :creation-type-label="creationTypeLabel"
@@ -193,8 +192,6 @@
               @copy-player-link="copyPlayerLink"
               @import-file="handleWorkspaceJsonImport"
               @restore-file="openLocalWorkspaceRestore"
-              @toggle-hierarchy="togglePanel('hierarchy')"
-              @toggle-inspector="togglePanel('inspector')"
               @files-open-change="headerFilesOpen = $event"
               @quit-add="quitSystemAdd"
               @confirm-system-move="confirmSystemMove"
@@ -1791,7 +1788,7 @@ watch(hydrationState, (state, previous) => {
 const {
   clusterMapRef, systemMapRef, activeMapKey, initialViewport, hierarchyPanelVisible, inspectorPanelVisible,
   isCompactViewport, compactPanelOpen, compactPanel, editingGestureActive, zoomLevel, minimumZoomLevel,
-  requestPanel, closePanel, togglePanel,
+  requestPanel, closePanel,
   zoomActiveMap, panActiveMap, setViewportPercentage, fitActiveMap, centerInspectedTarget, recordViewport, setMapMode,
 } = mapControls
 
