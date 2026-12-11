@@ -1,7 +1,7 @@
 import { expect, test } from './fixtures'
 import {
   centerWorkspaceSelection, clickNormalizedClusterPoint, clickWardenSystemPoint, createSingleSystemWorkspace,
-  dockAction, fitWorkspaceMap, openFieldDefinitionDialog, openMapFilesSection, openWorkspaceHierarchy, quitSystemAdd, selectCatalogueObjectButton, selectInspectorOption, waitForWorkspaceSaved,
+  dockAction, exposedContinuousObjectHitPoint, fitWorkspaceMap, hideWorkspaceInspector, openFieldDefinitionDialog, openMapFilesSection, openWorkspaceHierarchy, quitSystemAdd, selectCatalogueObjectButton, selectInspectorOption, waitForWorkspaceSaved,
   waitForWorkspaceStartup, wardenMap,
 } from './helpers'
 import { importCampaignWorkspace } from './scenarios/campaign-workspace'
@@ -69,9 +69,33 @@ test('the stellar-system tutorial follows a Star, Planet, and Moon placed with t
   const innerOrbit = map.locator(`.continuous-warden-orbit-target:not([data-orbit-id="${stellarOrbitId}"])`)
   await (await selectCatalogueObjectButton(page, 'moon')).click()
   await innerOrbit.press('Enter')
+  await expect(page.getByRole('dialog', { name: 'Resize an Orbit', exact: true })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Select', exact: true })).toHaveAttribute('data-tutorial-cue', '')
+  await quitSystemAdd(page)
+  await expect(innerOrbit).toHaveAttribute('data-tutorial-cue', '')
+  await innerOrbit.press('Enter')
+  const innerOrbitId = await innerOrbit.getAttribute('data-orbit-id')
+  const radius = map.locator(`[data-orbit-id="${innerOrbitId}"][data-resize-axis="horizontal"]`)
+  await expect(radius).toHaveAttribute('data-tutorial-cue', '')
+  await page.screenshot({ path: test.info().outputPath('resize-orbit-guide.png'), animations: 'disabled' })
+  const initialRadius = Number(await radius.getAttribute('aria-valuenow'))
+  await radius.press('ArrowRight')
+  await expect(radius).toHaveAttribute('aria-valuenow', String(initialRadius + 1))
+  const movement = page.getByRole('dialog', { name: 'Move a selected object', exact: true })
+  await expect(movement).toContainText('You can also drag objects in Move mode.')
+  const moon = map.getByRole('button', { name: /^Select New moon\b/i })
+  await expect(moon).toHaveAttribute('data-tutorial-cue', '')
+  await moon.press('Enter')
+  await hideWorkspaceInspector(page)
+  await page.screenshot({ path: test.info().outputPath('move-object-guide.png'), animations: 'disabled' })
+  const hit = await exposedContinuousObjectHitPoint(moon)
+  if (!hit) throw new Error('The tutorial Moon needs an exposed drag target.')
+  await page.mouse.move(hit.x, hit.y)
+  await page.mouse.down()
+  await page.mouse.move(hit.x + 30, hit.y + 35, { steps: 6 })
+  await page.mouse.up()
   const resize = page.getByRole('dialog', { name: 'Resize a Zone' })
   await expect(resize).toBeVisible()
-  await quitSystemAdd(page)
   await fitWorkspaceMap(page)
   await zone.press('Enter')
   const corner = map.getByRole('button', { name: 'Resize top left corner of Tutorial Zone' })
@@ -92,7 +116,7 @@ for (const endpoint of ['From', 'To'] as const) {
     await page.getByRole('button', { name: 'Help', exact: true }).click()
     await page.getByRole('button', { name: endpoint === 'From' ? 'Build a stellar system' : 'Connect two Zones', exact: true }).click()
     if (endpoint === 'From') {
-      for (let step = 0; step < 6; step++) {
+      for (let step = 0; step < 8; step++) {
         await page.locator('.editor-tutorial-popover').getByRole('button', { name: 'Next', exact: true }).click()
       }
     }

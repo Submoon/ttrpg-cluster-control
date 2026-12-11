@@ -7,6 +7,8 @@ export const tutorialChapters = {
   planet: 'Place a Planet on the Orbit',
   'planet-orbit': 'Add an Orbit around the Planet',
   moon: 'Place a Moon on the inner Orbit',
+  'resize-orbit': 'Resize an Orbit',
+  'move-object': 'Move a selected object',
   'resize-zone': 'Resize a Zone',
   zone: 'Add a second Zone',
   'jump-point': 'Place a Jump Point',
@@ -38,6 +40,8 @@ interface TutorialRun {
   index: number
   before: ReadonlySet<string>
   frameBefore: string | undefined
+  orbitRadiiBefore: string | undefined
+  objectPositionBefore: string
   completed?: TutorialStep
   target: TutorialTarget
   startingZoneId: string
@@ -66,6 +70,17 @@ export const routeChapters = ['zone', 'jump-point', 'route'] as const
 export function tutorialChoices(workspace: LocalWorkspace, chapter: TutorialChapter): TutorialChoice[] {
   const { systems } = workspace.cluster
   if (chapter === 'zone') return []
+  if (chapter === 'resize-orbit') {
+    return systems.flatMap(zone => zone.orbits.map(orbit => ({
+      zoneId: zone.id, orbitId: orbit.id, value: orbit.id,
+      label: `Orbit ${orbit.order}${orbit.hostId ? ` around ${zone.objects.find(object => object.id === orbit.hostId)?.name ?? 'its host'}` : ''} (${zone.name})`,
+    })))
+  }
+  if (chapter === 'move-object') {
+    return systems.flatMap(zone => zone.objects.map(object => ({
+      zoneId: zone.id, hostId: object.id, value: object.id, label: `${object.name} (${zone.name})`,
+    })))
+  }
   if (chapter === 'star' || chapter === 'resize-zone' || chapter === 'jump-point') {
     return systems.map(zone => ({ value: zone.id, label: zone.name, zoneId: zone.id }))
   }
@@ -93,6 +108,8 @@ export function tutorialChoices(workspace: LocalWorkspace, chapter: TutorialChap
 }
 
 export function tutorialPrerequisite(workspace: LocalWorkspace, chapter: TutorialChapter): TutorialChapter | undefined {
+  if (chapter === 'resize-orbit') return tutorialChoices(workspace, 'star-orbit').length ? 'star-orbit' : 'star'
+  if (chapter === 'move-object') return 'star'
   if (chapter === 'route') return workspace.cluster.systems.length < 2 ? 'zone' : 'jump-point'
   if (chapter === 'star-orbit') return 'star'
   if (chapter === 'planet') return tutorialChoices(workspace, 'star-orbit').length ? 'star-orbit' : 'star'
@@ -107,7 +124,7 @@ export function beginTutorial(
 ): TutorialRun {
   const { systems } = workspace.cluster
   const steps: readonly TutorialStep[] = guide === 'stellar-system' ? [
-    ...stellarChapters, 'resize-zone', ...routeChapters, 'route-complete', ...editorBasics,
+    ...stellarChapters, 'resize-orbit', 'move-object', 'resize-zone', ...routeChapters, 'route-complete', ...editorBasics,
   ]
     : guide === 'editor-basics' ? editorBasics : guide === 'connect-zones' ? [
       ...(systems.length < 2 ? ['zone'] as const : []), 'jump-point', 'route', 'route-complete',
@@ -118,7 +135,7 @@ export function beginTutorial(
 
 /** Moving through instructions captures a fresh baseline without running any editor command. */
 export function positionTutorial(
-  run: Omit<TutorialRun, 'index' | 'before' | 'frameBefore'>,
+  run: Omit<TutorialRun, 'index' | 'before' | 'frameBefore' | 'orbitRadiiBefore' | 'objectPositionBefore'>,
   workspace: LocalWorkspace,
   index: number,
 ): TutorialRun {
@@ -126,7 +143,15 @@ export function positionTutorial(
     ...run, index,
     before: tutorialEntityIds(workspace.cluster),
     frameBefore: JSON.stringify(workspace.layout.systemFrames?.[run.startingZoneId]),
+    orbitRadiiBefore: JSON.stringify(workspace.layout.orbitRadii[run.target.orbitId ?? '']),
+    objectPositionBefore: objectPosition(workspace, run.target.hostId),
   }
+}
+
+function objectPosition(workspace: LocalWorkspace, objectId?: string): string {
+  const zone = workspace.cluster.systems.find(zone => zone.objects.some(object => object.id === objectId))
+  const object = zone?.objects.find(object => object.id === objectId)
+  return JSON.stringify([zone?.id, object?.placement, workspace.layout.objectAngles[objectId ?? '']])
 }
 
 function tutorialEntityIds(cluster: LocalWorkspace['cluster']): Set<string> {
@@ -180,6 +205,15 @@ export function advanceTutorial(run: TutorialRun, workspace: LocalWorkspace): Tu
     const resized = JSON.stringify(workspace.layout.systemFrames?.[run.startingZoneId]) !== run.frameBefore
     return resized ? advance() : run
   }
+  if (step === 'resize-orbit') {
+    return target.orbitId && JSON.stringify(workspace.layout.orbitRadii[target.orbitId]) !== run.orbitRadiiBefore
+      ? advance() : run
+  }
+  if (step === 'move-object') {
+    const owner = systems.find(zone => zone.objects.some(object => object.id === target.hostId))
+    return owner && objectPosition(workspace, target.hostId) !== run.objectPositionBefore
+      ? advance({ zoneId: owner.id, hostId: target.hostId }) : run
+  }
   if (step === 'zone') {
     const added = systems.find(isNew)
     return added ? advance(target, added.id) : run
@@ -226,6 +260,23 @@ export function tutorialInstruction(run: TutorialRun, tool: TutorialTool, routeD
   const orbit = `.continuous-warden-orbit-target[data-orbit-id="${CSS.escape(target.orbitId ?? '')}"]`
 
   switch (step) {
+    case 'resize-orbit':
+      return {
+        title: tutorialChapters['resize-orbit'],
+        description: tool ? 'Choose Select to leave Add, then select the highlighted Orbit to show its handles.'
+          : 'Select the highlighted Orbit. Drag its horizontal or vertical handle to change that radius, or focus a handle and press an arrow key. The separate rotation handle turns the Orbit. Zoom in if the path is hidden.',
+        targets: tool ? ['[aria-label="Select"]', orbit] : [
+          `[data-orbit-id="${CSS.escape(target.orbitId ?? '')}"][data-orbit-edit-kind="resize"]`,
+          orbit, zone, '[aria-label="Select"]',
+        ],
+      }
+    case 'move-object':
+      return {
+        title: tutorialChapters['move-object'],
+        description: tool ? 'Choose Select to leave Add, then select the highlighted object.'
+          : 'In Select, click the highlighted object to select it, then drag it to move it. You can also drag objects in Move mode. On an Orbit, dragging changes the object’s position along the path. Release to save; Undo reverses the move.',
+        targets: tool ? ['[aria-label="Select"]', object] : [object, zone, '[aria-label="Move"]'],
+      }
     case 'star':
       return {
         title: tutorialChapters.star,
