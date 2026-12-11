@@ -88,7 +88,19 @@ export function useTutorialPopover(
   let generation = 0
   let returnTo: ReturnType<typeof createDialogFocusTarget> = null
   let activeCue: TutorialCue | undefined
+  let focusedControl: HTMLElement | null = null
   const gesture = useTutorialGesture()
+
+  function rememberFocus(event: FocusEvent) {
+    const element = event.target
+    if (element instanceof HTMLElement && element.closest('.editor-tutorial-popover')) focusedControl = element
+    else if (element !== document.body) focusedControl = null
+  }
+
+  function forgetFocusOnInput(event: PointerEvent | KeyboardEvent) {
+    if (event instanceof KeyboardEvent ? event.key === 'Tab'
+      : !(event.target instanceof Element && event.target.closest('.editor-tutorial-popover'))) focusedControl = null
+  }
 
   function resolveCue(current: TutorialPrompt, element: Element | null) {
     return current.cues?.find(cue => element?.matches(cue.selector))
@@ -137,11 +149,13 @@ export function useTutorialPopover(
     const exampleGesture = activeCue?.gesture ?? (target?.matches('button, [role="menuitem"]')
       && !target.matches('[aria-label="Quit Add and return to Select"]') ? 'click' : undefined)
     gesture.show(JSON.stringify([current.title, activeCue, target?.getAttribute('aria-label'), target?.getAttribute('data-object-id'), target?.getAttribute('data-orbit-id')]), target, exampleGesture)
-    if (navigationFocus && activeButton && !createDialogFocusTarget(
-      activeButton instanceof HTMLElement ? activeButton : null,
-    )?.isAvailable()) {
-      const next = current.action ? '.driver-popover-next-btn' : '.driver-popover-prev-btn'
-      document.querySelector<HTMLElement>(`.editor-tutorial-popover ${next}`)?.focus()
+    if (navigationFocus && document.activeElement !== activeButton) {
+      const retained = createDialogFocusTarget(activeButton instanceof HTMLElement ? activeButton : null)
+      if (retained?.isAvailable()) retained.focus()
+      else {
+        const next = current.action ? '.driver-popover-next-btn' : '.driver-popover-prev-btn'
+        document.querySelector<HTMLElement>(`.editor-tutorial-popover ${next}`)?.focus()
+      }
     }
   }
 
@@ -178,6 +192,7 @@ export function useTutorialPopover(
     const wasOpen = Boolean(prompt)
     generation += 1
     gesture.clear()
+    focusedControl = null
     prompt = undefined
     presented = undefined
     revealedTarget = null
@@ -188,6 +203,9 @@ export function useTutorialPopover(
     frame = 0
     if (wasOpen) window.removeEventListener('keydown', onEscape, true)
     if (wasOpen) window.removeEventListener('scroll', trackTargets, true)
+    if (wasOpen) window.removeEventListener('focusin', rememberFocus, true)
+    if (wasOpen) window.removeEventListener('pointerdown', forgetFocusOnInput, true)
+    if (wasOpen) window.removeEventListener('keydown', forgetFocusOnInput, true)
     driver?.destroy()
     driver = undefined
     target?.removeAttribute('data-tutorial-cue')
@@ -213,6 +231,9 @@ export function useTutorialPopover(
       )
       window.addEventListener('keydown', onEscape, true)
       window.addEventListener('scroll', trackTargets, { capture: true, passive: true })
+      window.addEventListener('focusin', rememberFocus, true)
+      window.addEventListener('pointerdown', forgetFocusOnInput, true)
+      window.addEventListener('keydown', forgetFocusOnInput, true)
     }
     announcement.value = `${next.title}. ${next.description}`
     if (!driver) {
@@ -285,6 +306,12 @@ export function useTutorialPopover(
             } else {
               if (wrapper.matches(':popover-open')) wrapper.hidePopover()
               wrapper.removeAttribute('popover')
+            }
+            // Driver's own resize observers move the wrapper through body before this hook.
+            // Restore only the control that actually had focus, never an intentional move away.
+            if (document.activeElement === document.body && focusedControl && wrapper.contains(focusedControl)) {
+              const retained = createDialogFocusTarget(focusedControl)
+              if (retained?.isAvailable()) retained.focus()
             }
           },
         })

@@ -18,3 +18,12 @@ The user accepted all six proposed improvements, explicitly requiring automatic 
 ## Verification
 
 Extend the already-used browser seams: the stellar-system journey, independent Help chapters, player sharing and compact modal interaction. Add deterministic tests for chapter transitions and the final challenge at the tutorial model boundary. Verify actual zoom, stable camera after manual input, gesture cancellation, reduced motion and unchanged saved data during demonstrations. Run typechecking, focused checks regularly, then the full suite and the two-axis code review required by the implement workflow before publication.
+
+## Delivery evidence
+
+- The progress assertion failed before implementation. Model checks cover chapter boundaries and a newly applied Planet on a stellar Orbit; existing Planets, free Planets and planetary Orbits cannot complete the challenge.
+- Browser checks cover automatic zoom and unobstructed placement, retained manual zoom, valid SVG demonstration coordinates, real-input cancellation and reduced motion. Wrong-selection recovery includes objects in Zones and on Jump Routes.
+- The full local run exercised 886 tests: 883 passed; three long browser workflows exceeded their unchanged 30-second budget. All three passed on the production bundle, alongside all ten tutorial journeys (13/13). The complete GitHub CI also passed at `d31f3a33`.
+- Review identified a Driver refresh race that temporarily reparents a focused popover through `body`. A resize regression reproduced the lost Next-button focus. The fix restores only the actually focused control after positioning, while respecting explicit focus elsewhere; both behaviors pass in the final production checks.
+- Both review axes have no residual hard findings. Small repeated entity-selector definitions were retained rather than adding an interface solely to share those strings.
+- Final production build, TypeScript check and ESLint passed. Browser evidence is retained under `test-results/tutorial-dynamics-final`; full-run traces are under `test-results/local-test-1797003048145-40032-e497015f`.
