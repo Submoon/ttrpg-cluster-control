@@ -68,7 +68,7 @@
           onEscapeKeyDown: consumeChooserEscape,
           onCloseAutoFocus: restoreMapFocusAfterKeyboardAdd,
         }"
-        :ui="{ content: 'workspace-add-popover-content' }"
+        :ui="{ content: annotationMode ? 'workspace-add-popover-content' : 'workspace-add-popover-content workspace-add-catalogue-popover-content' }"
       >
         <UTooltip
           :text="annotationMode ? 'Add an annotation' : 'Add to map'"
@@ -581,6 +581,11 @@ defineExpose({ openAddChooserFromKeyboard })
   width: 100%;
   min-width: 0;
   max-width: 100%;
+}
+
+:global(.workspace-add-catalogue-popover-content) {
+  width: min(42rem, var(--reka-popover-content-available-width, calc(100vw - 1.5rem)));
+  max-width: min(42rem, var(--reka-popover-content-available-width, calc(100vw - 1.5rem)));
 }
 
 :global(.workspace-add-popover-content .object-palette-heading) {

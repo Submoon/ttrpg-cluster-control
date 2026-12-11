@@ -401,9 +401,10 @@
                   :saving="saveState === 'saving'"
                   @add-object="chooseObjectCreationType"
                   @add-orbit="chooseOrbitCreationType"
-                />
+                >
+                <template #cluster>
                 <section class="object-palette" aria-label="Cluster creation">
-                  <span class="section-kicker">ADD TO CLUSTER</span>
+                  <p class="object-catalogue-label">Cluster</p>
                   <div class="object-palette-controls">
                     <UButton
                       class="object-palette-button"
@@ -429,6 +430,8 @@
                     </UButton>
                   </div>
                 </section>
+                </template>
+                </ObjectPalette>
                 </template>
               </template>
               <template #placement>
