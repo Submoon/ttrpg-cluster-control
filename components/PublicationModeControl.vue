@@ -37,6 +37,15 @@
       <UIcon v-if="status.parentBlocked" name="i-lucide-lock-keyhole" aria-hidden="true" class="mt-0.5 shrink-0" />
       <span>{{ status.description }}</span>
     </p>
+    <details v-if="props.draft" class="text-xs leading-relaxed text-[var(--text-muted)]">
+      <summary class="cursor-pointer">How player visibility works in Edit</summary>
+      <p class="mt-1">
+        Preview player view uses applied changes. Apply this edit to change what players can see.
+        <template v-if="props.presentationContext !== 'system'">
+          Revealed objects can show their Player text. GM notes stay private.
+        </template>
+      </p>
+    </details>
   </div>
 </template>
 

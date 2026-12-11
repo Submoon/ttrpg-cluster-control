@@ -64,7 +64,7 @@
   >
     <template #body>
       <div v-if="linkDialogMode === 'ready' && dialogLinkUrl" class="workspace-map-files-link-dialog">
-        <UFormField label="Link">
+        <UFormField label="Link" data-tutorial="player-link">
           <UInput :model-value="dialogLinkUrl" readonly class="w-full" />
         </UFormField>
         <UButton
@@ -75,7 +75,7 @@
         >Copy player link</UButton>
         <p v-if="props.playerLinkStatus" role="status" class="m-0 text-sm">{{ props.playerLinkStatus }}</p>
       </div>
-      <div v-else-if="linkDialogMode === 'error'" class="workspace-map-files-link-dialog">
+      <div v-else-if="linkDialogMode === 'error'" class="workspace-map-files-link-dialog" data-tutorial="player-link-error">
         <p role="alert" class="m-0 text-sm text-error">{{ linkDialogError }}</p>
         <p v-if="props.playerLinkStatus" role="status" class="m-0 text-sm">{{ props.playerLinkStatus }}</p>
         <UButton
