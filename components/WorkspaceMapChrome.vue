@@ -450,8 +450,8 @@ defineExpose({ whenSearchClosingFocusSettled, mapFilesTriggerElement, closeMapFi
   }
 }
 
-/* A keyboard hint means nothing to a finger. */
-@media (pointer: coarse) {
+/* A keyboard hint means nothing to a finger, and the compact layout has no room for it. */
+@media (pointer: coarse), (max-width: 760px), (max-height: 600px) {
   :global(.workspace-map-chrome .workspace-search-kbd) {
     display: none !important;
   }
