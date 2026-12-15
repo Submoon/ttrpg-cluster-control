@@ -1072,9 +1072,11 @@ p-note {
 .workspace-map-chrome-region:has(.workspace-history-controls-has-notice, .workspace-map-files-feedback) { z-index: 20; }
 .workspace-map-chrome-region > * { width: 100%; pointer-events: auto; }
 
-/* Release the native menu and its positioner while the exit animation is still mounted. */
+/* Release closing menus and their positioners while the exit animation is still mounted, so the next map click lands. */
 .workspace-map-files-content[role="menu"][data-state="closed"],
-[data-reka-popper-content-wrapper]:has(> .workspace-map-files-content[role="menu"][data-state="closed"]) {
+[data-reka-popper-content-wrapper]:has(> .workspace-map-files-content[role="menu"][data-state="closed"]),
+.workspace-add-popover-content[data-state="closed"],
+[data-reka-popper-content-wrapper]:has(> .workspace-add-popover-content[data-state="closed"]) {
   pointer-events: none !important;
 }
 

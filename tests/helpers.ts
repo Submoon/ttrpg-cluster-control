@@ -962,6 +962,25 @@ export async function wardenLocalCoordinates(page: import('@playwright/test').Pa
 }
 
 /** Measures a painted object's anchor in its owner's local geometry, independent of the paint layer. */
+/**
+ * Resolves once the Warden camera transform has stayed unchanged for ten consecutive animation frames. Local
+ * measurements combine several reads, so take them at rest after a gesture or reveal that can move the camera.
+ */
+export async function waitForCameraAtRest(page: import('@playwright/test').Page): Promise<void> {
+  await wardenMap(page).locator('.cluster-map-content').evaluate(element => new Promise<void>((resolve) => {
+    let previous = element.getAttribute('transform')
+    let stableFrames = 0
+    const check = () => {
+      const current = element.getAttribute('transform')
+      stableFrames = current === previous ? stableFrames + 1 : 0
+      previous = current
+      if (stableFrames >= 10) resolve()
+      else requestAnimationFrame(check)
+    }
+    requestAnimationFrame(check)
+  }))
+}
+
 export async function wardenObjectLocalPosition(mark: Locator): Promise<WorldPoint> {
   const systemId = await mark.getAttribute('data-system-id')
   if (!systemId) throw new Error('The painted object has no owning system.')

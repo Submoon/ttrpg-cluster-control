@@ -1,5 +1,6 @@
 import { expect, test, type Locator, type Page } from './fixtures'
 import {
+  waitForCameraAtRest,
   waitForWorkspaceSaved,
   captureMapExportBlobs,
   centerWorkspaceSelection,
@@ -117,22 +118,6 @@ test('Add menu previews Orbit placement across clicks and cancels without publis
   await expect(helpLink).toBeFocused()
 })
 })
-
-/** Resolves once the Warden camera transform has stayed unchanged for ten consecutive animation frames. */
-async function waitForCameraAtRest(page: Page): Promise<void> {
-  await wardenMap(page).locator('.cluster-map-content').evaluate(element => new Promise<void>((resolve) => {
-    let previous = element.getAttribute('transform')
-    let stableFrames = 0
-    const check = () => {
-      const current = element.getAttribute('transform')
-      stableFrames = current === previous ? stableFrames + 1 : 0
-      previous = current
-      if (stableFrames >= 10) resolve()
-      else requestAnimationFrame(check)
-    }
-    requestAnimationFrame(check)
-  }))
-}
 
 async function createWorkspace(page: Page) {
   await captureMapExportBlobs(page)

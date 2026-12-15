@@ -20,6 +20,7 @@ import {
   wardenObjectMark,
   wardenLocalCoordinates,
   wardenObjectLocalPosition,
+  waitForCameraAtRest,
   wardenOrbitLocalGeometry,
   wardenMap,
   workspaceNavigation,
@@ -83,6 +84,8 @@ freshTest('Select distinguishes a single object drag from a selection click', as
   await page.mouse.up()
   await expect(star).toHaveAttribute('aria-pressed', 'false')
   await expect(undoMove).toHaveCount(0)
+  // Dragging an unselected object in Select pans the view; measure once that pan has settled.
+  await waitForCameraAtRest(page)
   const positionAfterUnselectedDrag = await wardenObjectLocalPosition(star)
   expect(positionAfterUnselectedDrag.x).toBeCloseTo(originalPosition.x, 2)
   expect(positionAfterUnselectedDrag.y).toBeCloseTo(originalPosition.y, 2)
