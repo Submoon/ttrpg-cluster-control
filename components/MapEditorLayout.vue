@@ -58,8 +58,10 @@
             <div class="workspace-feedback-region">
               <slot name="feedback" />
             </div>
-            <div class="workspace-dock-region" data-map-obstruction>
+            <div ref="dockRegion" class="workspace-dock-region" data-map-obstruction>
               <slot name="dock" />
+              <!-- Floats above the dock so it never changes the clearance that panels and map framing reserve. -->
+              <slot name="tool-guide" />
             </div>
             <div class="workspace-zoom-region" data-map-obstruction>
               <slot name="zoom" />
@@ -136,6 +138,7 @@ const emit = defineEmits<{
 const mapBoard = ref<HTMLElement | null>(null)
 const mapChromeRegion = ref<HTMLElement | null>(null)
 const bottomControlsRegion = ref<HTMLElement | null>(null)
+const dockRegion = ref<HTMLElement | null>(null)
 let canvasBottomControls: HTMLElement | null = null
 let clearanceObserver: ResizeObserver | undefined
 
@@ -148,7 +151,12 @@ onMounted(async () => {
   if (mapChromeRegion.value) clearanceObserver.observe(mapChromeRegion.value)
   if (bottomControlsRegion.value) clearanceObserver.observe(bottomControlsRegion.value)
   if (canvasBottomControls) clearanceObserver.observe(canvasBottomControls)
+  if (dockRegion.value) clearanceObserver.observe(dockRegion.value)
+  const hierarchyPanel = document.getElementById('workspace-hierarchy-panel')
+  if (hierarchyPanel) clearanceObserver.observe(hierarchyPanel)
 })
+
+watch(() => [props.hierarchyVisible, props.isCompactViewport], () => nextTick(updateMeasuredClearances))
 
 onBeforeUnmount(() => {
   clearanceObserver?.disconnect()
@@ -209,6 +217,13 @@ function updateMeasuredClearances(): void {
   const controlsClearance = Math.max(0, dashboardBounds.bottom - controlsTop + 12)
   dashboard.style.setProperty('--workspace-map-chrome-clearance', `${chromeClearance}px`)
   dashboard.style.setProperty('--workspace-bottom-controls-clearance', `${controlsClearance}px`)
+  // The tool guide floats above the dock's leading edge; start it after an open Hierarchy panel instead of under it.
+  const hierarchyBounds = props.hierarchyVisible && !props.isCompactViewport
+    ? document.getElementById('workspace-hierarchy-panel')?.getBoundingClientRect()
+    : undefined
+  const dockLeft = dockRegion.value?.getBoundingClientRect().left
+  const guideInset = hierarchyBounds && dockLeft !== undefined ? Math.max(0, hierarchyBounds.right + 8 - dockLeft) : 0
+  dashboard.style.setProperty('--workspace-tool-guide-inset', `${guideInset}px`)
 }
 
 function focusReturnTarget(element: Element | null): FocusReturnTarget | null {

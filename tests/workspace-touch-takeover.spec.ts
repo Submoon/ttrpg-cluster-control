@@ -415,7 +415,7 @@ test('touch takeover cancels Move previews, resumes Add Orbit after pinch, and p
         await expect(control).toBeInViewport({ ratio: 1 })
         await tapPoint(await pointAtCenter(control))
       }
-      await tapControl('Annotate map')
+      await tapControl('Annotations')
       await tapControl('Add annotation')
       await tapControl('Draw polygon', page.getByRole('group', { name: 'Add annotation' }))
 

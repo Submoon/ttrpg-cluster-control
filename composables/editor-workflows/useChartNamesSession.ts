@@ -35,7 +35,7 @@ export function useChartNamesSession(options: Pick<EditorWorkflowOptions, 'works
     beforeWorkspaceOperation = async () => true,
   } = options
   const clusterName = ref('New Jump Cluster')
-  const systemName = ref('First System')
+  const systemName = ref('First Zone')
   const playerTitle = ref('Player Jump Cluster')
   const publication = ref<PublicationMode>(defaultZonePublication)
   const editing = ref(false)

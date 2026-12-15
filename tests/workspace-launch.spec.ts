@@ -43,7 +43,7 @@ test('the product root creates and resumes a saved local workspace @preview-smok
 
   const dock = workspaceNavigation(page)
   const map = wardenMap(page)
-  await dock.getByRole('button', { name: 'Annotate map' }).click()
+  await dock.getByRole('button', { name: 'Annotations' }).click()
   await dock.getByRole('button', { name: 'Add annotation', exact: true }).click()
   await page.getByRole('group', { name: 'Add annotation' }).getByRole('button', { name: 'Draw rectangle', exact: true }).click()
   const bounds = await map.boundingBox()

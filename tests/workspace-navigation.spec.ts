@@ -55,7 +55,7 @@ test('one Warden camera retains selection and focus through semantic zoom, Fit, 
   await expect.poll(() => exposedContinuousObjectHitPoint(star)).not.toBeNull()
   const coveredPoint = await exposedContinuousObjectHitPoint(star)
   if (!coveredPoint) throw new Error('The primary Star must expose a pointer target before it is covered.')
-  await dock.getByRole('button', { name: 'Annotate map' }).click()
+  await dock.getByRole('button', { name: 'Annotations' }).click()
   await dock.getByRole('button', { name: 'Add annotation', exact: true }).click()
   await page.getByRole('group', { name: 'Add annotation' }).getByRole('button', { name: 'Draw rectangle', exact: true }).click()
   const frameBefore = await frame.boundingBox()

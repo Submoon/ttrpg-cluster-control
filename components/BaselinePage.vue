@@ -142,6 +142,7 @@
                 />
                 <WorkspaceMapHelp
                   v-model:open="helpOpen"
+                  v-model:section="helpSection"
                   :is-compact-viewport="isCompactViewport"
                   :external-opener="mobileHelpOpener"
                   :focus-fallback="focusMobileWorkspaceMenu"
@@ -311,10 +312,23 @@
             />
           </template>
 
+          <template #tool-guide>
+            <WorkspaceToolGuide
+              v-if="toolGuideShown"
+              :resolved="toolGuide"
+              :tip="mapIsEmpty && toolGuide.guide.id === 'select' && !creationChooserOpen ? 'Start with Add, then click inside a Zone to place your first object.' : ''"
+              @close="toolGuideOpen = false"
+              @vue:mounted="toolGuideMounted = true"
+              @vue:unmounted="toolGuideMounted = false"
+              @open-help="openHelpSection"
+            />
+          </template>
+
           <template #dock>
             <WorkspaceDock
+              v-model:tool-guide-open="toolGuideOpen"
               :drawing-annotation="!!annotations.placementInstruction.value"
-              :empty-map="workspace?.cluster.systems.every(system => system.objects.length === 0) && Object.values(workspace?.cluster.routeContents ?? {}).every(contents => contents.objects.length === 0)"
+              :empty-map="mapIsEmpty"
               ref="workspaceDockRef"
               v-model:add-open="creationChooserOpen"
               :creation-session="creationSession"
@@ -580,6 +594,8 @@
                   </template>
                 </ClientOnly>
               </div>
+              <!-- Teleport resolves its target only when `to` changes, so it names the guide only while the guide hosts the status. -->
+              <Teleport :to="toolGuideHostsStatus ? '#workspace-tool-guide-status' : 'body'" :disabled="!toolGuideHostsStatus">
               <div
                 v-if="annotationMode && annotations.placementInstruction.value"
                 class="annotation-placement"
@@ -611,6 +627,7 @@
                 <p class="m-0" role="status" aria-label="Placement instructions">{{ addPlacementInstruction }}</p>
                 <p v-if="clusterAddPresentation?.error" class="error-text m-0" role="alert">{{ clusterAddPresentation.error }}</p>
               </div>
+              </Teleport>
             </section>
           </template>
 
@@ -1008,6 +1025,8 @@ import DropboxRestoreDialog from './DropboxRestoreDialog.vue'
 import GoogleDriveBackupButton from './GoogleDriveBackupButton.vue'
 import GoogleDriveRestoreButton from './GoogleDriveRestoreButton.vue'
 import WorkspaceMapHelp from './WorkspaceMapHelp.vue'
+import WorkspaceToolGuide from './WorkspaceToolGuide.vue'
+import { resolveMapToolGuide, type MapHelpSection } from '../utils/map-tool-guides'
 import AnnotationHierarchy from './AnnotationHierarchy.vue'
 import AnnotationInspector from './inspector/AnnotationInspector.vue'
 import AnnotationContextMenu from './AnnotationContextMenu.vue'
@@ -2089,6 +2108,49 @@ const clusterAddPresentation = computed(() => orbitAddArmed.value
         error: routeSession.value?.error || undefined,
       }
     : null)
+/** Describes the active tool for the tool guide; live step sentences stay with each placement owner. */
+const toolGuide = computed(() => {
+  const drawing = annotations.draft.value
+  const systemCreation = creationSession.value?.type
+  const orbitSizing = Boolean(orbitDragPreview.value || creationSession.value?.preview?.orbitDrag)
+  return resolveMapToolGuide({
+    mapMode: mapMode.value,
+    drawing: drawing && !drawing.finished && !drawing.editingId ? { kind: drawing.kind, points: drawing.points.length } : null,
+    add: orbitAddArmed.value || systemCreation?.kind === 'orbit' ? { kind: 'orbit', sizing: orbitSizing }
+      : continuousObjectAddType.value !== null ? { kind: 'object', typeLabel: continuousObjectAddLabel.value }
+      : systemCreation?.kind === 'object' ? { kind: 'object', typeLabel: creationTypeLabel.value }
+      : clusterAddType.value === 'system' ? { kind: 'zone' }
+      : clusterAddType.value === 'route' ? { kind: 'route', choosingDestination: routeSession.value?.endpointToChoose === 'to' }
+      : null,
+  })
+})
+const compactToolGuideOpen = ref(false)
+/** Wide screens remember the guide's state as a display preference; compact screens start collapsed for each visit. */
+const toolGuideOpen = computed({
+  get: () => isCompactViewport.value ? compactToolGuideOpen.value : display.value.toolGuide === 'shown',
+  set: (open: boolean) => {
+    if (isCompactViewport.value) compactToolGuideOpen.value = open
+    else updateDisplay({ toolGuide: open ? 'shown' : 'hidden' })
+  },
+})
+const mapIsEmpty = computed(() => Boolean(workspace.value?.cluster.systems.every(system => system.objects.length === 0)
+  && Object.values(workspace.value?.cluster.routeContents ?? {}).every(contents => contents.objects.length === 0)))
+/** The guide hosts the live placement status while it is mounted, so the two never overlap above the dock. */
+const toolGuideShown = computed(() => Boolean(workspace.value) && toolGuideOpen.value && !compactPanelOpen.value)
+const toolGuideMounted = ref(false)
+/**
+ * The status moves into the guide only once its target exists. Closing turns this off in the same render as the
+ * unmount, and the map region renders before the dock region, so the status returns before its target disappears.
+ */
+const toolGuideHostsStatus = computed(() => toolGuideShown.value && toolGuideMounted.value)
+const helpSection = ref<MapHelpSection | null>(null)
+function openHelpSection(section: MapHelpSection): void {
+  const opener = document.activeElement
+  // Return focus to the guide's link when Help closes, as the mobile menu does for its own entry.
+  mobileHelpOpener.value = opener instanceof HTMLElement ? opener : null
+  helpSection.value = section
+  helpOpen.value = true
+}
 const addPlacementInstruction = computed(() => {
   if (clusterAddPresentation.value) return clusterAddPresentation.value.status
   const session = creationSession.value
@@ -3516,6 +3578,7 @@ const mapToolShortcuts = useMapToolShortcuts({
   addIntentActive: () => mapCreationType.value !== null || clusterAddType.value !== null,
   changeMapMode,
   openAddChooser: openMapAddChooserFromKeyboard,
+  toggleToolGuide: () => { toolGuideOpen.value = !toolGuideOpen.value },
   focusActiveMap: mapControls.focusActiveMap,
 })
 
@@ -3549,7 +3612,7 @@ watch(fieldDefinitionDialogOpen, (open, wasOpen) => {
 
 function warnBeforeLeaving(event: BeforeUnloadEvent): void {
   const changedWelcomeDraft = !workspace.value
-    && (clusterName.value.trim() !== 'New Jump Cluster' || systemName.value.trim() !== 'First System')
+    && (clusterName.value.trim() !== 'New Jump Cluster' || systemName.value.trim() !== 'First Zone')
   const changedInspectorDraft = hasModifiedEntitySession.value || hasModifiedRouteSession.value
   const changedFieldDefinitionsDraft = hasModifiedFieldDefinitionsSession.value
   const appliedWorkspaceIsNotDurable = !!workspace.value && (saveState.value === 'saving' || saveState.value === 'error')

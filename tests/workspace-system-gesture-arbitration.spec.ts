@@ -19,6 +19,9 @@ import {
 
 type ScreenPoint = { x: number; y: number }
 
+test.describe('with the tool guide shown', () => {
+  test.use({ toolGuide: 'shown' })
+
 test('Add menu previews Orbit placement across clicks and cancels without publishing @ui-smoke', async ({ page }) => {
   const { systemId, primaryObjectId } = await createWorkspace(page)
   await closeVisiblePanels(page)
@@ -27,9 +30,15 @@ test('Add menu previews Orbit placement across clicks and cancels without publis
   const rings = map.locator(`.continuous-warden-orbit-target[data-system-id="${systemId}"]`)
   const preview = map.locator('.orbit-creation-preview-ring')
   const add = page.getByRole('button', { name: /^(Add to map|Change type: .+)$/ })
+  const guide = page.getByTestId('workspace-tool-guide')
+  const currentStep = guide.locator('[aria-current="step"]')
 
   await (await selectCatalogueObjectButton(page, 'station')).click()
   await expect(add).toHaveAttribute('aria-expanded', 'false')
+  // The guide follows the armed tool, hosts its live instruction and always explains how to pan.
+  await expect(guide.getByRole('heading', { name: 'Add Station' })).toBeVisible()
+  await expect(guide.getByRole('status', { name: 'Placement instructions' })).toBeVisible()
+  await expect(guide).toContainText('Right-drag')
   await host.hover()
   await expect(page.locator('.map-placement-cursor')).toContainText('Station')
   expect(await host.evaluate(element => getComputedStyle(element).cursor)).toBe('crosshair')
@@ -42,6 +51,11 @@ test('Add menu previews Orbit placement across clicks and cancels without publis
   await add.press('Enter')
   await station.press('Enter')
   await expect(map).toBeFocused()
+  await map.press('?')
+  await expect(guide).toHaveCount(0)
+  await expect(page.getByRole('status', { name: 'Placement instructions' })).toBeVisible()
+  await map.press('?')
+  await expect(guide).toBeVisible()
   await map.press('a')
   await expect(station).toBeFocused()
   const move = page.getByRole('toolbar', { name: 'Workspace navigation' }).getByRole('button', { name: 'Move', exact: true })
@@ -49,9 +63,11 @@ test('Add menu previews Orbit placement across clicks and cancels without publis
   await expect(move).toHaveAttribute('aria-pressed', 'true')
   await expect(add).toHaveAttribute('aria-expanded', 'false')
   await expect(page.locator('.map-placement-cursor')).toHaveCount(0)
+  await expect(guide.getByRole('heading', { name: 'Move' })).toBeVisible()
 
   await (await dockAction(page, 'Add orbit')).click()
   await expect(add).toHaveAttribute('aria-expanded', 'false')
+  await expect(currentStep).toContainText('Center on an object or empty point')
   await host.click()
   await expect(preview).toBeVisible()
   await expect(rings).toHaveCount(0)
@@ -59,11 +75,14 @@ test('Add menu previews Orbit placement across clicks and cancels without publis
   const center = (await wardenOrbitLocalGeometry(preview, systemId)).center
   const edge = coordinates.toClient({ x: center.x + 145, y: center.y + 20 })
   await page.mouse.move(edge.x, edge.y)
-  await expect(page.locator('.map-placement-cursor')).toContainText('Click to finish')
+  await expect(page.locator('.map-placement-cursor')).toContainText('Orbit size')
+  await expect(currentStep).toContainText('Confirm the previewed size')
   const shown = await wardenOrbitLocalGeometry(preview, systemId)
   await page.mouse.click(edge.x, edge.y)
   await expect(preview).toHaveCount(0)
   await expect(rings).toHaveCount(1)
+  // An open tool guide obstructs part of the map, so the creation reveal may pan; compare geometry at rest.
+  await waitForCameraAtRest(page)
   const committed = await wardenOrbitLocalGeometry(rings.first(), systemId)
   expect(committed.center.x).toBeCloseTo(shown.center.x, 2)
   expect(committed.center.y).toBeCloseTo(shown.center.y, 2)
@@ -90,7 +109,30 @@ test('Add menu previews Orbit placement across clicks and cancels without publis
   await page.getByRole('button', { name: /^Undo: Add Orbit/ }).click()
   await expect(rings).toHaveCount(1)
   await expect(page.locator('.map-placement-cursor')).toHaveCount(0)
+
+  const helpLink = guide.getByRole('button', { name: 'More about Select in Help' })
+  await helpLink.click()
+  await expect(page.getByRole('dialog', { name: 'Map editor help' }).getByRole('heading', { name: 'Objects and Orbits' })).toBeFocused()
+  await page.keyboard.press('Escape')
+  await expect(helpLink).toBeFocused()
 })
+})
+
+/** Resolves once the Warden camera transform has stayed unchanged for ten consecutive animation frames. */
+async function waitForCameraAtRest(page: Page): Promise<void> {
+  await wardenMap(page).locator('.cluster-map-content').evaluate(element => new Promise<void>((resolve) => {
+    let previous = element.getAttribute('transform')
+    let stableFrames = 0
+    const check = () => {
+      const current = element.getAttribute('transform')
+      stableFrames = current === previous ? stableFrames + 1 : 0
+      previous = current
+      if (stableFrames >= 10) resolve()
+      else requestAnimationFrame(check)
+    }
+    requestAnimationFrame(check)
+  }))
+}
 
 async function createWorkspace(page: Page) {
   await captureMapExportBlobs(page)

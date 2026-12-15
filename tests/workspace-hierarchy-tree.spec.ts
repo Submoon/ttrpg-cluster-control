@@ -124,7 +124,7 @@ freshTest('a Warden edits an object and moves a group onto an Orbit in Select', 
   freshTest.setTimeout(90_000)
   await page.setViewportSize({ width: 1440, height: 900 })
   // Give the camera room to show details in both Zones at once.
-  await page.addInitScript(() => localStorage.setItem('ttrpg-cluster-control:warden-display', JSON.stringify({ detailZoom: 25 })))
+  await page.addInitScript(() => localStorage.setItem('ttrpg-cluster-control:warden-display', JSON.stringify({ detailZoom: 25, toolGuide: 'hidden' })))
   await page.goto('/')
   const fixture = JSON.parse(await readFile(new URL('./fixtures/workspace-data-campaign-baseline.json', import.meta.url), 'utf8')) as ExportedMap
   const [sourceOwner, otherOwner] = fixture.cluster?.systems ?? []

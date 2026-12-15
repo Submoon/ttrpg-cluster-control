@@ -6,7 +6,7 @@
     aria-label="Edit history"
   >
     <div class="flex items-center gap-3">
-      <UChip size="3xl" class="workspace-history-count" :ui="countChipUi">
+      <UChip size="3xl" class="workspace-history-count" :show="props.status.undoDepth > 0" :ui="countChipUi">
         <UTooltip :text="undoTooltipText" :kbds="undoKeycaps" :ui="historyTooltipUi">
           <UButton
             class="workspace-control workspace-map-icon-control"
@@ -25,7 +25,7 @@
         </UTooltip>
         <template #content><span aria-hidden="true">{{ props.status.undoDepth }}</span></template>
       </UChip>
-      <UChip size="3xl" class="workspace-history-count" :ui="countChipUi">
+      <UChip size="3xl" class="workspace-history-count" :show="props.status.redoDepth > 0" :ui="countChipUi">
         <UTooltip :text="redoTooltipText" :kbds="redoKeycaps" :ui="historyTooltipUi">
           <UButton
             class="workspace-control workspace-map-icon-control"

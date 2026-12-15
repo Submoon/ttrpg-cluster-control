@@ -22,8 +22,8 @@
 
     <p class="inspector-intro mb-0">
       {{ props.mode === 'cluster'
-        ? 'Choose a route to inspect its logical Jump Point endpoints, or review player-facing publication.'
-        : 'Choose a map object or Orbit to inspect it, or review player-facing publication.' }}
+        ? 'Select a Zone, object or Jump Route on the map to inspect it. This overview shows what players see of the Cluster.'
+        : 'Select an object or Orbit on the map to inspect it. This overview shows what players see of the Zone.' }}
     </p>
 
     <section class="chart-publication-summary mt-4" aria-label="Player publication settings">

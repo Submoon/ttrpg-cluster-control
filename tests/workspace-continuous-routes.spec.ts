@@ -84,7 +84,7 @@ test('continuous routes support clipped selection, guarded inspection and author
   // Cold fixture import can use 40 seconds before route editing starts.
   test.setTimeout(90_000)
   // Let the different Zone sizes determine the reveal order in this fixture.
-  await page.addInitScript(() => localStorage.setItem('ttrpg-cluster-control:warden-display', JSON.stringify({ detailZoom: 25 })))
+  await page.addInitScript(() => localStorage.setItem('ttrpg-cluster-control:warden-display', JSON.stringify({ detailZoom: 25, toolGuide: 'hidden' })))
   const fixture = structuredClone(campaignFixture)
   const original = fixture.cluster.routes[0]!
   const departure = fixture.cluster.systems[0]!.objects.find(object => object.id === original.fromPointId)!

@@ -24,7 +24,16 @@ type PreviewWorkerFixtures = {
  * Shared browser test fixture. Preview cookies are requested only by the remote browser project;
  * context creation remains lazy, so pure tests do not launch a browser or request authentication.
  */
-export const test = playwrightTest.extend<object, PreviewWorkerFixtures>({
+type PageFixtures = {
+  /**
+   * The map tool guide starts shown for a new browser. Journeys start with it collapsed so map framing and hit
+   * targets match the rest of the suite; the tool guide journey opts in.
+   */
+  toolGuide: 'shown' | 'hidden'
+}
+
+export const test = playwrightTest.extend<PageFixtures, PreviewWorkerFixtures>({
+  toolGuide: ['hidden', { option: true }],
   previewCookies: [async (
     // Playwright requires this worker fixture's empty dependency map to be destructured.
     // eslint-disable-next-line no-empty-pattern
@@ -43,7 +52,18 @@ export const test = playwrightTest.extend<object, PreviewWorkerFixtures>({
     if (previewCookies.length) await context.addCookies(previewCookies)
     await use(context)
   },
-  page: async ({ page }, use) => {
+  page: async ({ page, toolGuide }, use) => {
+    // Applies only when the stored display preferences do not already choose, so a reload keeps the user's choice.
+    await page.addInitScript((state) => {
+      const key = 'ttrpg-cluster-control:warden-display'
+      try {
+        const stored: unknown = JSON.parse(localStorage.getItem(key) ?? '{}')
+        const preferences = stored !== null && typeof stored === 'object' ? stored : {}
+        if (!('toolGuide' in preferences)) localStorage.setItem(key, JSON.stringify({ ...preferences, toolGuide: state }))
+      } catch {
+        // The app falls back to its defaults when storage is unavailable.
+      }
+    }, toolGuide)
     try {
       await use(page)
     } finally {

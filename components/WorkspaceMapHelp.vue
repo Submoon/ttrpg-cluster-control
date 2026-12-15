@@ -75,6 +75,7 @@
             <section class="grid gap-2" aria-labelledby="map-help-navigation">
               <h3 id="map-help-navigation" class="m-0 text-base font-semibold" tabindex="-1">{{ sectionTitles.navigation }}</h3>
               <ul class="m-0 grid list-disc gap-1.5 pl-5">
+                <li>The <strong>Tool guide</strong> beside the dock lists the gestures of the active tool and how to move around the map. Collapse it, or choose whether it starts shown in <strong>Settings → Display</strong>.</li>
                 <li>Scroll or pinch to zoom between the Jump Cluster and Zone detail. Drag empty map space with one finger to pan, or right-drag with a mouse. Use <strong>Fit map</strong> to see the whole Cluster.</li>
                 <li>Use <strong>Hierarchy</strong> to browse Zones, Jump Routes, objects, and Orbits. Select an item and open <strong>Inspect</strong> to see its details.</li>
                 <li>Type a name in <strong>Search</strong> and select a result to locate it. Map filters dim items on the map; Search filters narrow results. Their type, visibility, and Field criteria are separate.</li>
@@ -169,7 +170,7 @@
             <section class="grid gap-2" aria-labelledby="map-help-shortcuts">
               <h3 id="map-help-shortcuts" class="m-0 text-base font-semibold" tabindex="-1">{{ sectionTitles.shortcuts }}</h3>
               <ul class="m-0 grid list-disc gap-1.5 pl-5">
-                <li>Focus the map or a map item: <strong>O</strong> Objects, <strong>N</strong> Annotations, <strong>S</strong> Select, <strong>M</strong> Move, and <strong>A</strong> open Add. Text fields and open menus keep their own keys.</li>
+                <li>Focus the map or a map item: <strong>O</strong> Objects, <strong>N</strong> Annotations, <strong>S</strong> Select, <strong>M</strong> Move, <strong>A</strong> open Add, and <strong>?</strong> show or hide the tool guide. Text fields and open menus keep their own keys.</li>
                 <li>Press <strong>Ctrl+K</strong> on Windows or Linux, or <strong>Cmd+K</strong> on Mac, to open Search. Focus the map and use the arrow keys to pan.</li>
                 <li>Use <strong>Undo</strong> and <strong>Redo</strong>, or Ctrl/Cmd+Z and Ctrl/Cmd+Shift+Z. Ctrl+Y also redoes on Windows and Linux. History is cleared when you reopen the workspace and may be unavailable while a draft is open or a save is pending.</li>
                 <li>In Add, press Enter or Space to place on the focused map item or at the view center. Press Shift+F10 or the Context Menu key on a focused map item to open its menu. Press Delete to remove an eligible selection or Escape to cancel a gesture or leave Add.</li>
@@ -187,8 +188,11 @@ import { nextTick, onBeforeUnmount, ref, useTemplateRef, watch } from 'vue'
 import type { NavigationMenuItem } from '@nuxt/ui'
 import type { ModalProps } from '@nuxt/ui/components/Modal.vue'
 import { createDialogFocusTarget, restoreDialogFocus } from '../utils/dialog-focus'
+import { mapHelpSections, type MapHelpSection } from '../utils/map-tool-guides'
 
 const open = defineModel<boolean>('open', { required: true })
+/** A section to show when Help opens, such as the tool guide's link; cleared once it has been shown. */
+const section = defineModel<MapHelpSection | null>('section', { default: null })
 const props = defineProps<{
   isCompactViewport: boolean
   externalOpener?: HTMLElement | null
@@ -199,19 +203,8 @@ const trigger = ref<{ $el?: HTMLElement } | null>(null)
 const contentsPanel = useTemplateRef<HTMLDivElement>('contentsPanel')
 const guide = useTemplateRef<HTMLDivElement>('guide')
 const contentsOpen = ref(false)
-const sectionTitles = {
-  start: 'Getting started',
-  navigation: 'Navigation',
-  objects: 'Objects and Orbits',
-  routes: 'Jump Routes',
-  annotations: 'Annotations',
-  sharing: 'Player sharing',
-  files: 'Files and recovery',
-  sessions: 'Encounters',
-  settings: 'Settings and Fields',
-  shortcuts: 'History and shortcuts',
-}
-const contents: NavigationMenuItem[] = Object.entries(sectionTitles).map(([section, label]) => ({
+const sectionTitles = mapHelpSections
+const contents: NavigationMenuItem[] = (Object.entries(sectionTitles) as [MapHelpSection, string][]).map(([section, label]) => ({
   label,
   href: `#map-help-${section}`,
   external: true,
@@ -221,7 +214,7 @@ const contents: NavigationMenuItem[] = Object.entries(sectionTitles).map(([secti
   },
 }))
 
-async function focusSection(section: string): Promise<void> {
+async function focusSection(section: MapHelpSection): Promise<void> {
   contentsOpen.value = false
   await nextTick()
   const scrollArea = guide.value
@@ -251,6 +244,13 @@ watch(open, isOpen => {
   if (isOpen) emit('active-change', true)
   else contentsOpen.value = false
 }, { flush: 'sync', immediate: true })
+
+watch([open, guide], async ([isOpen, scrollArea]) => {
+  const requested = section.value
+  if (!isOpen || !scrollArea || !requested) return
+  section.value = null
+  await focusSection(requested)
+})
 
 let pendingContentsFocus: { compact: boolean; panel: HTMLDivElement; opener: Element } | null = null
 

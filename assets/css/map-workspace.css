@@ -1091,7 +1091,7 @@ p-note {
   pointer-events: none;
 }
 .workspace-feedback-region { grid-column: 1; justify-self: start; min-width: 0; max-width: 100%; }
-.workspace-dock-region { grid-column: 2; justify-self: center; min-width: 0; max-width: 100%; }
+.workspace-dock-region { position: relative; grid-column: 2; justify-self: center; min-width: 0; max-width: 100%; }
 .workspace-zoom-region { grid-column: 3; justify-self: end; min-width: 0; max-width: 100%; }
 .workspace-feedback-region .workspace-feedback {
   position: relative;

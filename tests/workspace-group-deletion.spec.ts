@@ -54,7 +54,7 @@ test('annotation selections support Delete and Delete selection as one undoable 
       geometry: { kind: 'rectangle', corners: [{ x: 320, y: 145 }, { x: 360, y: 180 }] } },
   ]
   await importCampaignWorkspace(page, exportJumpCluster(workspace), { width: 1440, height: 900 })
-  await workspaceNavigation(page).getByRole('button', { name: 'Annotate map' }).click()
+  await workspaceNavigation(page).getByRole('button', { name: 'Annotations' }).click()
 
   const map = wardenMap(page)
   const marks = map.locator('.annotation-interactive-mark')

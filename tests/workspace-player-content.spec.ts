@@ -318,7 +318,7 @@ test('a mixed discovery changes newly generated player links while original link
   await hierarchy.getByRole('treeitem', { name: 'Vesper Prime', exact: true }).click()
 
   const dock = workspaceNavigation(page)
-  await dock.getByRole('button', { name: 'Annotate map', exact: true }).click()
+  await dock.getByRole('button', { name: 'Annotations', exact: true }).click()
   const annotationHierarchy = await openWorkspaceHierarchy(page, 'Annotation hierarchy')
   const localAnnotationRow = annotationHierarchy.getByRole('button', { name: localLabel, exact: true })
   await expect(localAnnotationRow).toHaveAccessibleDescription('Shared. Players cannot see this annotation until its Zone is Revealed.')
@@ -510,7 +510,7 @@ test('a mixed discovery changes newly generated player links while original link
   await expect(page.getByRole('button', { name: 'Players', exact: true })).toBeFocused()
   await waitForWorkspaceSaved(page)
 
-  await dock.getByRole('button', { name: 'Annotate map', exact: true }).click()
+  await dock.getByRole('button', { name: 'Annotations', exact: true }).click()
   await expect(localAnnotationRow).toHaveAccessibleDescription('Shared. Players can see this annotation.')
   await annotationHierarchy.getByRole('button', { name: regionalLabel, exact: true }).click()
   const annotationControls = page.getByRole('region', { name: 'Annotation details' })

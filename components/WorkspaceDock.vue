@@ -1,11 +1,11 @@
 <template>
   <nav class="workspace-dock" role="toolbar" aria-label="Workspace navigation">
-    <p v-if="props.emptyMap && !addActive && !annotationMode && !addOpen" class="workspace-first-object">
+    <p v-if="props.emptyMap && !addActive && !annotationMode && !addOpen && !toolGuideOpen" class="workspace-first-object">
       Start with Add, then click inside a Zone to place your first object.
     </p>
     <div class="workspace-dock-tools">
       <div class="workspace-dock-mode workspace-dock-category" role="group" aria-label="Map item category">
-        <UTooltip text="Objects" :kbds="['o']" :ui="shortcutTooltipUi">
+        <UTooltip text="Map objects, Orbits, Zones and Routes" :kbds="['o']" :ui="shortcutTooltipUi">
           <UButton
             color="neutral"
             size="sm"
@@ -17,9 +17,9 @@
             aria-keyshortcuts="O"
             aria-describedby="workspace-map-tool-shortcut-help"
             @click="commands.map.changeMode('select')"
-          />
+          ><span>Objects</span></UButton>
         </UTooltip>
-        <UTooltip text="Annotations" :kbds="['n']" :ui="shortcutTooltipUi">
+        <UTooltip text="Text, lines and areas drawn over the map" :kbds="['n']" :ui="shortcutTooltipUi">
           <UButton
             color="neutral"
             size="sm"
@@ -27,18 +27,18 @@
             class="workspace-control workspace-dock-mode-button workspace-map-icon-control"
             :variant="annotationMode ? 'solid' : 'outline'"
             :aria-pressed="annotationMode"
-            aria-label="Annotate map"
+            aria-label="Annotations"
             aria-keyshortcuts="N"
             aria-describedby="workspace-map-tool-shortcut-help"
             @click="commands.map.changeMode('annotate')"
-          />
+          ><span>Annotations</span></UButton>
         </UTooltip>
       </div>
       <div class="workspace-dock-mode" role="group" aria-label="Map interaction mode">
         <UTooltip
           v-for="mode in modes"
           :key="mode.value"
-          :text="`${mode.label} map mode. Focus the map or a map item to use tool shortcuts.`"
+          :text="mapModeGuide(mode.value).summary"
           :kbds="[mode.shortcut.toLowerCase()]"
           :ui="shortcutTooltipUi"
         >
@@ -124,6 +124,21 @@
         @click="emit('quit-add')"
       >Done</UButton>
 
+      <UTooltip :text="toolGuideOpen ? 'Hide tool guide' : 'Show tool guide'" :kbds="['?']" :ui="shortcutTooltipUi">
+        <UButton
+          class="workspace-control workspace-map-icon-control"
+          color="neutral"
+          :variant="toolGuideOpen ? 'solid' : 'outline'"
+          size="sm"
+          icon="i-lucide-circle-help"
+          aria-label="Tool guide"
+          aria-keyshortcuts="Shift+?"
+          aria-controls="workspace-tool-guide"
+          :aria-expanded="toolGuideOpen"
+          @click="toolGuideOpen = !toolGuideOpen"
+        />
+      </UTooltip>
+
       <SystemCreationControls
         :session="props.creationSession"
         :type-label="props.creationTypeLabel"
@@ -171,7 +186,7 @@
         @cancel="emit('cancel-orbit-center-move')"
       />
       <p id="workspace-map-tool-shortcut-help" class="sr-only" role="note">
-        Focus the map or a map item to use these shortcuts: O Objects, N Annotations, S Select, M Move, and A open Add.
+        Focus the map or a map item to use these shortcuts: O Objects, N Annotations, S Select, M Move, A open Add, and ? show or hide the tool guide.
         Text entry, map controls, and dialogs keep their own keys.
       </p>
       <slot name="placement" />
@@ -184,6 +199,7 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch, type Compon
 import { useEditorUiStore } from '../stores/editor-ui'
 import { useEditorCommands } from '../composables/editor-workflows/editor-command-context'
 import { isAnnotationMode } from '../composables/editor-workflows/types'
+import { mapModeGuide } from '../utils/map-tool-guides'
 import type {
   SystemObjectMoveCandidate,
   SystemCreationSession,
@@ -278,6 +294,7 @@ const addActive = computed(() => !!(props.creationSession || props.clusterAddLab
 const activeLabel = computed(() => props.clusterAddLabel ?? props.creationTypeLabel)
 const addLabel = computed(() => addActive.value ? `Change type: ${activeLabel.value}` : annotationMode.value ? 'Add annotation' : 'Add to map')
 const addOpen = defineModel<boolean>('addOpen', { default: false })
+const toolGuideOpen = defineModel<boolean>('toolGuideOpen', { default: false })
 const addTrigger = ref<ComponentPublicInstance | null>(null)
 const quitAddTrigger = ref<ComponentPublicInstance | null>(null)
 const addMenu = ref<HTMLElement | null>(null)
@@ -566,6 +583,11 @@ defineExpose({ openAddChooserFromKeyboard })
   border-inline-end: 1px solid var(--line-strong);
   padding-inline-end: 0.65rem;
   margin-inline-end: 0.15rem;
+}
+
+/* Compact docks keep one row of tools; the category buttons keep their accessible names and tooltips. */
+@media (max-width: 760px) {
+  .workspace-dock-category span { display: none; }
 }
 
 /* Keyboard hints have no actions. On touch they must not intercept taps on nearby map controls. */
