@@ -23,7 +23,7 @@
           aria-label="Current Jump Cluster"
         >
           <h1 :aria-labelledby="workspaceHeadingLabelId">
-            <!-- The map name opens the Jump Cluster menu; its first entry repeats the full name when it is truncated. -->
+            <!-- The map name opens the Jump Cluster menu; it repeats the full name only when the header truncates it. -->
             <UDropdownMenu
               v-model:open="workspaceMenuOpen"
               :items="workspaceMenuItems"
@@ -38,7 +38,7 @@
                 size="sm"
                 :aria-label="`${workspace.cluster.name}, Jump Cluster menu`"
               >
-                <span :id="workspaceHeadingLabelId" class="workspace-header-name-text">{{ workspace.cluster.name }}</span>
+                <span :id="workspaceHeadingLabelId" ref="workspaceNameText" class="workspace-header-name-text">{{ workspace.cluster.name }}</span>
                 <UIcon name="i-lucide-chevron-down" class="workspace-header-name-disclosure-icon" aria-hidden="true" />
               </UButton>
             </UDropdownMenu>
@@ -207,15 +207,18 @@ const themeToggleLabel = computed(() => colorModeHydrated.value ? `Switch to ${n
 const themeToggleIcon = computed(() => !colorModeHydrated.value
   ? 'i-lucide-sun-moon'
   : nextColorMode.value === 'dark' ? 'i-lucide-moon' : 'i-lucide-sun')
+// Settings and Help already sit in the header and the compact menu; this menu only holds Jump Cluster actions.
+const workspaceNameText = ref<HTMLElement | null>(null)
+const workspaceNameTruncated = ref(false)
+watch(workspaceMenuOpen, (open) => {
+  const name = workspaceNameText.value
+  if (open && name) workspaceNameTruncated.value = name.scrollWidth > name.clientWidth
+})
 const workspaceMenuItems = computed<DropdownMenuItem[][]>(() => [
-  [{ type: 'label', label: workspace.value?.cluster.name ?? '' }],
+  ...(workspaceNameTruncated.value ? [[{ type: 'label' as const, label: workspace.value?.cluster.name ?? '' }]] : []),
   [
     { label: 'Jump Cluster details', icon: 'i-lucide-info', onSelect: () => emit('open-cluster-details') },
     { label: 'Rename Jump Cluster…', icon: 'i-lucide-pencil', onSelect: () => emit('rename-cluster') },
-  ],
-  [
-    { label: 'Settings', icon: 'i-lucide-settings', onSelect: () => emit('open-fields') },
-    { label: 'Help', icon: 'i-lucide-circle-help', onSelect: () => emit('open-help') },
   ],
 ])
 const aboutItems = computed<DropdownMenuItem[]>(() => [
