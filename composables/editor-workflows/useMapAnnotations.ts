@@ -33,11 +33,11 @@ export interface AnnotationVertexMove {
   point: Point
 }
 
-const annotationPointNames: Record<Exclude<AnnotationKind, 'polygon' | 'polyline'>, readonly string[]> = {
-  rectangle: ['first corner', 'opposite corner'],
-  circle: ['center', 'radius point'],
-  line: ['first endpoint', 'second endpoint'],
-  text: ['text anchor'],
+const pointInstructions: Record<Exclude<AnnotationKind, 'polygon' | 'polyline'>, readonly string[]> = {
+  rectangle: ['Click the first corner.', 'Click the opposite corner.'],
+  circle: ['Click the center of the circle.', 'Click its outer edge.'],
+  line: ['Click the start of the line.', 'Click its endpoint.'],
+  text: ['Click where the note should appear.'],
 }
 
 export function annotationVertexName(kind: AnnotationKind, index: number): string {
@@ -107,10 +107,9 @@ export function useMapAnnotations(
     const drawing = draft.value
     if (!drawing || drawing.finished) return ''
     const index = drawing.points.length
-    const point = drawing.kind === 'polygon' || drawing.kind === 'polyline'
-      ? index === 0 ? 'first vertex' : `vertex ${index + 1}`
-      : annotationPointNames[drawing.kind][index]
-    return `Place the ${point}${canFinish.value ? ' or select the first vertex to close' : ''}.`
+    if (drawing.kind !== 'polygon' && drawing.kind !== 'polyline') return pointInstructions[drawing.kind][index] ?? ''
+    if (canFinish.value) return 'Add a vertex, or click the first vertex to close.'
+    return ['Click the first vertex.', 'Click the next vertex.', 'Click a third vertex.'][index] ?? 'Click a vertex off the line to enclose an area.'
   })
   const canRemoveVertex = computed(() => {
     const drawing = draft.value
@@ -302,6 +301,14 @@ export function useMapAnnotations(
     draft.value = { ...drawing, finished: true }
   }
 
+  function undoPoint(): void {
+    const drawing = draft.value
+    if (!isActive() || drawing?.kind !== 'polygon' || drawing.finished || !drawing.points.length || busy.value) return
+    const points = drawing.points.slice(0, -1)
+    error.value = ''
+    draft.value = { ...drawing, points, owner: points.length ? drawing.owner : null }
+  }
+
   function setLabel(label: string): void {
     if (draft.value && !busy.value) draft.value = { ...draft.value, label }
   }
@@ -429,7 +436,7 @@ export function useMapAnnotations(
 
   return {
     draft, saved, selectedId, selectedIds, selectedAnnotation, selectedPublication, ownerName, error, busy, canFinish, canSave, canRemoveVertex, placementInstruction,
-    replaceSelection, toggleSelection, start, editSelected, move, moveVertex, selectVertex, addVertex, removeVertex, placePoint, finish,
+    replaceSelection, toggleSelection, start, editSelected, move, moveVertex, selectVertex, addVertex, removeVertex, placePoint, undoPoint, finish,
     setLabel, setColor, cancel, save, removeSelected, setSelectedPublication,
   }
 }

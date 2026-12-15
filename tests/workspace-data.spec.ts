@@ -623,7 +623,9 @@ test('the default Warden map restores complete backups with retained layout and 
   const importedHierarchy = await openWorkspaceHierarchy(page)
   await importedHierarchy.getByRole('treeitem', { name: 'Vesper Prime', exact: true }).click()
   await importedHierarchy.getByRole('treeitem', { name: /Select Iria/ }).click()
-  await expect(page.getByLabel('Warden notes')).toHaveValue('Existing campaign record.')
+  const properties = page.getByRole('region', { name: 'Object properties', exact: true })
+  await expect(properties.getByRole('term').filter({ hasText: 'Warden notes' })).toBeVisible()
+  await expect(properties.getByRole('definition').filter({ hasText: 'Existing campaign record.' })).toContainText('Private')
 
   const independent = await browser.newContext({ baseURL })
   try {

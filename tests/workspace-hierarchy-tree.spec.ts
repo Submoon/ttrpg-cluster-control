@@ -20,6 +20,7 @@ import {
   wardenObjectMark,
   wardenLocalCoordinates,
   wardenObjectLocalPosition,
+  waitForCameraAtRest,
   wardenOrbitLocalGeometry,
   wardenMap,
   workspaceNavigation,
@@ -77,12 +78,16 @@ freshTest('Select distinguishes a single object drag from a selection click', as
     await page.mouse.move(x + 24, y + 18, { steps: 5 })
   }
   const undoMove = page.getByRole('button', { name: /^Undo: Move / })
+  // Workspace startup frames the map with an animated camera; measure local positions only at rest.
+  await waitForCameraAtRest(page)
   const originalPosition = await wardenObjectLocalPosition(star)
   await expect(star).toHaveAttribute('aria-pressed', 'false')
   await dragStar()
   await page.mouse.up()
   await expect(star).toHaveAttribute('aria-pressed', 'false')
   await expect(undoMove).toHaveCount(0)
+  // Dragging an unselected object in Select pans the view; measure once that pan has settled too.
+  await waitForCameraAtRest(page)
   const positionAfterUnselectedDrag = await wardenObjectLocalPosition(star)
   expect(positionAfterUnselectedDrag.x).toBeCloseTo(originalPosition.x, 2)
   expect(positionAfterUnselectedDrag.y).toBeCloseTo(originalPosition.y, 2)
@@ -124,7 +129,7 @@ freshTest('a Warden edits an object and moves a group onto an Orbit in Select', 
   freshTest.setTimeout(90_000)
   await page.setViewportSize({ width: 1440, height: 900 })
   // Give the camera room to show details in both Zones at once.
-  await page.addInitScript(() => localStorage.setItem('ttrpg-cluster-control:warden-display', JSON.stringify({ detailZoom: 25 })))
+  await page.addInitScript(() => localStorage.setItem('ttrpg-cluster-control:warden-display', JSON.stringify({ detailZoom: 25, toolGuide: 'hidden' })))
   await page.goto('/')
   const fixture = JSON.parse(await readFile(new URL('./fixtures/workspace-data-campaign-baseline.json', import.meta.url), 'utf8')) as ExportedMap
   const [sourceOwner, otherOwner] = fixture.cluster?.systems ?? []
@@ -155,7 +160,7 @@ freshTest('a Warden edits an object and moves a group onto an Orbit in Select', 
   await review.getByRole('button', { name: 'Open Jump Cluster', exact: true }).click()
   await waitForWorkspaceStartup(page)
   await setWorkspaceMapMode(page, 'Select')
-  await page.getByRole('button', { name: 'Hierarchy', exact: true, expanded: true }).click()
+  await page.getByRole('button', { name: 'Close hierarchy panel', exact: true }).click()
   await hideWorkspaceInspector(page)
   await fitWorkspaceMap(page)
   const sourceMark = wardenObjectMark(page, sourceOwner.id, sourceObject.id)
@@ -271,7 +276,7 @@ freshTest('a Warden edits an object and moves a group onto an Orbit in Select', 
   await otherBranch.getByRole('button', { name: `Collapse ${otherOwner.name}`, exact: true }).click()
   await expect(otherRow).toBeHidden()
   await expect(otherMark).toHaveAttribute('aria-pressed', 'true')
-  await page.getByRole('button', { name: 'Hierarchy', exact: true }).click()
+  await page.getByRole('button', { name: 'Close hierarchy panel', exact: true }).click()
 
   await setWorkspaceMapMode(page, 'Move')
   const sourceCoordinates = await wardenLocalCoordinates(page, sourceOwner.id)
@@ -312,7 +317,7 @@ freshTest('a Warden edits an object and moves a group onto an Orbit in Select', 
   await openWorkspaceHierarchy(page)
   await expect(otherBranch).toHaveAttribute('aria-expanded', 'false')
   await expect(otherRow).toBeHidden()
-  await page.getByRole('button', { name: 'Hierarchy', exact: true }).click()
+  await page.getByRole('button', { name: 'Close hierarchy panel', exact: true }).click()
 
   await setWorkspaceMapMode(page, 'Select')
   await moveSelectedGroup()
@@ -346,7 +351,7 @@ freshTest('a Warden edits an object and moves a group onto an Orbit in Select', 
   await otherBranch.getByRole('button', { name: `Show all ${otherOwner.name} records`, exact: true }).click()
   await expect(unrelatedOtherRow).toBeVisible()
   await expect(otherBranch).toBeFocused()
-  await page.getByRole('button', { name: 'Hierarchy', exact: true }).click()
+  await page.getByRole('button', { name: 'Close hierarchy panel', exact: true }).click()
 
   const undo = page.getByRole('button', { name: /^Undo: Move selected objects/ })
   const redo = page.getByRole('button', { name: /^Redo: Move selected objects/ })

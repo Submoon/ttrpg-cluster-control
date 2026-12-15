@@ -84,7 +84,7 @@ test('continuous routes support clipped selection, guarded inspection and author
   // Cold fixture import can use 40 seconds before route editing starts.
   test.setTimeout(90_000)
   // Let the different Zone sizes determine the reveal order in this fixture.
-  await page.addInitScript(() => localStorage.setItem('ttrpg-cluster-control:warden-display', JSON.stringify({ detailZoom: 25 })))
+  await page.addInitScript(() => localStorage.setItem('ttrpg-cluster-control:warden-display', JSON.stringify({ detailZoom: 25, toolGuide: 'hidden' })))
   const fixture = structuredClone(campaignFixture)
   const original = fixture.cluster.routes[0]!
   const departure = fixture.cluster.systems[0]!.objects.find(object => object.id === original.fromPointId)!
@@ -201,12 +201,15 @@ test('continuous routes support clipped selection, guarded inspection and author
   const objectInspector = page.getByRole('complementary', { name: 'Object inspector' })
   await expect(objectInspector.getByText(/50%/)).toBeVisible()
   await objectInspector.getByRole('button', { name: 'Edit map object' }).click()
+  await objectInspector.getByRole('button', { name: 'Location', exact: true }).click()
   await objectInspector.getByLabel('Route position (%)').fill('25.125')
   await objectInspector.getByRole('button', { name: /Apply changes/ }).click()
   await waitForWorkspaceSaved(page)
   await expect(objectInspector.getByText(/25\.125%/)).toBeVisible()
 
   await hideWorkspaceInspector(page)
+  await setWorkspaceMapMode(page, 'Move')
+  await expect(page.getByRole('status').filter({ hasText: 'Move New hazard 1 · Drag the object along its Route.' })).toBeVisible()
   const arrivalAim = await exit.locator('.cluster-route-line').evaluate(path => {
     if (!(path instanceof SVGPathElement)) throw new Error('The route needs a painted cubic.')
     const transform = path.getScreenCTM()!

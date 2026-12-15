@@ -74,6 +74,8 @@ Playwright gives each browser test its own context and page. Keep test data, coo
 
 Exercise creation, import, hydration, and recovery through the public UI when that path is the behavior being protected. For other scenarios, reusable preparation may import a known campaign once and supply each test a cloned IndexedDB snapshot in a fresh context. Keep the snapshot immutable, tied to the correct origin, and free of shared pages or live contexts. Use the existing campaign fixture contract rather than adding another setup path.
 
+The shared `test` fixture starts each page with the map tool guide collapsed, because an open guide obstructs part of the map and changes camera framing. Use `test.use({ toolGuide: 'shown' })` in a journey that exercises the guide.
+
 Use `preparedCampaignTest` for scenarios that only need the imported campaign as a precondition. It completes the public import in worker setup before the scenario budget starts, then supplies each test a cloned snapshot. Ordinary `campaignTest` keeps public-import preparation lazy. Neither fixture shares a live page or context between tests.
 
 A fixture or helper owns what it creates: listeners, browser probes, failpoints, and temporary state must be restored on both success and failure. Use a real controller or writer when asserting ordering, acknowledgement, mutation, or durability. If using `@pinia/testing`, account for its default action stubbing; observing a stub is not evidence that the workflow ran. See Pinia's [testing guide](https://pinia.vuejs.org/cookbook/testing.html).

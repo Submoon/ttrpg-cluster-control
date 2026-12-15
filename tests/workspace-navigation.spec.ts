@@ -55,7 +55,7 @@ test('one Warden camera retains selection and focus through semantic zoom, Fit, 
   await expect.poll(() => exposedContinuousObjectHitPoint(star)).not.toBeNull()
   const coveredPoint = await exposedContinuousObjectHitPoint(star)
   if (!coveredPoint) throw new Error('The primary Star must expose a pointer target before it is covered.')
-  await dock.getByRole('button', { name: 'Annotate map' }).click()
+  await dock.getByRole('button', { name: 'Annotations' }).click()
   await dock.getByRole('button', { name: 'Add annotation', exact: true }).click()
   await page.getByRole('group', { name: 'Add annotation' }).getByRole('button', { name: 'Draw rectangle', exact: true }).click()
   const frameBefore = await frame.boundingBox()
@@ -68,7 +68,7 @@ test('one Warden camera retains selection and focus through semantic zoom, Fit, 
   }, firstPoint)).toBe(true)
   await page.mouse.click(firstPoint.x, firstPoint.y)
   const annotationPlacement = page.getByRole('group', { name: 'Annotation placement' })
-  await expect(annotationPlacement.getByRole('status')).toHaveText(new RegExp(`Zone.*${systemName}.*Place the opposite corner`))
+  await expect(annotationPlacement.getByRole('status')).toHaveText(new RegExp(`Zone.*${systemName}.*Click the opposite corner`))
   const outsideX = frameBefore.x + frameBefore.width + 24
   await page.mouse.click(outsideX, coveredPoint.y + 24)
   const annotationInspector = page.getByRole('region', { name: 'Annotation details' })

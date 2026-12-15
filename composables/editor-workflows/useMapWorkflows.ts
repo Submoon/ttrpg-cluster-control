@@ -33,6 +33,7 @@ import type {
   CommittedObjectPosition,
   EntityCommand,
   MapNavigationHandle,
+  MapHistoryTarget,
   SelectMapObjectDragContext,
   TransitionOptions,
   SystemCreationTarget,
@@ -78,6 +79,7 @@ interface MapWorkflowOptions {
   createCommittedPositionAppliedHandler?: (change: CommittedObjectPosition) => () => void
   createCommittedOrbitCenterAppliedHandler?: (change: CommittedOrbitCenterPosition) => () => void
   onOrbitRadiiIncreased?: (minimum: number) => void
+  onEntityCreated?: (target: MapHistoryTarget) => Promise<void>
   editorError: Ref<string>
   orbitAdjustments: OrbitAdjustmentController
   beforeWorkspaceOperation(): Promise<boolean>
@@ -100,6 +102,7 @@ export function useMapWorkflows({
   createCommittedPositionAppliedHandler,
   createCommittedOrbitCenterAppliedHandler,
   onOrbitRadiiIncreased,
+  onEntityCreated,
   editorError,
   orbitAdjustments,
   beforeWorkspaceOperation,
@@ -699,6 +702,7 @@ export function useMapWorkflows({
       throwIfRejected(result)
       if (result.status === 'applied') void result.durable.catch(() => undefined)
       editorError.value = ''
+      if (result.status === 'applied') await onEntityCreated?.({ kind: 'object', id: identity.id, systemId })
       return result.status === 'applied'
     } catch (error) {
       if (!addRequestIsCurrent()) return false

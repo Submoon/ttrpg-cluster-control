@@ -1,0 +1,179 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-11T16:56:37Z",
+  "title": "Design System: TTRPG Cluster Control",
+  "extensions": {
+    "colorMeta": {
+      "copper": {
+        "displayName": "copper",
+        "canonical": "#9c4a16",
+        "tonalRamp": [
+          "#2f1607",
+          "#4e250b",
+          "#753811",
+          "#9c4a16",
+          "#b57750",
+          "#cea58b",
+          "#e6d2c5",
+          "#f5ede8"
+        ]
+      },
+      "copper-dark": {
+        "displayName": "copper-dark",
+        "canonical": "#efa16f",
+        "tonalRamp": [
+          "#483021",
+          "#785138",
+          "#b37953",
+          "#efa16f",
+          "#f3b993",
+          "#f7d0b7",
+          "#fbe8db",
+          "#fdf6f1"
+        ]
+      },
+      "paper": {
+        "displayName": "paper",
+        "canonical": "#fffefa",
+        "tonalRamp": [
+          "#4d4c4b",
+          "#807f7d",
+          "#bfbfbc",
+          "#fffefa",
+          "#fffefb",
+          "#fffffd",
+          "#fffffe",
+          "#ffffff"
+        ]
+      },
+      "chart-dark": {
+        "displayName": "chart-dark",
+        "canonical": "#121c1e",
+        "tonalRamp": [
+          "#050809",
+          "#090e0f",
+          "#0e1517",
+          "#121c1e",
+          "#4d5556",
+          "#898e8f",
+          "#c4c6c7",
+          "#e7e8e9"
+        ]
+      },
+      "ink": {
+        "displayName": "ink",
+        "canonical": "#26302c",
+        "tonalRamp": [
+          "#0b0e0d",
+          "#131816",
+          "#1d2421",
+          "#26302c",
+          "#5c6461",
+          "#939896",
+          "#c9cbca",
+          "#e9eaea"
+        ]
+      },
+      "ink-dark": {
+        "displayName": "ink-dark",
+        "canonical": "#e8eee7",
+        "tonalRamp": [
+          "#464745",
+          "#747774",
+          "#aeb3ad",
+          "#e8eee7",
+          "#eef2ed",
+          "#f4f7f3",
+          "#f9fbf9",
+          "#fdfdfd"
+        ]
+      }
+    },
+    "breakpoints": [
+      {
+        "name": "compact-width",
+        "value": "760px"
+      },
+      {
+        "name": "short-height",
+        "value": "600px"
+      }
+    ],
+    "shadows": [
+      {
+        "name": "panel",
+        "value": "0 0.2rem 0.6rem rgb(0 0 0 / 10%)",
+        "purpose": "Restrained floating editor surfaces."
+      }
+    ]
+  },
+  "components": [
+    {
+      "name": "Primary action",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "Apply or confirm an edit.",
+      "html": "<button class=\"ds-control ds-primary\">Apply changes</button>",
+      "css": ".ds-control{font:500 14px 'Trebuchet MS','Segoe UI',sans-serif;border-radius:2px;min-height:44px;padding:8px 12px;cursor:pointer}.ds-control:focus-visible{outline:2px solid var(--focus,#9b3f00);outline-offset:3px}.ds-control:disabled{opacity:.58;cursor:not-allowed}.ds-primary{border:1px solid var(--accent,#9c4a16);background:var(--accent,#9c4a16);color:var(--accent-ink,#fff)}.ds-primary:hover:not(:disabled),.ds-primary:active{background:var(--accent-hover,#7e390f)}"
+    },
+    {
+      "name": "Secondary action",
+      "kind": "button",
+      "refersTo": "button-secondary",
+      "description": "Ordinary toolbar or dialog action.",
+      "html": "<button class=\"ds-control ds-secondary\">Players</button>",
+      "css": ".ds-control{font:500 14px 'Trebuchet MS','Segoe UI',sans-serif;border-radius:2px;min-height:44px;padding:8px 12px;cursor:pointer}.ds-control:focus-visible{outline:2px solid var(--focus,#9b3f00);outline-offset:3px}.ds-control:disabled{opacity:.58;cursor:not-allowed}.ds-secondary{border:1px solid var(--control-border,#796e5d);background:var(--panel-bg,#fffefa);color:var(--text-primary,#26302c)}.ds-secondary:hover:not(:disabled),.ds-secondary:active{background:var(--control-hover,#f1eadc)}"
+    },
+    {
+      "name": "Selected tool",
+      "kind": "button",
+      "refersTo": "button-selected-tool",
+      "description": "A persistent selected map mode.",
+      "html": "<button class=\"ds-control ds-selected\" aria-pressed=\"true\">Move</button>",
+      "css": ".ds-control{font:500 14px 'Trebuchet MS','Segoe UI',sans-serif;border-radius:2px;min-height:44px;padding:8px 12px;cursor:pointer}.ds-control:focus-visible{outline:2px solid var(--focus,#9b3f00);outline-offset:3px}.ds-control:disabled{opacity:.58;cursor:not-allowed}.ds-selected{border:1px solid var(--text-primary,#26302c);background:var(--text-primary,#26302c);color:var(--panel-bg,#fffefa)}.ds-selected:hover,.ds-selected:active{opacity:.9}"
+    },
+    {
+      "name": "Field",
+      "kind": "input",
+      "description": "Sentence-case label and editable value.",
+      "html": "<label class=\"ds-field\">Name<input class=\"ds-input\" value=\"Vesper\"></label>",
+      "css": ".ds-field{display:grid;gap:6px;color:var(--text-secondary,#45504a);font:14px 'Trebuchet MS','Segoe UI',sans-serif}.ds-input{box-sizing:border-box;min-height:44px;border:1px solid var(--control-border,#796e5d);border-radius:2px;padding:10px;font:inherit;background:var(--control-bg,#fff);color:var(--text-primary,#26302c)}.ds-input:hover{border-color:var(--line-strong,#554b40)}.ds-input:focus-visible{outline:2px solid var(--focus,#9b3f00);outline-offset:3px}.ds-input:active{border-color:var(--focus,#9b3f00)}"
+    },
+    {
+      "name": "Menu row",
+      "kind": "nav",
+      "description": "Flat action rows within one menu surface.",
+      "html": "<div class=\"ds-menu\" role=\"menu\"><button class=\"ds-row\" role=\"menuitem\">Preview player view</button><button class=\"ds-row\" role=\"menuitem\">Generate player link</button></div>",
+      "css": ".ds-menu{padding:4px;border:1px solid var(--control-border,#796e5d);background:var(--panel-bg,#fffefa);border-radius:6px}.ds-row{display:block;width:100%;padding:10px;border:0;border-radius:2px;text-align:left;background:transparent;color:var(--text-primary,#26302c);font:14px 'Trebuchet MS','Segoe UI',sans-serif;cursor:pointer}.ds-row:hover,.ds-row:active{background:var(--panel-raised,#f5f2e9)}.ds-row:focus-visible{outline:2px solid var(--focus,#9b3f00);outline-offset:-2px}"
+    },
+    {
+      "name": "Quiet action",
+      "kind": "button",
+      "description": "Subordinate action in an established context.",
+      "html": "<button class=\"ds-control ds-quiet\">Quit Add</button>",
+      "css": ".ds-control{font:500 14px 'Trebuchet MS','Segoe UI',sans-serif;border-radius:2px;min-height:44px;padding:8px 12px;cursor:pointer}.ds-control:focus-visible{outline:2px solid var(--focus,#9b3f00);outline-offset:3px}.ds-control:disabled{opacity:.58;cursor:not-allowed}.ds-quiet{border:0;background:transparent;color:var(--text-secondary,#45504a)}.ds-quiet:hover,.ds-quiet:active{background:var(--panel-raised,#f5f2e9)}"
+    }
+  ],
+  "narrative": {
+    "northStar": "The campaign chart",
+    "overview": "Keep the map central and make editing controls familiar. Paper and ink surfaces, copper emphasis, serif map titles and restrained line icons preserve the established cartographic identity. The user confirmed this direction on 11 December 2026: retain the identity and harmonize controls, rather than replace the theme.",
+    "keyCharacteristics": [
+      "A persistent map with supporting panels and menus.",
+      "One control vocabulary across the editor, forms and dialogs.",
+      "Explicit editing, selection and player-publication states."
+    ],
+    "rules": [],
+    "dos": [
+      "Do reuse shared Nuxt UI configuration and semantic theme tokens.",
+      "Do give equivalent commands the same 14px label and control geometry.",
+      "Do keep copper emphasis and neutral selection tied to an action or state.",
+      "Do compare toolbar, dock, Inspector and dialogs together after changing a primitive."
+    ],
+    "donts": [
+      "Don't create a local button skin for a new entry point.",
+      "Don't apply an icon font size to a text label.",
+      "Don't replace the accepted cartographic palette to satisfy a generic aesthetic detector.",
+      "Don't flatten meaningful primary, selected, disabled and destructive states into one appearance."
+    ]
+  }
+}

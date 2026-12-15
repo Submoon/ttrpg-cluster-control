@@ -31,6 +31,7 @@ import {
 import { isCircularOrbitRadiusAvailable, nearestAvailableCircularOrbitRadius } from '../../utils/orbit-drag-geometry'
 import type {
   EntityCommand,
+  MapHistoryTarget,
   OrbitCreationMapPreview,
   OrbitDragOwner,
   SystemCreationCandidate,
@@ -78,6 +79,7 @@ interface SystemCreationWorkflowOptions {
   beforeWorkspaceOperation?: () => Promise<boolean>
   isSearchContextChangeHeld?: () => boolean
   onObjectCreated: (objectId: string) => Promise<void>
+  onEntityCreated?: (target: MapHistoryTarget) => Promise<void>
 }
 
 function emptyInputs(): SystemCreationInputs {
@@ -174,6 +176,7 @@ export function useSystemCreationWorkflows({
   beforeWorkspaceOperation = async () => true,
   isSearchContextChangeHeld = () => false,
   onObjectCreated,
+  onEntityCreated,
 }: SystemCreationWorkflowOptions) {
   const store = useEditorUiStore()
   const selectedSystem = computed(() => workspace.value?.cluster.systems.find(system => system.id === store.selectedSystemId))
@@ -1270,6 +1273,8 @@ export function useSystemCreationWorkflows({
       session.preview = null
       session.candidates = []
       if (result.status === 'applied') {
+        await onEntityCreated?.({ kind: session.type.kind, id: identityId, systemId: session.systemId })
+        if (!ownsSession()) return true
         if (!preview.orbitDrag) session.appliedInputs = { ...session.inputs }
         session.notice = session.type.kind === 'object'
           ? `${correctionNotice ? `${correctionNotice} ` : ''}${identityName} added. Choose another location or Quit Add.`

@@ -2,9 +2,10 @@
   <template v-if="selectedRoute && !props.session">
     <section class="jump-route-details" aria-label="Jump Route details">
       <div class="jump-route-details-body">
-        <span class="section-kicker">JUMP ROUTE / SELECTED</span>
-        <span class="type-chip mt-[0.65rem] inline-block border border-[var(--line)] px-[0.4rem] py-[0.27rem]">ZONE CONNECTIONS</span>
+        <div class="flex items-start justify-between gap-2">
         <h2 class="mt-[0.65rem] mb-[0.35rem] [overflow-wrap:anywhere] text-[1.65rem]">Jump Level {{ selectedRoute.jumpLevel }}</h2>
+        <UButton color="neutral" variant="outline" size="sm" icon="i-lucide-pencil" :disabled="props.saving" aria-label="Edit Jump Route" @click="emit('request-route-edit', selectedRoute.id)">Edit</UButton>
+        </div>
         <p v-if="selectedRoute.name" class="inspector-intro [overflow-wrap:anywhere]">{{ selectedRoute.name }}</p>
         <p class="inspector-intro mb-[1em]">
           Routes connect Zones directly. Local Jump Points are optional; Stations remain separate physical locations.
@@ -80,9 +81,6 @@
       </div>
       <footer class="jump-route-details-footer" aria-label="Jump Route actions">
         <slot name="before-edit" />
-        <UButton block class="w-full justify-center" color="primary" :disabled="props.saving" aria-label="Edit Jump Route" @click="emit('request-route-edit', selectedRoute.id)">
-          Edit
-        </UButton>
       </footer>
     </section>
   </template>

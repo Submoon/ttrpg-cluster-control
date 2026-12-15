@@ -5,6 +5,10 @@
     :data-save-state="props.saveState"
     :data-feedback-visible="hasVisibleFeedback"
   >
+    <div v-if="props.inspectorDraftName" class="workspace-feedback-draft" role="status">
+      <span>Editing {{ props.inspectorDraftName }} · not applied</span>
+      <UButton color="neutral" variant="outline" size="xs" aria-label="Resume Inspector draft" @click="emit('resume-inspector-draft')">Resume</UButton>
+    </div>
     <div v-if="props.hasChartNameDraft" class="workspace-feedback-draft" role="status" aria-live="polite">
       <span class="feedback">{{ props.hasUncommittedNames ? 'Unapplied Jump Cluster details' : 'Jump Cluster details ready to resume' }}</span>
       <UButton
@@ -22,7 +26,7 @@
 
     <div class="workspace-feedback-actions">
       <span
-        v-if="props.saveState === 'error' || (props.saveState === 'saving' && props.saveError)"
+        v-if="showSaveStatus"
         class="save-feedback"
         :class="{ 'error-text': props.saveState === 'error' }"
         :role="props.saveState === 'error' ? 'alert' : 'status'"
@@ -134,6 +138,8 @@ import type { SaveState } from '../composables/editor-workflows/types'
 
 const props = defineProps<{
   active: boolean
+  inspectorDraftName?: string
+  showSaving?: boolean
   hasChartNameDraft: boolean
   hasUncommittedNames: boolean
   saveState: SaveState
@@ -143,6 +149,7 @@ const props = defineProps<{
 }>()
 
 const emit = defineEmits<{
+  'resume-inspector-draft': []
   'resume-chart-draft': []
   'retry-save': []
   'export-current-json': []
@@ -154,9 +161,11 @@ const recoveryPopoverElement = ref<HTMLElement | null>(null)
 const hasSaveRecovery = computed(() => props.saveState === 'error' || (props.saveState === 'saving' && props.saveError !== null))
 const hasCurrentJsonRecovery = computed(() => hasSaveRecovery.value || !!props.exportError)
 const hasRecoveryError = computed(() => hasSaveRecovery.value || !!props.exportError)
-const hasVisibleFeedback = computed(() => props.hasChartNameDraft || hasRecoveryError.value)
+const showSaveStatus = computed(() => hasSaveRecovery.value || (props.showSaving && props.saveState === 'saving'))
+const hasVisibleFeedback = computed(() => Boolean(props.hasChartNameDraft || props.inspectorDraftName || hasRecoveryError.value || showSaveStatus.value))
 const visibleSaveMessage = computed(() => {
   if (props.saveState === 'error') return 'Not saved.'
+  if (!props.saveError) return 'Saving in this browser…'
   return 'Saving to this browser. A previous write failed:'
 })
 

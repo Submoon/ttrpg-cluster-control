@@ -12,7 +12,7 @@
     :aria-expanded="props.session.open"
     aria-label="Open settings"
     :aria-description="props.hasModifiedDraft ? 'An unsaved field draft is retained.' : undefined"
-    :title="props.hasModifiedDraft ? 'An unsaved field draft is retained.' : 'Map settings'"
+    :title="props.hasModifiedDraft ? 'An unsaved field draft is retained.' : 'Settings'"
     @click="open"
   >
     <UIcon name="i-lucide-settings" aria-hidden="true" />
@@ -26,7 +26,7 @@
     :fullscreen="isCompact"
     :dismissible="true"
     :unmount-on-hide="false"
-    title="Map settings"
+    title="Settings"
     description="Adjust map detail zoom and manage Field definitions."
     :content="modalContentProps"
     :ui="{ content: `field-definitions-modal ${isCompact ? 'field-definitions-modal--compact' : ''}` }"
@@ -49,7 +49,7 @@
             >
               ← Field list
             </UButton>
-            <h2 id="field-definitions-title">Map settings</h2>
+            <h2 id="field-definitions-title">Settings</h2>
           </div>
           <UButton
             class="field-definitions-close"
@@ -70,7 +70,7 @@
           activation-mode="manual"
           variant="link"
           :ui="{ root: 'min-h-0 flex-1 gap-3', content: 'min-h-0 flex-1' }"
-          aria-label="Map settings sections"
+          aria-label="Settings sections"
           @update:model-value="value => (value === 'display' || value === 'fields') && emit('update:tab', value)"
         >
           <template #display>

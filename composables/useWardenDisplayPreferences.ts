@@ -7,23 +7,26 @@ export interface WardenDisplayPreferences {
   labels: 'standard' | 'compact'
   animation: 'system' | 'reduced' | 'off'
   startup: 'fit' | 'resume'
+  /** Whether the map tool guide starts expanded on wide screens. Compact screens always start collapsed. */
+  toolGuide: 'shown' | 'hidden'
 }
 
 export type WardenMapMotion = 'full' | 'reduced' | 'off'
 
-const defaults: WardenDisplayPreferences = { detailZoom: WARDEN_DETAIL_ZOOM_DEFAULT, labels: 'standard', animation: 'system', startup: 'fit' }
+const defaults: WardenDisplayPreferences = { detailZoom: WARDEN_DETAIL_ZOOM_DEFAULT, labels: 'standard', animation: 'system', startup: 'fit', toolGuide: 'shown' }
 const settingsKey = 'ttrpg-cluster-control:warden-display'
 const legacyZoomKey = 'ttrpg-cluster-control:map-detail-zoom'
 const viewportKey = (mapKey: string) => `ttrpg-cluster-control:warden-viewport:${mapKey}`
 
 function parsePreferences(value: Partial<WardenDisplayPreferences>): WardenDisplayPreferences {
-  const { detailZoom, labels, animation, startup } = value
+  const { detailZoom, labels, animation, startup, toolGuide } = value
   return {
     detailZoom: typeof detailZoom === 'number' && Number.isInteger(detailZoom)
       && detailZoom >= WARDEN_DETAIL_ZOOM_MIN && detailZoom <= WARDEN_DETAIL_ZOOM_MAX ? detailZoom : defaults.detailZoom,
     labels: labels === 'compact' ? labels : defaults.labels,
     animation: animation === 'reduced' || animation === 'off' ? animation : defaults.animation,
     startup: startup === 'resume' ? startup : defaults.startup,
+    toolGuide: toolGuide === 'hidden' ? toolGuide : defaults.toolGuide,
   }
 }
 

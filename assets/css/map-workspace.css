@@ -38,8 +38,6 @@ textarea {
 .local-badge,
 .section-kicker,
 .step-marker,
-.subsection-label,
-.tree-count,
 .chart-stats {
   font-size: 0.6rem;
   letter-spacing: 0.12em;
@@ -59,7 +57,11 @@ textarea {
 }
 
 .section-kicker {
-  color: var(--accent);
+  color: var(--text-secondary);
+  font-family: inherit;
+  font-size: 0.75rem;
+  letter-spacing: normal;
+  text-transform: none;
 }
 
 h1,
@@ -90,10 +92,21 @@ h2 {
 
 label {
   color: var(--text-secondary);
-  font-size: 0.67rem;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
+  font-size: 0.875rem;
+  letter-spacing: normal;
+  text-transform: none;
 }
+
+/* A shared command size for the map toolbar and dock; icon size never scales labels. */
+.workspace-map-icon-control {
+  min-width: var(--control-size);
+  min-height: var(--control-size);
+  justify-content: center;
+  padding-inline: 0.55rem;
+}
+
+.workspace-map-icon-control.workspace-control { font-size: 0.875rem; }
+.workspace-map-icon-control > .iconify { width: 1.125rem; height: 1.125rem; }
 
 input:hover,
 select:hover,
@@ -298,13 +311,14 @@ textarea[aria-invalid="true"] {
 
 
 
-.subsection-label {
+.subsection-label,
+.tree-count {
   color: var(--text-muted);
-  font-size: 0.56rem;
+  font-size: 0.75rem;
 }
 
 .tree-row {
-  font-size: 0.7rem;
+  font-size: 0.875rem;
 }
 
 
@@ -957,6 +971,8 @@ p-note {
 
 .map-editor-header-row { min-width: 0; }
 .workspace-dashboard-group {
+  --workspace-map-chrome-clearance: 4.8rem;
+  --workspace-bottom-controls-clearance: 4.8rem;
   position: relative;
   display: block !important;
   width: 100%;
@@ -971,8 +987,6 @@ p-note {
   inset: 0;
   min-width: 0;
   min-height: 0;
-  --workspace-map-chrome-clearance: 4.8rem;
-  --workspace-bottom-controls-clearance: 4.8rem;
   overflow: hidden;
   background: var(--map-bg);
 }
@@ -1029,6 +1043,10 @@ p-note {
   font-size: 0.8rem;
 }
 
+@media (pointer: coarse) {
+  .annotation-placement button { min-height: var(--control-size); }
+}
+
 .workspace-map-chrome-region {
   position: absolute;
   z-index: 15;
@@ -1039,12 +1057,25 @@ p-note {
   transform: translateX(-50%);
   pointer-events: none;
 }
+.map-add-instruction {
+  margin: 0;
+  max-width: min(24rem, calc(100% - 1.5rem));
+  border-radius: 0.35rem;
+  box-shadow: none;
+  color: var(--text-secondary);
+  pointer-events: none;
+}
+@media (max-width: 760px) {
+  .map-add-instruction { max-width: calc(100% - var(--control-size) - 2rem); text-align: start; }
+}
 .workspace-map-chrome-region:has(.workspace-history-controls-has-notice, .workspace-map-files-feedback) { z-index: 20; }
 .workspace-map-chrome-region > * { width: 100%; pointer-events: auto; }
 
-/* Release the native menu and its positioner while the exit animation is still mounted. */
+/* Release closing menus and their positioners while the exit animation is still mounted, so the next map click lands. */
 .workspace-map-files-content[role="menu"][data-state="closed"],
-[data-reka-popper-content-wrapper]:has(> .workspace-map-files-content[role="menu"][data-state="closed"]) {
+[data-reka-popper-content-wrapper]:has(> .workspace-map-files-content[role="menu"][data-state="closed"]),
+.workspace-add-popover-content[data-state="closed"],
+[data-reka-popper-content-wrapper]:has(> .workspace-add-popover-content[data-state="closed"]) {
   pointer-events: none !important;
 }
 
@@ -1061,7 +1092,7 @@ p-note {
   pointer-events: none;
 }
 .workspace-feedback-region { grid-column: 1; justify-self: start; min-width: 0; max-width: 100%; }
-.workspace-dock-region { grid-column: 2; justify-self: center; min-width: 0; max-width: 100%; }
+.workspace-dock-region { position: relative; grid-column: 2; justify-self: center; min-width: 0; max-width: 100%; }
 .workspace-zoom-region { grid-column: 3; justify-self: end; min-width: 0; max-width: 100%; }
 .workspace-feedback-region .workspace-feedback {
   position: relative;
@@ -1096,6 +1127,15 @@ p-note {
   align-items: center;
   gap: 0.25rem;
 }
+.workspace-first-object {
+  flex-basis: 100%;
+  max-width: 24rem;
+  margin: 0;
+  padding: 0.2rem 0.3rem;
+  color: var(--text-secondary);
+  font-size: 0.875rem;
+  line-height: 1.4;
+}
 .workspace-dock-placement-controls {
   display: flex;
   min-width: 0;
@@ -1108,7 +1148,7 @@ p-note {
 .workspace-dock-placement-instruction {
   max-width: 15rem;
   color: var(--text-secondary);
-  font-size: 0.68rem;
+  font-size: 0.875rem;
   line-height: 1.3;
 }
 .map-workspace-shell .workspace-zoom-controls {
@@ -1127,7 +1167,7 @@ p-note {
   border: 1px solid var(--line);
   border-radius: 0.35rem;
   background: color-mix(in srgb, var(--panel-raised) 96%, transparent);
-  box-shadow: 0 0.7rem 2.2rem rgb(0 0 0 / 22%);
+  box-shadow: 0 0.2rem 0.6rem rgb(0 0 0 / 10%);
 }
 .player-document-view .workspace-resizable-panel { backdrop-filter: blur(16px); }
 .map-workspace-shell .workspace-resizable-panel {
@@ -1202,6 +1242,9 @@ p-note {
 }
 .workspace-panel-resize-handle:hover::after,
 .workspace-panel-resize-handle:focus-visible::after { background: var(--focus); }
+/* Every workspace command shares one height: 30px with a mouse, 44px on touch. */
+.workspace-control { min-height: var(--control-size); }
+
 .workspace-control:focus-visible,
 .workspace-map-canvas :focus-visible {
   outline: 2px solid var(--focus) !important;
@@ -1209,14 +1252,22 @@ p-note {
   box-shadow: none !important;
   transition: none !important;
 }
+/* The Hierarchy heading is sticky; its close button stays pinned beside it while the tree scrolls. */
+#workspace-hierarchy-panel .workspace-side-panel-header {
+  position: sticky;
+  z-index: 3;
+  top: -0.35rem;
+  height: 0;
+}
+
 .panel-close-button {
   position: sticky;
   z-index: 2;
   top: 0;
   float: right;
   display: grid;
-  width: 2.2rem;
-  height: 2.2rem;
+  width: var(--control-size);
+  height: var(--control-size);
   place-items: center;
   margin: -0.5rem -0.45rem 0.25rem 0.45rem;
   border: 1px solid var(--line-strong);
@@ -1312,14 +1363,15 @@ p-note {
     right: max(0.5rem, env(safe-area-inset-right));
     bottom: max(0.6rem, env(safe-area-inset-bottom));
     left: max(0.5rem, env(safe-area-inset-left));
-    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-columns: minmax(0, 1fr);
     grid-template-rows: auto auto auto;
     align-items: end;
     gap: 0.35rem;
   }
   .workspace-feedback-region { grid-column: 1 / -1; grid-row: 1; justify-self: start; max-width: 100%; }
   .workspace-feedback-region:has(.workspace-feedback-content[data-feedback-visible="false"]):not(:has(.route-draft-resume)) { display: none; }
-  .workspace-zoom-region { grid-column: 2; grid-row: 2; justify-self: end; }
+  .workspace-zoom-region { grid-column: 1; grid-row: 2; justify-self: end; }
+  .workspace-zoom-region .workspace-map-rail { grid-auto-flow: column; align-items: end; }
   .workspace-dock-region { grid-column: 1 / -1; grid-row: 3; justify-self: center; }
   .workspace-bottom-controls:has(.workspace-feedback-region .workspace-feedback-content[data-feedback-visible="false"]):not(:has(.workspace-feedback-region .route-draft-resume)) {
     grid-template-rows: 0 auto auto;
@@ -1339,6 +1391,22 @@ p-note {
   .workspace-resizable-panel:not(.workspace-resizable-panel-compact) .workspace-panel-resize-handle { display: none; }
   .workspace-side-panel-content { padding: 0.7rem; }
   .workspace-resizable-panel .workspace-side-panel-content-inspector { padding: 0; }
+}
+
+/* Narrow screens: the zoom rail floats on the right edge above the dock, outside the bottom clearance, so placement
+   bars and panels stay just above the dock. Placement bars start at the left and leave the rail its column. */
+@media (max-width: 760px) {
+  .workspace-zoom-region .workspace-map-rail { grid-auto-flow: row; }
+  .workspace-bottom-controls .workspace-zoom-region {
+    position: absolute;
+    right: 0;
+    bottom: calc(100% + 0.35rem);
+  }
+  .annotation-placement {
+    inset-inline-start: max(0.5rem, env(safe-area-inset-left));
+    max-width: calc(100% - var(--control-size) - 2rem);
+    transform: none;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {

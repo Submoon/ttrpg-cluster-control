@@ -348,6 +348,8 @@ export interface MapNavigationHandle extends MapImageExporter {
   endTouchNavigation(event: TouchEvent): void
   /** Minimally pans to reveal a retained-history target without changing zoom or panel state. */
   revealHistoryTarget?(target: MapHistoryTarget, usableRect?: SvgViewportRect): boolean
+  /** Reveals a new entity at a comfortable detail scale, with interruptible camera motion. */
+  revealCreatedTarget?(target: MapHistoryTarget, usableRect?: SvgViewportRect): boolean
   /** Fits the surviving Cluster after a history target was removed. */
   revealHistoryCluster?(): boolean
   /** Reveals an annotation or its owner at the current detail level. */

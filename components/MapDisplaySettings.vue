@@ -55,6 +55,14 @@
         @update:model-value="startup => (startup === 'fit' || startup === 'resume') && emit('change', { startup })"
       />
     </UFormField>
+    <UFormField label="Tool guide" description="Lists the gestures of the active tool beside the dock. Press ? on the map to show or hide it.">
+      <USelect
+        class="w-full max-w-72"
+        :model-value="props.display.toolGuide"
+        :items="toolGuideOptions"
+        @update:model-value="toolGuide => (toolGuide === 'shown' || toolGuide === 'hidden') && emit('change', { toolGuide })"
+      />
+    </UFormField>
   </div>
 </template>
 
@@ -92,4 +100,8 @@ const startupOptions = [
   { label: 'Fit the Jump Cluster', value: 'fit' },
   { label: 'Resume last view', value: 'resume' },
 ] satisfies { label: string; value: WardenDisplayPreferences['startup'] }[]
+const toolGuideOptions = [
+  { label: 'Shown', value: 'shown' },
+  { label: 'Collapsed', value: 'hidden' },
+] satisfies { label: string; value: WardenDisplayPreferences['toolGuide'] }[]
 </script>

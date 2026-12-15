@@ -1,19 +1,124 @@
 import { expect, test, type Locator, type Page } from './fixtures'
 import {
+  waitForCameraAtRest,
   waitForWorkspaceSaved,
   captureMapExportBlobs,
   centerWorkspaceSelection,
   createSingleSystemWorkspaceWithPrimaryStar,
+  clickWardenSystemPoint,
   dockAction,
+  hideWorkspaceInspector,
   quitSystemAdd,
   selectInspectorOption,
+  selectCatalogueObjectButton,
   wardenMap,
   wardenObjectMark,
   wardenOrbitLocalGeometry,
+  wardenLocalCoordinates,
   workspaceZoomControls,
 } from './helpers'
 
 type ScreenPoint = { x: number; y: number }
+
+test.describe('with the tool guide shown', () => {
+  test.use({ toolGuide: 'shown' })
+
+test('Add menu previews Orbit placement across clicks and cancels without publishing @ui-smoke', async ({ page }) => {
+  const { systemId, primaryObjectId } = await createWorkspace(page)
+  await closeVisiblePanels(page)
+  const map = wardenMap(page)
+  const host = wardenObjectMark(page, systemId, primaryObjectId)
+  const rings = map.locator(`.continuous-warden-orbit-target[data-system-id="${systemId}"]`)
+  const preview = map.locator('.orbit-creation-preview-ring')
+  const add = page.getByRole('button', { name: /^(Add to map|Change type: .+)$/ })
+  const guide = page.getByTestId('workspace-tool-guide')
+  const currentStep = guide.locator('[aria-current="step"]')
+
+  await (await selectCatalogueObjectButton(page, 'station')).click()
+  await expect(add).toHaveAttribute('aria-expanded', 'false')
+  // The guide follows the armed tool, hosts its live instruction and always explains how to pan.
+  await expect(guide.getByRole('heading', { name: 'Add Station' })).toBeVisible()
+  await expect(guide.getByRole('status', { name: 'Placement instructions' })).toBeVisible()
+  await expect(guide).toContainText('Right-drag')
+  await host.hover()
+  await expect(page.locator('.map-placement-cursor')).toContainText('Station')
+  expect(await host.evaluate(element => getComputedStyle(element).cursor)).toBe('crosshair')
+
+  await add.press('Enter')
+  const station = page.getByRole('button', { name: 'Add Station', exact: true })
+  await expect(station).toBeFocused()
+  await station.press('Escape')
+  await expect(add).toBeFocused()
+  await add.press('Enter')
+  await station.press('Enter')
+  await expect(map).toBeFocused()
+  await map.press('?')
+  await expect(guide).toHaveCount(0)
+  await expect(page.getByRole('status', { name: 'Placement instructions' })).toBeVisible()
+  await map.press('?')
+  await expect(guide).toBeVisible()
+  await map.press('a')
+  await expect(station).toBeFocused()
+  const move = page.getByRole('toolbar', { name: 'Workspace navigation' }).getByRole('button', { name: 'Move', exact: true })
+  await move.click()
+  await expect(move).toHaveAttribute('aria-pressed', 'true')
+  await expect(add).toHaveAttribute('aria-expanded', 'false')
+  await expect(page.locator('.map-placement-cursor')).toHaveCount(0)
+  await expect(guide.getByRole('heading', { name: 'Move' })).toBeVisible()
+
+  await (await dockAction(page, 'Add orbit')).click()
+  await expect(add).toHaveAttribute('aria-expanded', 'false')
+  await expect(currentStep).toContainText('Center on an object or empty point')
+  await host.click()
+  await expect(preview).toBeVisible()
+  await expect(rings).toHaveCount(0)
+  const coordinates = await wardenLocalCoordinates(page, systemId)
+  const center = (await wardenOrbitLocalGeometry(preview, systemId)).center
+  const edge = coordinates.toClient({ x: center.x + 145, y: center.y + 20 })
+  await page.mouse.move(edge.x, edge.y)
+  await expect(page.locator('.map-placement-cursor')).toContainText('Orbit size')
+  await expect(currentStep).toContainText('Confirm the previewed size')
+  const shown = await wardenOrbitLocalGeometry(preview, systemId)
+  await page.mouse.click(edge.x, edge.y)
+  await expect(preview).toHaveCount(0)
+  await expect(rings).toHaveCount(1)
+  // An open tool guide obstructs part of the map, so the creation reveal may pan; compare geometry at rest.
+  await waitForCameraAtRest(page)
+  const committed = await wardenOrbitLocalGeometry(rings.first(), systemId)
+  expect(committed.center.x).toBeCloseTo(shown.center.x, 2)
+  expect(committed.center.y).toBeCloseTo(shown.center.y, 2)
+  expect(committed.radii.horizontal).toBeCloseTo(shown.radii.horizontal, 2)
+  await waitForWorkspaceSaved(page)
+
+  await clickWardenSystemPoint(page, systemId, { x: .75, y: .65 })
+  await expect(preview).toBeVisible()
+  await expect(rings).toHaveCount(1)
+  await page.keyboard.press('Escape')
+  await expect(preview).toHaveCount(0)
+  await expect(rings).toHaveCount(1)
+
+  await clickWardenSystemPoint(page, systemId, { x: .75, y: .65 })
+  await expect(preview).toBeVisible()
+  const freeCenter = (await wardenOrbitLocalGeometry(preview, systemId)).center
+  const freeEdge = (await wardenLocalCoordinates(page, systemId)).toClient({ x: freeCenter.x + 65, y: freeCenter.y })
+  await page.mouse.move(freeEdge.x, freeEdge.y)
+  await map.focus()
+  await page.keyboard.press('Enter')
+  await expect(rings).toHaveCount(2)
+  await quitSystemAdd(page)
+  await waitForWorkspaceSaved(page)
+  await page.getByRole('button', { name: /^Undo: Add Orbit/ }).click()
+  await expect(rings).toHaveCount(1)
+  await expect(page.locator('.map-placement-cursor')).toHaveCount(0)
+
+  const helpLink = guide.getByRole('button', { name: 'More about Select in Help' })
+  await helpLink.click()
+  await expect(page.getByRole('dialog', { name: 'Map editor help' }).getByRole('heading', { name: 'Objects and Orbits' })).toBeFocused()
+  await page.keyboard.press('Escape')
+  await expect(helpLink).toBeFocused()
+})
+})
+
 async function createWorkspace(page: Page) {
   await captureMapExportBlobs(page)
   const identity = await createSingleSystemWorkspaceWithPrimaryStar(page, { viewport: { width: 1440, height: 960 } })
@@ -50,14 +155,9 @@ async function createHostedOrbit(page: Page): Promise<{
 }
 
 async function closeVisiblePanels(page: Page): Promise<void> {
-  const hierarchy = page.getByRole('button', { name: 'Hierarchy', exact: true })
-  if (await hierarchy.count() && await hierarchy.getAttribute('aria-expanded') === 'true') {
-    await hierarchy.click()
-  }
-  const inspect = page.getByRole('button', { name: 'Inspect', exact: true })
-  if (await inspect.count() && await inspect.getAttribute('aria-expanded') === 'true') {
-    await inspect.click()
-  }
+  const closeHierarchy = page.getByRole('button', { name: 'Close hierarchy panel', exact: true })
+  if (await closeHierarchy.isVisible()) await closeHierarchy.click()
+  await hideWorkspaceInspector(page)
 }
 
 async function orbitDragPoints(

@@ -45,7 +45,7 @@ test('a Warden downloads the Cluster overview and the named Zone interior', asyn
   await expect(page.locator('html')).toHaveClass(/\bdark\b/)
 
   const tools = workspaceNavigation(page)
-  await tools.getByRole('button', { name: 'Annotate map' }).click()
+  await tools.getByRole('button', { name: 'Annotations' }).click()
   const annotations = await openWorkspaceHierarchy(page, 'Annotation hierarchy')
   await annotations.getByRole('button', { name: /^Private <trade> boundary/ }).press('Shift+F10')
   await page.getByRole('menuitem', { name: 'Edit', exact: true }).click()
@@ -60,6 +60,7 @@ test('a Warden downloads the Cluster overview and the named Zone interior', asyn
   const clusterSvg = await clusterDownload
   expect(clusterSvg.suggestedFilename()).toBe('Kestrel Reach Prime-jump-cluster.svg')
   const clusterText = await readFile(await clusterSvg.path(), 'utf8')
+  expect(clusterText).not.toContain('Visibility:')
   const routePaint = await page.evaluate((source) => {
     const image = new DOMParser().parseFromString(source, 'image/svg+xml')
     const marks = [...image.querySelectorAll('[data-route-object-id]')]

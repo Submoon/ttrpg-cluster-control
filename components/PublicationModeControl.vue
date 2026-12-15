@@ -1,8 +1,21 @@
 <template>
   <div class="grid min-w-0 gap-1.5">
-    <div class="flex min-w-0 flex-wrap items-center justify-between gap-2">
-      <span class="section-kicker">{{ sectionLabel.toUpperCase() }}</span>
+    <div :class="props.labeledSelect ? 'grid min-w-0 gap-1.5' : 'flex min-w-0 flex-wrap items-center justify-between gap-2'">
+      <span class="text-sm font-medium">{{ sectionLabel }}</span>
+      <USelect
+        v-if="props.labeledSelect"
+        class="w-full min-w-0"
+        :ui="{ value: 'whitespace-normal text-start break-words' }"
+        :id="props.focusTargetId"
+        :model-value="props.modelValue"
+        :items="publicationModes.map(mode => ({ label: publicationPresentation(mode).label, value: mode }))"
+        :aria-label="sectionLabel"
+        :aria-describedby="describedBy"
+        :disabled="props.disabled"
+        @update:model-value="emit('select', $event)"
+      />
       <div
+        v-else
         :id="props.focusTargetId"
         role="group"
         :aria-label="sectionLabel"
@@ -49,17 +62,19 @@ const props = defineProps<{
   parentPublication?: PublicationMode
   disabled?: boolean
   draft?: boolean
+  label?: string
   focusTargetId?: string
   describedBy?: string
   invalid?: boolean
   presentationContext?: 'object' | 'system'
+  labeledSelect?: boolean
 }>()
 
 const emit = defineEmits<{
   select: [mode: PublicationMode]
 }>()
 
-const sectionLabel = computed(() => props.draft ? 'Draft visibility' : 'Configured visibility')
+const sectionLabel = computed(() => props.label ?? (props.draft ? 'Draft visibility' : 'Configured visibility'))
 const statusId = useId()
 const describedBy = computed(() => props.describedBy ? `${statusId} ${props.describedBy}` : statusId)
 const status = computed(() => publicationStatus(

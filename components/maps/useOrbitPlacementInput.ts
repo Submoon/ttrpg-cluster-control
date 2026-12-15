@@ -1,5 +1,5 @@
 /** Owns the mounted mouse, pen, and touch lifecycle for Add Orbit placement. */
-import { nextTick, onBeforeUnmount, onMounted, watch } from 'vue'
+import { nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { createOrbitTouchGesture, type OrbitTouchAction, type OrbitTouchContact } from './orbit-touch-gesture'
 import type { Point } from '../../domain/workspace'
 
@@ -39,7 +39,7 @@ type OrbitDragPointer = {
   startX: number
   startY: number
   mapKey: string
-  phase: 'pending' | 'dragging' | 'cancelled'
+  phase: 'pending' | 'dragging' | 'confirming' | 'cancelled'
   projection: OrbitPlacementProjection
 }
 
@@ -57,6 +57,9 @@ type LastOrbitSample = ClientPoint & { allowOutsideMap: boolean; clearance: numb
 /** Composes local Orbit input ownership with the renderer's existing editing gesture signal. */
 export function useOrbitPlacementInput(options: OrbitPlacementInputOptions) {
   let orbitPointer: OrbitDragPointer | null = null
+  // The controller owns the same reserved preview across two separate physical contacts.
+  let clickPlacement: Pick<OrbitDragPointer, 'projection' | 'mapKey'> | null = null
+  const clickSizing = ref(false)
   let orbitTouch: ReturnType<typeof createOrbitTouchGesture> | null = null
   let orbitTouchMapKey: string | null = null
   let orbitTouchProjection: OrbitPlacementProjection | null = null
@@ -69,13 +72,13 @@ export function useOrbitPlacementInput(options: OrbitPlacementInputOptions) {
   let resizeObserver: ResizeObserver | null = null
 
   function hasLocalGesture(): boolean {
-    return (!!orbitPointer && orbitPointer.phase !== 'cancelled')
+    return clickPlacement !== null || (!!orbitPointer && orbitPointer.phase !== 'cancelled')
       || (!!orbitTouch && orbitTouch.phase !== 'cancelled')
   }
 
   /** Includes canceled gestures whose physical transport still needs its terminal release. */
   function hasPhysicalTransportOwnership(): boolean {
-    return orbitPointer !== null
+    return clickPlacement !== null || orbitPointer !== null
       || (!!orbitTouch && orbitTouch.contacts.length > 0)
       || (clickGuard !== null && clickGuard.releaseX === undefined)
   }
@@ -114,6 +117,13 @@ export function useOrbitPlacementInput(options: OrbitPlacementInputOptions) {
   }
 
   function cancelPointerGesture(): void {
+    if (clickPlacement) {
+      clickPlacement = null
+      clickSizing.value = false
+      options.cancel()
+      lastSample = null
+      syncEditingGesture()
+    }
     if (!orbitPointer || orbitPointer.phase === 'cancelled') return
     orbitPointer.phase = 'cancelled'
     options.cancel()
@@ -123,6 +133,8 @@ export function useOrbitPlacementInput(options: OrbitPlacementInputOptions) {
 
   function cancelTouchGesture(): void {
     if (!orbitTouch || orbitTouch.phase === 'cancelled') return
+    clickPlacement = null
+    clickSizing.value = false
     orbitTouch.cancel()
     options.cancel()
     lastSample = null
@@ -135,7 +147,7 @@ export function useOrbitPlacementInput(options: OrbitPlacementInputOptions) {
     orbitTouch = null
     orbitTouchMapKey = null
     orbitTouchProjection = null
-    lastSample = null
+    if (!clickPlacement) lastSample = null
     syncEditingGesture()
   }
 
@@ -165,7 +177,8 @@ export function useOrbitPlacementInput(options: OrbitPlacementInputOptions) {
   }
 
   function activeProjection(): OrbitPlacementProjection | null {
-    return orbitPointer && orbitPointer.phase !== 'cancelled' ? orbitPointer.projection : orbitTouchProjection
+    return orbitPointer && orbitPointer.phase !== 'cancelled'
+      ? orbitPointer.projection : orbitTouchProjection ?? clickPlacement?.projection ?? null
   }
 
   function updatePreviewAt(contact: ClientPoint, allowOutsideMap = false): boolean {
@@ -191,7 +204,7 @@ export function useOrbitPlacementInput(options: OrbitPlacementInputOptions) {
   function refreshForViewportChange(): void {
     const touchPhase = orbitTouch?.phase
     if (touchPhase === 'pinching' || touchPhase === 'awaiting-movement') return
-    if (orbitPointer?.phase !== 'dragging' && touchPhase !== 'dragging') return
+    if (!clickPlacement && orbitPointer?.phase !== 'dragging' && touchPhase !== 'dragging') return
     if (!lastSample) return
     updatePreviewAt(lastSample, lastSample.allowOutsideMap)
   }
@@ -222,9 +235,23 @@ export function useOrbitPlacementInput(options: OrbitPlacementInputOptions) {
     const gesture = orbitTouch
     if (!gesture) return false
     if (action === 'tap') {
-      options.cancel()
+      if (clickPlacement) {
+        const ready = orbitTouchMapKey === options.mapKey() && options.hasAddOrbitIntent()
+          && updatePreviewAt(event) && hasUsableReleasePreview()
+        clickPlacement = null
+        clickSizing.value = false
+        if (ready) completeWithIdentity()
+        else options.cancel()
+      } else if (orbitTouchProjection && orbitTouchMapKey === options.mapKey() && options.hasAddOrbitIntent()) {
+        clickPlacement = { projection: orbitTouchProjection, mapKey: orbitTouchMapKey }
+        clickSizing.value = true
+        updatePreviewAt(event)
+      } else options.cancel()
+      holdClickGuard({ pointerId: event.pointerId, pointerType: 'touch' }, event)
       clearTouchGesture()
-      return false
+      event.preventDefault()
+      event.stopImmediatePropagation()
+      return true
     }
 
     if (action === 'start-drag' || action === 'update-drag') {
@@ -247,6 +274,8 @@ export function useOrbitPlacementInput(options: OrbitPlacementInputOptions) {
         && orbitTouchMapKey === options.mapKey()
         && options.hasAddOrbitIntent()
         && hasUsableReleasePreview()
+      clickPlacement = null
+      clickSizing.value = false
       if (!shouldComplete) options.cancel()
       else completeWithIdentity()
       holdClickGuard({ pointerId: event.pointerId, pointerType: 'touch' }, event)
@@ -256,6 +285,8 @@ export function useOrbitPlacementInput(options: OrbitPlacementInputOptions) {
       orbitTouchProjection = null
       lastSample = null
     } else if (action === 'cancel') {
+      clickPlacement = null
+      clickSizing.value = false
       options.cancel()
       holdClickGuard({ pointerId: event.pointerId, pointerType: 'touch' }, event)
       options.map()?.endOrbitTouchPinch()
@@ -279,6 +310,8 @@ export function useOrbitPlacementInput(options: OrbitPlacementInputOptions) {
       }
       const action = gesture.addContact(touchContact(event))
       if (action === 'cancel-pending') {
+        clickPlacement = null
+        clickSizing.value = false
         options.cancel()
         clearTouchGesture()
         return false
@@ -296,7 +329,7 @@ export function useOrbitPlacementInput(options: OrbitPlacementInputOptions) {
     if (!event.isPrimary || event.button !== 0 || !options.hasAddOrbitIntent()
       || !options.isSystemView()
       || !options.map()?.isOrbitDragPointOnMap(event.clientX, event.clientY)) return false
-    const projection = options.begin(event)
+    const projection = clickPlacement?.projection ?? options.begin(event)
     if (!projection) return false
 
     orbitTouch = createOrbitTouchGesture(touchContact(event))
@@ -327,7 +360,7 @@ export function useOrbitPlacementInput(options: OrbitPlacementInputOptions) {
       && (event.pointerType === 'mouse' || event.pointerType === 'pen')
       && options.hasAddOrbitIntent() && options.isSystemView()
       && options.map()?.isOrbitDragPointOnMap(event.clientX, event.clientY)) {
-      const projection = options.begin(event)
+      const projection = clickPlacement?.projection ?? options.begin(event)
       if (projection) {
         orbitPointer = {
           pointerId: event.pointerId,
@@ -335,10 +368,11 @@ export function useOrbitPlacementInput(options: OrbitPlacementInputOptions) {
           startX: event.clientX,
           startY: event.clientY,
           mapKey: options.mapKey(),
-          phase: 'pending',
+          phase: clickPlacement ? 'confirming' : 'pending',
           projection,
         }
         lastSample = null
+        if (clickPlacement) updatePreviewAt(event)
         options.clearPointerLongPress()
         options.clearLongPress()
         event.stopImmediatePropagation()
@@ -357,6 +391,13 @@ export function useOrbitPlacementInput(options: OrbitPlacementInputOptions) {
     }
 
     const gesture = orbitPointer
+    if (!gesture && clickPlacement && event.pointerType !== 'touch') {
+      if (clickPlacement.mapKey !== options.mapKey() || !options.hasAddOrbitIntent()) {
+        cancelPointerGesture()
+        return false
+      }
+      return updatePreviewAt(event)
+    }
     if (!gesture || gesture.pointerId !== event.pointerId || gesture.pointerType !== event.pointerType) return false
     if (gesture.mapKey !== options.mapKey() || !options.hasAddOrbitIntent()) cancelPointerGesture()
     const distance = Math.hypot(event.clientX - gesture.startX, event.clientY - gesture.startY)
@@ -377,7 +418,7 @@ export function useOrbitPlacementInput(options: OrbitPlacementInputOptions) {
       event.stopImmediatePropagation()
       return true
     }
-    if (gesture.phase === 'dragging') {
+    if (gesture.phase === 'dragging' || gesture.phase === 'confirming') {
       event.preventDefault()
       event.stopImmediatePropagation()
       updatePreviewAt(event)
@@ -448,17 +489,29 @@ export function useOrbitPlacementInput(options: OrbitPlacementInputOptions) {
     if (gesture?.pointerId !== event.pointerId || gesture.pointerType !== event.pointerType) return false
     if (event.buttons !== 0) return false
     if (gesture.phase === 'pending') {
-      options.cancel()
+      if (gesture.mapKey !== options.mapKey() || !options.hasAddOrbitIntent()
+        || !options.map()?.isOrbitDragPointOnMap(event.clientX, event.clientY)) {
+        cancelPointerGesture()
+      } else {
+        clickPlacement = { projection: gesture.projection, mapKey: gesture.mapKey }
+        clickSizing.value = true
+        updatePreviewAt(event)
+      }
+      holdClickGuard(gesture, event)
       orbitPointer = null
-      lastSample = null
+      options.releaseCanvasPointer(event.pointerId)
+      event.preventDefault()
+      event.stopImmediatePropagation()
       syncEditingGesture()
-      return false
+      return true
     }
 
-    const shouldComplete = gesture.phase === 'dragging'
+    const shouldComplete = (gesture.phase === 'dragging' || gesture.phase === 'confirming')
       && gesture.mapKey === options.mapKey()
       && options.hasAddOrbitIntent()
       && hasUsableReleasePreview()
+    clickPlacement = null
+    clickSizing.value = false
     if (!shouldComplete) cancelPointerGesture()
     else completeWithIdentity()
     holdClickGuard(gesture, event)
@@ -504,7 +557,7 @@ export function useOrbitPlacementInput(options: OrbitPlacementInputOptions) {
   }
 
   function onWheelCapture(event: WheelEvent): boolean {
-    const mouseOrPenDragging = orbitPointer?.phase === 'dragging'
+    const mouseOrPenDragging = clickPlacement !== null || orbitPointer?.phase === 'dragging'
     const touchActive = orbitTouch?.phase === 'dragging'
       || orbitTouch?.phase === 'pinching'
       || orbitTouch?.phase === 'awaiting-movement'
@@ -521,6 +574,26 @@ export function useOrbitPlacementInput(options: OrbitPlacementInputOptions) {
     cancelTouchGesture()
     event.preventDefault()
     event.stopPropagation()
+    event.stopImmediatePropagation()
+    return true
+  }
+
+  /** Keyboard completion adjusts only a click-owned preview on the focused map. */
+  function onKeyDown(event: KeyboardEvent): boolean {
+    if (!clickPlacement || event.repeat || event.isComposing || event.altKey || event.ctrlKey || event.metaKey
+      || !(event.target instanceof SVGElement) || !options.root()?.contains(event.target)) return false
+    if (event.key === 'Enter' && hasUsableReleasePreview()) {
+      clickPlacement = null
+      clickSizing.value = false
+      completeWithIdentity()
+      lastSample = null
+    } else {
+      const delta: Record<string, [number, number]> = { ArrowLeft: [-8, 0], ArrowRight: [8, 0], ArrowUp: [0, -8], ArrowDown: [0, 8] }
+      const movement = delta[event.key]
+      if (!movement || !lastSample) return false
+      updatePreviewAt({ clientX: lastSample.clientX + movement[0], clientY: lastSample.clientY + movement[1] })
+    }
+    event.preventDefault()
     event.stopImmediatePropagation()
     return true
   }
@@ -609,6 +682,7 @@ export function useOrbitPlacementInput(options: OrbitPlacementInputOptions) {
   }
 
   onMounted(observeCurrentMap)
+  watch(() => [options.mapKey(), options.hasAddOrbitIntent()], cancel, { flush: 'sync' })
   watch(() => options.isSystemView(), async () => {
     await nextTick()
     observeCurrentMap()
@@ -616,6 +690,7 @@ export function useOrbitPlacementInput(options: OrbitPlacementInputOptions) {
   onBeforeUnmount(dispose)
 
   return {
+    clickSizing,
     setChildGestureActive,
     onPointerDown,
     onPointerMove,
@@ -624,6 +699,7 @@ export function useOrbitPlacementInput(options: OrbitPlacementInputOptions) {
     onLostPointerCapture,
     onWheelCapture,
     onEscape,
+    onKeyDown,
     onClickCapture,
     onMouseUpCapture,
     onTouchStartCapture,

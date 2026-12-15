@@ -178,10 +178,9 @@ test('transferring a hosted branch reviews its route attachment and retains its 
   const restore = await reviewJumpClusterBackup(page, 'halo-transfer.json', JSON.stringify(exportJumpCluster(fixture.workspace)))
   await resolveJumpClusterRestoreReview(restore, 'confirm')
   await waitForWorkspaceSaved(page)
-  for (const name of ['Hierarchy', 'Inspect']) {
-    const toggle = page.getByRole('button', { name, exact: true })
-    if (await toggle.getAttribute('aria-expanded') === 'true') await toggle.click()
-  }
+  const closeHierarchy = page.getByRole('button', { name: 'Close hierarchy panel', exact: true })
+  if (await closeHierarchy.isVisible()) await closeHierarchy.click()
+  await hideWorkspaceInspector(page)
   await fitWorkspaceMap(page)
 
   const map = wardenMap(page)
@@ -325,6 +324,9 @@ test('transferring a hosted branch reviews its route attachment and retains its 
   await fitWorkspaceMap(page)
   await expect(routeRoot.locator('.warden-route-object-name')).toBeHidden()
   await expect(routeRoot.locator('.gm-publication-badge')).toBeHidden()
+  // Hover details remain available when semantic zoom hides the painted caption.
+  await expect(routeRoot.locator(':scope > title')).toContainText('Name: Herma')
+  await expect(routeRoot.locator(':scope > title')).toContainText('Visibility: Known type')
   await routeRoot.press('Enter')
   await page.setViewportSize({ width: 390, height: 700 })
   await hideWorkspaceInspector(page)
@@ -335,6 +337,7 @@ test('transferring a hosted branch reviews its route attachment and retains its 
   await navigation.click()
   await centerWorkspaceSelection(page)
   await expect(routeRoot.locator('.warden-route-object-name')).toHaveText('Herma')
+  await expect(routeRoot.locator(':scope > title')).toContainText('Name: Herma')
   await expect(routeRoot.locator('.gm-publication-badge')).toBeVisible()
   const routeChild = map.locator(`[data-route-object-id="${fixture.child.id}"]`)
   await routeChild.press('Enter')
@@ -349,6 +352,7 @@ test('transferring a hosted branch reviews its route attachment and retains its 
   const detachTrigger = routeObjectInspector.getByRole('button', { name: 'Detach…' })
   await routeObjectInspector.getByRole('button', { name: 'Edit map object' }).click()
   await routeObjectInspector.getByLabel('Name', { exact: true }).fill('Unapplied route object name')
+  await routeObjectInspector.getByRole('button', { name: 'Location', exact: true }).click()
   await detachTrigger.press('Enter')
   const detach = page.getByRole('dialog', { name: 'Detach from Jump Route' })
   await expect(detach.getByRole('button', { name: 'Detach to Zone' })).toBeDisabled()

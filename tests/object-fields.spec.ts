@@ -22,11 +22,13 @@ test('removing an assigned Field choice clears the reviewed value', async ({ pag
   await addCustomFieldThroughDialog(page, 'Survey status', 'single-select', 'Pending\nDone')
 
   await editMapObject(page)
+  await page.getByRole('button', { name: 'Properties', exact: true }).click()
   const status = page.getByLabel('Survey status', { exact: true })
   await selectInspectorOption(status, 'Done')
   await saveMapObject(page)
   await waitForWorkspaceSaved(page)
-  await expect(status).toHaveText('Done')
+  const fact = page.getByRole('region', { name: 'Object properties' }).locator('div').filter({ has: page.getByText('Survey status', { exact: true }) }).locator('dd')
+  await expect(fact).toContainText('Done')
 
   const definitions = await openFieldDefinitionDialog(page)
   await definitions.getByRole('button', { name: /Survey status/ }).click()
@@ -49,7 +51,7 @@ test('removing an assigned Field choice clears the reviewed value', async ({ pag
   await apply.click()
   await definitions.getByRole('button', { name: 'Close settings' }).click()
   await waitForWorkspaceSaved(page)
-  await expect(status).toHaveText('Not recorded')
+  await expect(fact).toContainText('Not recorded')
 })
 
 test('a Jump Point can target the intended Station when two Stations share a name', async ({ page }) => {
@@ -69,11 +71,14 @@ test('a Jump Point can target the intended Station when two Stations share a nam
   await hierarchy.getByRole('button', { name: 'Expand Vesper', exact: true }).click()
   await hierarchy.getByRole('treeitem', { name: 'Select Gate in Vesper', exact: true }).click()
   await editMapObject(page)
+  await page.getByRole('button', { name: 'Location', exact: true }).click()
   const association = page.getByLabel('Physical Station association', { exact: true })
   await selectInspectorOption(association, { label: /Relay.*X 75\s*%/ })
   await saveMapObject(page)
   await waitForWorkspaceSaved(page)
 
+  await expect(page.getByRole('button', { name: 'Edit map object', exact: true })).toBeFocused()
+  await expect(page.getByText(/Relay.*X 75\s*%/)).toBeVisible()
   const saved = await downloadJson(page, 'Export Jump Cluster JSON')
   const savedPoint = saved.cluster?.systems[0]?.objects.find(object => object.id === point.id)
   expect(savedPoint).toMatchObject({ jumpStationId: second.id })

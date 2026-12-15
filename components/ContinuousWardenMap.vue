@@ -236,6 +236,7 @@
                   :aria-label="`Select ${object.name}`"
                   :aria-pressed="isSelectedObject(projection.id, object.id)"
                 >
+                  <title class="gm-publication-admin">{{ objectTooltip(projection.id, object.id) }}</title>
                   <circle
                     class="continuous-warden-object-hit-target"
                     :r="objectHitPaintRadius(projection)"
@@ -602,6 +603,7 @@ import type { DeepReadonly } from 'vue'
 import { pointer, select, zoom, zoomIdentity, zoomTransform, type ZoomBehavior } from 'd3'
 import { prepareSystemObjectTransfer, jumpPointsInCluster, routeContentsFor, minimumOrbitRadius, workspaceSystemFrame, type CatalogueSubtype, type JumpCluster, type JumpRoute, type LocalWorkspace, type Orbit, type OrbitRadii, type Point, type StarSystem, type SystemFrameInsets, type SystemObjectTransferPlacement } from '../domain/workspace'
 import { normalizeOrbitRotation } from '../domain/workspace-orbits'
+import { wardenObjectTooltip } from '../utils/warden-object-tooltip'
 import { getDetachedOrbitCenter, objectPositions, objectsMovedWithOrbit, orbitCenter, orbitPlacementHitsAtPoint, orbitPointAtAngle, orbitRadii as readOrbitRadii, orbitRotation, orbitRotationHandlePoint, rotatePoint, requiredPosition } from '../utils/system-map-geometry'
 import { orbitGeometrySource } from '../utils/orbit-geometry-source'
 import { measureSystemObjectBranchBounds, resolveSystemObjectBranch } from '../utils/system-object-branch'
@@ -657,6 +659,7 @@ import { centerContinuousMapRouteViewport, revealContinuousMapRouteViewport } fr
 import {
   centerMapTargetViewport,
   minimumHistoryRevealViewport,
+  createdTargetViewport,
   revealNearestAnchorViewport,
   rotatedEllipseBounds,
 } from '../utils/continuous-map-history-reveal'
@@ -858,12 +861,13 @@ const searchLocatorTarget = shallowRef<{ clusterId: string; ownerId: string; obj
 let zoomBehavior: ZoomBehavior<SVGSVGElement, unknown> | undefined
 let resizeObserver: ResizeObserver | undefined
 let viewportFeedbackTimer: ReturnType<typeof setTimeout> | undefined
-let wheelZoomFrame: number | undefined
+let cameraAnimationFrame: number | undefined
 type SvgPointTransform = Pick<DOMMatrixReadOnly, 'a' | 'b' | 'c' | 'd' | 'e' | 'f'>
 let wheelAnchorTransform: { element: SVGSVGElement; inverse: SvgPointTransform | null } | null = null
 let wheelAnchorLastInputAt = Number.NEGATIVE_INFINITY
 let observedVisualViewport: VisualViewport | undefined
-let pendingWheelZoom: {
+let pendingCameraAnimation: {
+  source: 'wheel' | 'creation'
   start: MapViewport
   target: MapViewport
   expectedCurrent: MapViewport
@@ -1919,6 +1923,11 @@ function localObject(projectionId: string, objectId: string): StarSystem['object
   return sceneObjects.value.get(projectionId)?.get(objectId)
 }
 
+function objectTooltip(projectionId: string, objectId: string): string | undefined {
+  const object = localObject(projectionId, objectId)
+  return object ? wardenObjectTooltip(object) : undefined
+}
+
 const objectCaptionLayout = computed(() => {
   const obstacles = nameLabels.value.map(label => ({
     x: label.x - label.width / 2, y: label.y, width: label.width, height: label.height,
@@ -2210,12 +2219,12 @@ function applyViewport(nextViewport: MapViewport, feedback: 'immediate' | 'coale
   if (feedback === 'immediate') publishViewportFeedback()
 }
 
-/** Stops an eased wheel camera request before another camera owner takes control. */
-function cancelWheelZoom(): void {
-  pendingWheelZoom = null
-  if (wheelZoomFrame !== undefined) {
-    if (typeof window !== 'undefined') window.cancelAnimationFrame(wheelZoomFrame)
-    wheelZoomFrame = undefined
+/** Stops an eased camera request before another camera owner takes control. */
+function cancelCameraAnimation(): void {
+  pendingCameraAnimation = null
+  if (cameraAnimationFrame !== undefined) {
+    if (typeof window !== 'undefined') window.cancelAnimationFrame(cameraAnimationFrame)
+    cameraAnimationFrame = undefined
   }
 }
 
@@ -2225,15 +2234,15 @@ function sameViewport(left: MapViewport, right: MapViewport): boolean {
     && Math.abs(left.k - right.k) < WHEEL_ZOOM_SETTLE_SCALE_EPSILON
 }
 
-function animateWheelZoom(): void {
-  wheelZoomFrame = undefined
-  const pending = pendingWheelZoom
+function animateCamera(): void {
+  cameraAnimationFrame = undefined
+  const pending = pendingCameraAnimation
   if (!pending) return
 
   const current = getViewport()
-  // A camera update that bypasses setViewport still wins over an older wheel animation.
+  // A camera update that bypasses setViewport still wins over an older camera animation.
   if (!sameViewport(current, pending.expectedCurrent)) {
-    cancelWheelZoom()
+    cancelCameraAnimation()
     return
   }
 
@@ -2249,24 +2258,26 @@ function animateWheelZoom(): void {
         k: pending.start.k + (target.k - pending.start.k) * easedProgress,
       }
 
-  if (progress >= 1) pendingWheelZoom = null
+  if (progress >= 1) pendingCameraAnimation = null
   applyViewport(next, 'coalesced')
-  if (pendingWheelZoom) {
-    pendingWheelZoom.expectedCurrent = getViewport()
-    wheelZoomFrame = window.requestAnimationFrame(animateWheelZoom)
+  if (pendingCameraAnimation) {
+    pendingCameraAnimation.expectedCurrent = getViewport()
+    cameraAnimationFrame = window.requestAnimationFrame(animateCamera)
   }
 }
 
-function scheduleWheelZoom(target: MapViewport, current: MapViewport, durationMs: number): void {
+function scheduleCameraAnimation(target: MapViewport, current: MapViewport, durationMs: number, source: 'wheel' | 'creation' = 'wheel'): void {
   const startedAt = window.performance.now()
-  if (pendingWheelZoom) {
-    pendingWheelZoom.start = current
-    pendingWheelZoom.target = target
-    pendingWheelZoom.expectedCurrent = current
-    pendingWheelZoom.startedAt = startedAt
-    pendingWheelZoom.durationMs = durationMs
+  if (pendingCameraAnimation) {
+    pendingCameraAnimation.source = source
+    pendingCameraAnimation.start = current
+    pendingCameraAnimation.target = target
+    pendingCameraAnimation.expectedCurrent = current
+    pendingCameraAnimation.startedAt = startedAt
+    pendingCameraAnimation.durationMs = durationMs
   } else {
-    pendingWheelZoom = {
+    pendingCameraAnimation = {
+      source,
       start: current,
       target,
       expectedCurrent: current,
@@ -2274,13 +2285,13 @@ function scheduleWheelZoom(target: MapViewport, current: MapViewport, durationMs
       durationMs,
     }
   }
-  if (wheelZoomFrame === undefined) {
-    wheelZoomFrame = window.requestAnimationFrame(animateWheelZoom)
+  if (cameraAnimationFrame === undefined) {
+    cameraAnimationFrame = window.requestAnimationFrame(animateCamera)
   }
 }
 
 function setViewport(nextViewport: MapViewport, feedback: 'immediate' | 'coalesced' = 'immediate'): void {
-  cancelWheelZoom()
+  cancelCameraAnimation()
   applyViewport(nextViewport, feedback)
 }
 
@@ -2675,9 +2686,29 @@ watch([() => props.cluster.id, () => props.inspectedTarget, dimmedObjectIds], ([
 }, { flush: 'sync' })
 
 function revealHistoryTarget(target: MapHistoryTarget, usableRect?: SvgViewportRect): boolean {
+  return revealEntityTarget(target, usableRect, false)
+}
+
+function revealCreatedTarget(target: MapHistoryTarget, usableRect?: SvgViewportRect): boolean {
+  return revealEntityTarget(target, usableRect, true)
+}
+
+function revealEntityTarget(target: MapHistoryTarget, usableRect: SvgViewportRect | undefined, created: boolean): boolean {
   if (!usableRect) return false
   if (target.kind === 'route') return frameRoute(target.id, usableRect, false)
-  if (target.kind === 'route-object') return frameRouteObject(target.routeId, target.id, usableRect, false)
+  if (target.kind === 'route-object') {
+    if (!created) return frameRouteObject(target.routeId, target.id, usableRect, false)
+    const branch = displayedRouteBranches.value.find(candidate => candidate.id === target.routeId)
+    const point = branch && projectRouteObjects(branch.contents, branch.geometry, props.workspace.layout).positions.get(target.id)
+    const rect = normalizeSvgViewportRect(usableRect)
+    if (!point || !rect) return false
+    const next = createdTargetViewport({
+      current: getViewport(), usableRect: rect,
+      targetBounds: { x: point.x, y: point.y, width: 0, height: 0 },
+      minimumScale: 1 / svgPixelScale.value, maximumScale: MAP_ZOOM_MAX_SCALE,
+    })
+    return applyCreatedViewport(next)
+  }
   const systemId = target.kind === 'system' ? target.id : target.systemId
   const projection = projections.value.find(candidate => candidate.id === systemId)
   const element = svgElement.value
@@ -2697,8 +2728,8 @@ function revealHistoryTarget(target: MapHistoryTarget, usableRect?: SvgViewportR
     const center = { x: object.scenePosition.x + delta.x, y: object.scenePosition.y + delta.y }
     const halfWidth = Math.max(18, object.name.length * 3.6)
     bounds = { x: center.x - halfWidth, y: center.y - 27, width: halfWidth * 2, height: 54 }
-    if (!detailSystemIds.value.has(projection.id)) {
-      minimumScale = systemDetailScale(projection, false)
+    if (created || !detailSystemIds.value.has(projection.id)) {
+      minimumScale = systemDetailScale(projection, false) * (created ? 1.5 : 1)
     }
   } else if (target.kind === 'orbit') {
     const orbit = projection.orbits.find(candidate => candidate.id === target.id)
@@ -2707,14 +2738,14 @@ function revealHistoryTarget(target: MapHistoryTarget, usableRect?: SvgViewportR
     const orbitBounds = rotatedEllipseBounds(center, orbit.sceneRadii, orbit.rotation, 2)
     if (!orbitBounds) return false
     bounds = orbitBounds
-    if (!detailSystemIds.value.has(projection.id)) {
-      minimumScale = systemDetailScale(projection, false)
+    if (created || !detailSystemIds.value.has(projection.id)) {
+      minimumScale = systemDetailScale(projection, false) * (created ? 1.5 : 1)
     }
   } else {
     return false
   }
 
-  const next = minimumHistoryRevealViewport({
+  const next = (created ? createdTargetViewport : minimumHistoryRevealViewport)({
     current,
     targetBounds: bounds,
     usableRect: rect,
@@ -2722,9 +2753,19 @@ function revealHistoryTarget(target: MapHistoryTarget, usableRect?: SvgViewportR
     maximumScale: MAP_ZOOM_MAX_SCALE,
   })
   if (!next) return false
+  if (created) return applyCreatedViewport(next)
   if (Math.abs(next.x - current.x) < 0.01 && Math.abs(next.y - current.y) < 0.01
     && next.k === current.k) return true
   setViewport(next)
+  return true
+}
+
+function applyCreatedViewport(next: MapViewport | null): boolean {
+  if (!next) return false
+  const current = getViewport()
+  if (sameViewport(current, next)) return true
+  if (reducesDetailMotion.value) setViewport(next)
+  else scheduleCameraAnimation(next, current, 380, 'creation')
   return true
 }
 
@@ -2782,7 +2823,7 @@ function revealHistoryCluster(usableRect?: SvgViewportRect): boolean {
 function zoomBy(factor: number): void {
   const element = svgElement.value
   if (!element || !zoomBehavior || !Number.isFinite(factor) || factor <= 0) return
-  cancelWheelZoom()
+  cancelCameraAnimation()
   select(element).call(zoomBehavior.scaleBy, factor)
   publishViewportFeedback()
 }
@@ -3153,7 +3194,7 @@ function onWheelCapture(event: WheelEvent): void {
     && !props.moveTargeting && !props.clusterMoveTargeting) {
     const hit = orbitTargetAtTarget(event.target)
     if (hit && canEditOrbit(hit.systemId, hit.orbitId)) {
-      cancelWheelZoom()
+      cancelCameraAnimation()
       emitOrbitAdjustment(event, {
         systemId: hit.systemId,
         orbitId: hit.orbitId,
@@ -3174,10 +3215,11 @@ function onWheelCapture(event: WheelEvent): void {
   const preciseInput = event.deltaMode === 0 && Math.abs(event.deltaY) < PRECISE_WHEEL_DELTA_THRESHOLD
   const reducedMotion = props.mapMotion === 'off'
   const direct = preciseInput || reducedMotion
-  if (direct && pendingWheelZoom && pendingWheelZoom.durationMs > 0) cancelWheelZoom()
+  if (pendingCameraAnimation?.source === 'creation') cancelCameraAnimation()
+  if (direct && pendingCameraAnimation && pendingCameraAnimation.durationMs > 0) cancelCameraAnimation()
 
   const current = getViewport()
-  const base = pendingWheelZoom?.target ?? current
+  const base = pendingCameraAnimation?.target ?? current
   const anchorViewport = direct ? base : current
   const [anchorX, anchorY] = wheelAnchorPoint(event, element)
   const deltaUnit = event.deltaMode === 1 ? 0.05 : event.deltaMode === 2 ? 1 : 0.002
@@ -3195,11 +3237,11 @@ function onWheelCapture(event: WheelEvent): void {
   }, minimumZoomScale.value)
   if (!target) return
   if (target.k === current.k && target.x === current.x && target.y === current.y) {
-    cancelWheelZoom()
+    cancelCameraAnimation()
     return
   }
 
-  scheduleWheelZoom(target, current, direct ? 0 : props.mapMotion === 'reduced' ? WHEEL_ZOOM_DURATION_MS / 2 : WHEEL_ZOOM_DURATION_MS)
+  scheduleCameraAnimation(target, current, direct ? 0 : props.mapMotion === 'reduced' ? WHEEL_ZOOM_DURATION_MS / 2 : WHEEL_ZOOM_DURATION_MS)
 }
 
 function invalidateWheelAnchorTransform(): void {
@@ -3713,7 +3755,7 @@ function clearElasticFrameGrowthAnimation(): void {
 
 watch(() => props.mapMotion, (motion) => {
   if (motion === 'full') return
-  if (pendingWheelZoom) setViewport(pendingWheelZoom.target)
+  if (pendingCameraAnimation) setViewport(pendingCameraAnimation.target)
   clearElasticFrameGrowthAnimation()
 })
 
@@ -4305,7 +4347,7 @@ function finishRouteObjectDrag(cancelled: boolean): void {
 function onPointerDownCapture(event: PointerEvent): void {
   selectObjectDragGeneration += 1
   clearElasticFrameGrowthAnimation()
-  cancelWheelZoom()
+  cancelCameraAnimation()
   if (event.pointerType !== 'touch') touchCameraNavigation.clearDoubleTap()
   const ownedPointerId = editingPointerId()
   if (ownedPointerId !== undefined && ownedPointerId !== event.pointerId) {
@@ -5175,7 +5217,7 @@ function cancelActiveGesture(): void {
   routeDragGeneration += 1
   if (activeRouteObjectDrag) finishRouteObjectDrag(true)
   invalidateWheelAnchorTransform()
-  cancelWheelZoom()
+  cancelCameraAnimation()
   viewPan = null
   if (activeOrbitGesture) finishOrbitGesture(true)
   if (activeSystemFrameResize) finishSystemFrameResize(true)
@@ -5311,7 +5353,7 @@ onBeforeUnmount(() => {
   observedVisualViewport = undefined
   wheelAnchorLastInputAt = Number.NEGATIVE_INFINITY
   invalidateWheelAnchorTransform()
-  cancelWheelZoom()
+  cancelCameraAnimation()
   clearViewportFeedbackTimer()
   if (pendingMapClickTimer) clearTimeout(pendingMapClickTimer)
   pendingMapClickTimer = undefined
@@ -5402,6 +5444,7 @@ defineExpose({
   prepareSearchLocator,
   dismissSearchLocator,
   revealHistoryTarget,
+  revealCreatedTarget,
   revealHistoryCluster,
   revealHistoryAnnotation,
   annotationScenePointFromClient: cameraPoint,

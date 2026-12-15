@@ -187,6 +187,19 @@ function objectTarget(harness: ReturnType<typeof createHarness>): PublicationTar
   return { kind: 'object', id: object.id, systemId: system.id }
 }
 
+test('route object visibility changes independently of its values and retains history @pure', async () => {
+  const harness = createHarness({ secondSystem: true, includeRoute: true })
+  try {
+    const routeId = harness.routeId!
+    const created = createWorkspaceRouteObject(harness.workspace.value!, routeId, 'station', 0.4)
+    harness.workspace.value = created.workspace
+    const result = await harness.publication.set({ targets: [{ kind: 'route-object', id: created.object.id, routeId }], mode: 'revealed' })
+    expect(result.status).toBe('applied')
+    expect(harness.workspace.value!.cluster.routeContents[routeId]!.objects[0]).toEqual({ ...created.object, publication: 'revealed' })
+    expect(harness.history.getEntries()).toHaveLength(1)
+  } finally { harness.dispose() }
+})
+
 test('publication targets an inspected system without changing navigation and supports history and no-op @pure', async () => {
   const harness = createHarness({ secondSystem: true })
   try {

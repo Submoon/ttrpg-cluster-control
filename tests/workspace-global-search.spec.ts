@@ -31,7 +31,7 @@ test('global Search reveals a named object independently of the map filter', asy
   Object.assign(campaign.layout.objectAngles, workspace.layout.objectAngles)
   await importCampaignWorkspace(page, exportJumpCluster(campaign), { width: 1440, height: 960 })
   const inspectToggle = page.getByRole('button', { name: 'Inspect', exact: true })
-  if (await inspectToggle.getAttribute('aria-expanded') === 'true') await inspectToggle.click()
+  await hideWorkspaceInspector(page)
   await expect(inspectToggle).toHaveAttribute('aria-expanded', 'false')
 
   const exported = await downloadJson(page, 'Export Jump Cluster JSON')

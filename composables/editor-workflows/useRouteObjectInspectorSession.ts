@@ -11,6 +11,7 @@ export interface RouteObjectInspectorSession {
   targetId: string
   routeId: string
   draft: ObjectDraft
+  initialValues: ObjectDraft
   error: string
   errors: Record<string, string>
   baseline: string
@@ -37,10 +38,9 @@ function baselineFor(workspace: LocalWorkspace, routeId: string, objectId: strin
 /** Owns the catalogue draft for a route object, using the ordinary mutation and history writer. */
 export function useRouteObjectInspectorSession({ workspace, mutations, isSelected }: RouteObjectEditingOptions) {
   const session = ref<RouteObjectInspectorSession | null>(null)
-  const initial = ref<ObjectDraft | null>(null)
   let sequence = 0
   const hasModified = computed(() => session.value !== null
-    && JSON.stringify(session.value.draft) !== JSON.stringify(initial.value))
+    && JSON.stringify(session.value.draft) !== JSON.stringify(session.value.initialValues))
 
   function begin(routeId: string, objectId: string): boolean {
     const current = workspace.value
@@ -49,13 +49,13 @@ export function useRouteObjectInspectorSession({ workspace, mutations, isSelecte
     if (!object) return false
     if (session.value?.routeId === routeId && session.value.targetId === objectId) return true
     if (session.value) return false
-    initial.value = objectDraftValuesFor(object, current.objectFieldSettings)
     session.value = {
       id: --sequence,
       kind: 'object',
       targetId: objectId,
       routeId,
       draft: objectDraftValuesFor(object, current.objectFieldSettings),
+      initialValues: objectDraftValuesFor(object, current.objectFieldSettings),
       error: '',
       errors: {},
       baseline: baselineFor(current, routeId, objectId),
@@ -66,12 +66,11 @@ export function useRouteObjectInspectorSession({ workspace, mutations, isSelecte
   function discard(id?: number): void {
     if (!session.value || (id !== undefined && session.value.id !== id)) return
     session.value = null
-    initial.value = null
   }
 
   async function apply(id: number, onApplied?: () => void): Promise<boolean> {
     const active = session.value
-    const original = initial.value
+    const original = active?.initialValues
     const current = workspace.value
     if (!active || active.id !== id || !original || !current) return false
     const { routeId, targetId } = active

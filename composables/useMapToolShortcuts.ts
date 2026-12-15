@@ -14,6 +14,7 @@ interface MapToolShortcutOptions {
   addIntentActive(): boolean
   changeMapMode(mode: MapToolMode): Promise<void>
   openAddChooser(): void
+  toggleToolGuide(): void
   focusActiveMap(): void
 }
 
@@ -40,15 +41,21 @@ export function useMapToolShortcuts(options: MapToolShortcutOptions): { isMapInp
   function keydown(event: KeyboardEvent): void {
     const key = event.key.toLowerCase()
     const mode = mapModeForShortcut(key)
-    if ((!mode && key !== 'a') || event.defaultPrevented || event.repeat
+    // '?' is typed with Shift on most layouts, so it is the one shortcut that accepts Shift.
+    const guideKey = key === '?'
+    if ((!mode && key !== 'a' && !guideKey) || event.defaultPrevented || event.repeat
       || event.isComposing || event.keyCode === 229 || compositionActive
-      || event.ctrlKey || event.metaKey || event.altKey || event.shiftKey
+      || event.ctrlKey || event.metaKey || event.altKey || (event.shiftKey && !guideKey)
       || event.getModifierState('AltGraph') || !options.workspaceEnabled()
       || options.editingGestureActive() || activePointers.size > 0 || activeTouches.size > 0
       || options.pageOverlayOpen() || hasOpenKeyboardPopup()) return
     if (!isMapShortcutTarget(event.target)) return
 
     event.preventDefault()
+    if (guideKey) {
+      options.toggleToolGuide()
+      return
+    }
     if (key === 'a') {
       options.openAddChooser()
       return
