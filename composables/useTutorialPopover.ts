@@ -70,6 +70,15 @@ function escapeDriverText(text: string): string {
   return text.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;')
 }
 
+/** Opens toward the map so a popover never covers the docked control or side-panel rows it asks the user to use. */
+function popoverSide(target: Element | null): 'top' | 'left' | 'right' | undefined {
+  if (!target) return undefined
+  if (target.closest('.workspace-dock, #workspace-tool-guide, .orbital-playback-controls')) return 'top'
+  if (target.closest(compactFocusScope)) return undefined
+  if (target.closest('#workspace-hierarchy-panel, .workspace-panel-tab-left')) return 'right'
+  if (target.closest('#workspace-inspector-panel, .workspace-panel-tab-right')) return 'left'
+}
+
 /** Owns the client-only Driver layer, leaving map gestures and focus in the editor during actions. */
 export function useTutorialPopover(
   fallback: () => HTMLElement | null,
@@ -124,7 +133,7 @@ export function useTutorialPopover(
     activeCue = resolveCue(current, target)
     const description = activeCue?.description ?? current.description
     announcement.value = `${current.title}. ${description}`
-    if (target?.matches(actionableTarget) && !target.matches('[aria-label="Quit Add and return to Select"]')) {
+    if (target?.matches(actionableTarget)) {
       target.setAttribute('data-tutorial-cue', '')
     }
     bounds = target?.getBoundingClientRect()
@@ -138,7 +147,7 @@ export function useTutorialPopover(
       popover: {
         title: escapeDriverText(current.title),
         description: escapeDriverText(description),
-        side: target?.closest('.workspace-dock, .orbital-playback-controls') ? 'top' : undefined,
+        side: popoverSide(target),
         showButtons,
         prevBtnText: 'Back',
         onPrevClick: current.back,
@@ -146,8 +155,7 @@ export function useTutorialPopover(
         onNextClick: current.action?.run,
       },
     })
-    const exampleGesture = activeCue?.gesture ?? (target?.matches('button, [role="menuitem"]')
-      && !target.matches('[aria-label="Quit Add and return to Select"]') ? 'click' : undefined)
+    const exampleGesture = activeCue?.gesture ?? (target?.matches('button, [role="menuitem"]') ? 'click' : undefined)
     gesture.show(JSON.stringify([current.title, activeCue, target?.getAttribute('aria-label'), target?.getAttribute('data-object-id'), target?.getAttribute('data-orbit-id')]), target, exampleGesture)
     if (navigationFocus && document.activeElement !== activeButton) {
       const retained = createDialogFocusTarget(activeButton instanceof HTMLElement ? activeButton : null)
@@ -206,6 +214,7 @@ export function useTutorialPopover(
     if (wasOpen) window.removeEventListener('focusin', rememberFocus, true)
     if (wasOpen) window.removeEventListener('pointerdown', forgetFocusOnInput, true)
     if (wasOpen) window.removeEventListener('keydown', forgetFocusOnInput, true)
+    if (wasOpen) window.removeEventListener('click', trackTargets, true)
     driver?.destroy()
     driver = undefined
     target?.removeAttribute('data-tutorial-cue')
@@ -234,6 +243,8 @@ export function useTutorialPopover(
       window.addEventListener('focusin', rememberFocus, true)
       window.addEventListener('pointerdown', forgetFocusOnInput, true)
       window.addEventListener('keydown', forgetFocusOnInput, true)
+      // Some views switch with a class alone, such as the phone catalogue's category and type columns.
+      window.addEventListener('click', trackTargets, true)
     }
     announcement.value = `${next.title}. ${next.description}`
     if (!driver) {

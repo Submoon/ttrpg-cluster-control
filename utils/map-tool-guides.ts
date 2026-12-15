@@ -3,6 +3,7 @@ import type { MapInteractionMode } from '../composables/editor-workflows/types'
 
 /** Help sections, in reading order. Help renders these titles and the tool guide links to their anchors. */
 export const mapHelpSections = {
+  tutorials: 'Tutorials',
   start: 'Getting started',
   navigation: 'Navigation',
   objects: 'Objects and Orbits',
@@ -13,7 +14,6 @@ export const mapHelpSections = {
   sessions: 'Encounters',
   settings: 'Settings and Fields',
   shortcuts: 'History and shortcuts',
-  tutorials: 'Tutorials',
 } as const
 
 export type MapHelpSection = keyof typeof mapHelpSections

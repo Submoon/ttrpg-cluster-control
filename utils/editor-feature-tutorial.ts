@@ -2,7 +2,9 @@ import type { TutorialInstruction } from './editor-tutorial'
 
 const menu = (value: string) => `[role="menuitem"]:has([data-workspace-map-files-item="${value}"])`
 const files = '.workspace-map-chrome [aria-label="Map files"]'
-const share = menu('share')
+const players = '.workspace-map-chrome [aria-label="Players"]'
+const hierarchyTab = '.workspace-panel-tab[aria-label="Hierarchy"]'
+const inspectTab = '.workspace-panel-tab[aria-label="Inspect"]'
 const inspector = '[aria-label="Object inspector"]'
 const selectedObject = '#workspace-hierarchy-panel [role="treeitem"][aria-selected="true"][data-object-id]'
 
@@ -10,24 +12,24 @@ export const editorFeatureSteps = {
   'inspect-object': {
     title: 'Inspect and edit an object',
     description: 'Select an object on the map or in Hierarchy, then open Inspect. Expand its Zone in Hierarchy if needed. Choose Edit to change its name, details or Fields. Apply changes saves the edit. Discard changes cancels it.',
-    targets: ['[aria-label="Edit map object"]', `${inspector} button[aria-label*="Save map object"]`, inspector, '#workspace-hierarchy-panel [role="treeitem"][data-object-id]', '.continuous-warden-object', '.workspace-map-chrome [aria-label="Hierarchy"]', '.workspace-map-chrome [aria-label="Inspect"]'],
+    targets: ['[aria-label="Edit map object"]', `${inspector} button[aria-label*="Save map object"]`, inspector, '#workspace-hierarchy-panel [role="treeitem"][data-object-id]', '.continuous-warden-object', hierarchyTab, inspectTab],
   },
   hierarchy: {
     title: 'Find the same selection in Hierarchy',
     description: 'Open Hierarchy. The object selected on the map is also selected in the tree. Expand its Zone and parent objects if needed. Selecting a tree row selects that same object on the map.',
-    targets: [selectedObject, '.workspace-map-chrome [aria-label="Hierarchy"]'],
+    targets: [selectedObject, hierarchyTab],
     revealTarget: true,
   },
   'object-visibility': {
     title: 'Choose what players can see',
-    description: 'In Inspect, choose Hidden, Unknown presence, Known type or Revealed. Edits take effect after Apply changes. The parent Zone must also be Revealed. Player text is shared when revealed, while GM notes stay private.',
-    targets: [`${inspector} [aria-label="Draft visibility"]`, `${inspector} [aria-label="Configured visibility"]`, '.workspace-map-chrome [aria-label="Inspect"]'],
+    description: 'In Inspect, choose Hidden, Unknown presence, Known type or Revealed under Player visibility. The change applies immediately, even while you edit other details. The parent Zone must also be Revealed. Player text is shared when revealed, while GM notes stay private.',
+    targets: [`${inspector} [aria-label="Current player visibility"]`, inspectTab],
     revealTarget: true,
   },
   'hierarchy-visibility': {
     title: 'Change visibility from Hierarchy',
     description: 'Open the selected object’s actions menu in Hierarchy, then Change Visibility. This changes its saved visibility directly. The same visibility is shown in Inspect.',
-    targets: ['[role="menuitem"]:has([data-tutorial="change-visibility"])', `${selectedObject} button[aria-haspopup="menu"]`, '.workspace-map-chrome [aria-label="Hierarchy"]'],
+    targets: ['[role="menuitem"]:has([data-tutorial="change-visibility"])', `${selectedObject} button[aria-haspopup="menu"]`, hierarchyTab],
   },
   backup: {
     title: 'Save and back up your map',
@@ -36,13 +38,13 @@ export const editorFeatureSteps = {
   },
   'player-preview': {
     title: 'Check the player view',
-    description: 'Open Map files → Share with players → Preview player view. Review the published map and visibility, then close the preview to continue.',
-    targets: ['[aria-label="Warden-side player preview"]', menu('preview-player-view'), share, files],
+    description: 'Open Players → Preview player view. Review the published map and visibility, then close the preview to continue.',
+    targets: ['[aria-label="Warden-side player preview"]', menu('preview-player-view'), players],
   },
   'player-link': {
     title: 'Share a player link',
-    description: 'Close the preview, then open Map files → Share with players → Generate player link. Reveal at least one Zone first. Copy the generated link for your players. It is a snapshot: generate a new link after changing what you share. Anyone with the link can read and copy it.',
-    targets: ['[data-tutorial="player-link"]', '[data-tutorial="player-link-error"]', '[aria-label="Close player preview"]', menu('generate'), menu('reopen'), share, files],
+    description: 'Close the preview, then open Players → Generate player link. Reveal at least one Zone first. Copy the generated link for your players. It is a snapshot: generate a new link after changing what you share. Anyone with the link can read and copy it.',
+    targets: ['[data-tutorial="player-link"]', '[data-tutorial="player-link-error"]', '[aria-label="Close player preview"]', menu('generate'), menu('reopen'), players],
   },
 } satisfies Record<string, TutorialInstruction>
 

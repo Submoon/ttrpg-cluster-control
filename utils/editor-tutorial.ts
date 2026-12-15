@@ -258,7 +258,9 @@ export function advanceTutorial(run: TutorialRun, workspace: LocalWorkspace): Tu
 
 const add = '[data-tutorial="add"]'
 const dock = '[aria-label="Workspace navigation"]'
-const placement = '[aria-label="Quit Add and return to Select"]'
+const placement = '[aria-label="Placement instructions"]'
+const finishAdd = '[aria-label="Done, return to Select"]'
+const hierarchyTab = '.workspace-panel-tab[aria-label="Hierarchy"]'
 const inspect = '[aria-label="Inspect"]'
 const routeSubmit = '#route-session-form button[type="submit"]'
 
@@ -272,7 +274,7 @@ export function tutorialInstruction(run: TutorialRun, tool: TutorialTool, routeD
     return { ...instruction,
       description: 'Select an object on the map or in Hierarchy to continue. Expand a Zone in the tree if needed.',
       targets: ['.continuous-warden-object', '.warden-route-object', '#workspace-hierarchy-panel [role="treeitem"][data-object-id]',
-        '#workspace-hierarchy-panel [role="treeitem"][aria-expanded="false"]', '.workspace-map-chrome [aria-label="Hierarchy"][aria-expanded="false"]'],
+        '#workspace-hierarchy-panel [role="treeitem"][aria-expanded="false"]', hierarchyTab],
       cues: [
         { selector: '.continuous-warden-object, .warden-route-object, [role="treeitem"][data-object-id]', description: 'Select an object to continue. Its details and visibility will appear in Inspect.', gesture: 'click' },
         { selector: '[role="treeitem"]', description: 'Expand this Zone, then select one of its objects.', gesture: 'click' },
@@ -299,9 +301,9 @@ function baseInstruction(run: TutorialRun, tool: TutorialTool, routeDraft: Tutor
     case 'resize-orbit':
       return {
         title: tutorialChapters['resize-orbit'],
-        description: tool ? 'Choose Select to leave Add, then select the highlighted Orbit to show its handles.'
+        description: tool ? 'Choose Done to leave Add, then select the highlighted Orbit to show its handles.'
           : 'Select the highlighted Orbit. Drag its horizontal or vertical handle to change that radius, or focus a handle and press an arrow key. The separate rotation handle turns the Orbit. Zoom in if the path is hidden.',
-        targets: tool ? ['[aria-label="Select"]', orbit] : [
+        targets: tool ? [finishAdd, '[aria-label="Select"]', orbit] : [
           `[data-orbit-id="${CSS.escape(target.orbitId ?? '')}"][data-orbit-edit-kind="resize"]`,
           orbit, zone, '[aria-label="Select"]',
         ],
@@ -309,25 +311,25 @@ function baseInstruction(run: TutorialRun, tool: TutorialTool, routeDraft: Tutor
     case 'move-object':
       return {
         title: tutorialChapters['move-object'],
-        description: tool ? 'Choose Select to leave Add, then select the highlighted object.'
+        description: tool ? 'Choose Done to leave Add, then select the highlighted object.'
           : 'In Select, click the highlighted object to select it, then drag it to move it. You can also drag objects in Move mode. On an Orbit, dragging changes the object’s position along the path. Release to save; Undo reverses the move.',
-        targets: tool ? ['[aria-label="Select"]', object] : [object, zone, '[aria-label="Move"]'],
+        targets: tool ? [finishAdd, '[aria-label="Select"]', object] : [object, zone, '[aria-label="Move"]'],
       }
     case 'star':
       return {
         title: tutorialChapters.star,
         description: tool === 'star' ? `Place the Star in clear space inside “${zoneName}”. To use the keyboard, focus the map and press Enter to place at the view center.`
           : `Open Add, choose Celestial bodies, then Star. Place it in clear space inside “${zoneName}”.`,
-        targets: tool === 'star' ? [placement, add] : paletteTargets('star'),
+        targets: tool === 'star' ? [zone, placement, finishAdd, add] : paletteTargets('star'),
       }
     case 'star-orbit':
     case 'planet-orbit': {
       const host = step === 'star-orbit' ? 'Star' : 'Planet'
       return {
         title: tutorialChapters[step],
-        description: tool === 'orbit' ? `Select the ${host} on the map to make it the host. Zoom in if needed, or use Placement to choose the host by name.`
-          : `Choose Add → Add Orbit, then select the ${host} on the map.`,
-        targets: tool === 'orbit' ? [object, zone, placement, add] : paletteTargets('orbit'),
+        description: tool === 'orbit' ? `Select the ${host} on the map to make it the host. Zoom in if needed.`
+          : `Open Add and choose Add Orbit under Orbits, then select the ${host} on the map.`,
+        targets: tool === 'orbit' ? [object, zone, placement, add] : ['[data-tutorial-add="orbit"]', add, dock],
       }
     }
     case 'planet':
@@ -344,15 +346,15 @@ function baseInstruction(run: TutorialRun, tool: TutorialTool, routeDraft: Tutor
       return {
         title: tutorialChapters.zone,
         description: tool === 'zone' ? 'Place the Zone in clear map space outside the other Zone frames and names. Use Fit map if you need to see the Cluster again.'
-          : 'Open Add and choose Add Zone. Place it in clear Cluster space.',
-        targets: tool === 'zone' ? [placement, add] : ['[data-tutorial-add="zone"]', add, dock],
+          : 'Open Add and choose Add Zone under Cluster. Place it in clear Cluster space.',
+        targets: tool === 'zone' ? [placement, finishAdd, add] : ['[data-tutorial-add="zone"]', add, dock],
       }
     case 'resize-zone':
       return {
         title: tutorialChapters['resize-zone'],
-        description: tool ? 'Choose Select to finish placement. Then select the Zone by its name to show its resize handles.'
+        description: tool ? 'Choose Done to finish placement. Then select the Zone by its name to show its resize handles.'
           : 'Select the Zone by its name. Drag one of the corner handles to resize its frame, or focus a handle and press an arrow key.',
-        targets: tool ? ['[aria-label="Select"]', zone] : [
+        targets: tool ? [finishAdd, '[aria-label="Select"]', zone] : [
           `[data-system-id="${CSS.escape(run.startingZoneId)}"][data-system-resize-handle]`, zone, '[aria-label="Select"]',
         ],
       }
@@ -362,13 +364,13 @@ function baseInstruction(run: TutorialRun, tool: TutorialTool, routeDraft: Tutor
         description: tool === 'jump-point'
           ? `Place the Jump Point inside ${run.guide === 'jump-point' ? `“${zoneName}”` : 'one of the two Zones'}. A Jump Point specifies a departure or arrival. A Station is a separate object.`
           : 'Choose Add → Jump Points → Jump Point. Place it in a Zone to use it as an endpoint.',
-        targets: tool === 'jump-point' ? [placement, add] : paletteTargets('jump-point', 'JumpPoint'),
+        targets: tool === 'jump-point' ? [zone, placement, finishAdd, add] : paletteTargets('jump-point', 'JumpPoint'),
       }
     case 'route': {
       if (tool !== 'route' || !routeDraft) {
         return {
           title: tutorialChapters.route,
-          description: 'Open Add and choose Add Jump Route. A route connects Zones. An endpoint can also have a local Jump Point.',
+          description: 'Open Add and choose Add Jump Route under Cluster. A route connects Zones. An endpoint can also have a local Jump Point.',
           targets: ['[data-tutorial-add="route"]', add, dock],
         }
       }
@@ -410,16 +412,16 @@ function baseInstruction(run: TutorialRun, tool: TutorialTool, routeDraft: Tutor
         description: tool === 'annotation-label' ? 'Enter a label for the rectangle in Inspect, then choose Save annotation.'
           : tool === 'annotation-save' ? 'Choose Save annotation to keep the rectangle on the map.'
           : tool === 'annotation-placement' ? 'Click two opposite corners on the map to draw the rectangle.'
-          : 'Select Annotations, open Add, and choose Draw rectangle.',
+          : 'Choose Annotations in the dock, open Add annotation, and choose Rectangle.',
         targets: tool === 'annotation-label' ? ['#annotation-label', '[data-tutorial="annotation-save"]', inspect]
           : tool === 'annotation-save' ? ['[data-tutorial="annotation-save"]', inspect]
           : tool === 'annotation-placement' ? ['[data-tutorial="annotation-placement"]', dock]
-          : ['[data-tutorial-add="annotation-rectangle"]', '[data-tutorial="annotation-add"]', '[aria-label="Annotate map"]'],
+          : ['[data-tutorial-add="annotation-rectangle"]', '[data-tutorial="annotation-add"]', `${dock} [aria-label="Annotations"]`],
       }
     case 'annotation-complete':
       return {
         title: run.completed === 'annotation' ? 'Your annotation is saved' : 'Annotation tools',
-        description: 'Select the rectangle and open Inspect to edit it or choose Private or Shared. Use Add to try other shapes or place text.',
+        description: 'Select the rectangle and open Inspect to edit it or choose Private or Shared. Use Add annotation to try other shapes or place text.',
         targets: ['[aria-label="Annotation details"]', '[data-tutorial="annotation-add"]'],
       }
     case 'route-complete':

@@ -28,12 +28,12 @@ const tipContent = {
   visibility: {
     title: 'Control what players see',
     description: 'Hidden withholds an object, Unknown presence shows an anonymous marker, Known type shows its type, and Revealed shows its name. Check Preview player view to see the applied result.',
-    targets: ['[aria-label="Draft visibility"]', '[aria-label="Configured visibility"]', '#route-player-shared', '[aria-label="Inspect"]'],
+    targets: ['[aria-label="Current player visibility"]', '[aria-label="Draft visibility"]', '[aria-label="Configured visibility"]', '#route-player-shared', '[aria-label="Inspect"]'],
   },
   annotations: {
     title: 'Draw and edit annotations',
     description: 'Place text, draw shapes, and choose what players can see.',
-    targets: ['[aria-label="Annotate map"]'],
+    targets: ['[aria-label="Annotations"]'],
   },
   encounters: contextualTutorials.encounters[0],
   fields: contextualTutorials.fields[0],
@@ -50,7 +50,7 @@ export type TutorialRequest =
 
 export type VisibilityTipContext = 'object-edit' | 'zone-edit' | 'route-edit' | 'route'
 const visibilityNotes: Record<VisibilityTipContext, string> = {
-  'object-edit': 'Visibility changes take effect after Apply changes. Revealed objects can show Player text. GM notes stay private.',
+  'object-edit': 'Player visibility applies immediately, without Apply changes. Revealed objects can show Player text. GM notes stay private.',
   'zone-edit': 'Visibility changes take effect after Apply changes. A Zone must be Revealed before its objects can appear in the player chart.',
   'route-edit': 'Shared routes appear when at least one endpoint Zone is present. Private withholds the route. Apply the edit, then check Preview player view.',
   route: 'Shared routes appear when at least one endpoint Zone is present. Private withholds the route. Check Preview player view to see the applied result.',

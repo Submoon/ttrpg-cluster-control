@@ -54,7 +54,8 @@ export function tutorialActionCues(run: TutorialRun, tool: TutorialTool): Tutori
   const zone = `.continuous-warden-name-target[data-system-id="${id(run.target.zoneId)}"]`
   const cue = (selector: string, description: string, gesture?: TutorialGesture): TutorialCue => ({ selector, description, gesture })
   const cues: TutorialCue[] = [
-    cue('[aria-label="Select"]', 'You are still placing elements. Choose Select to finish placement.', 'click'),
+    cue('[aria-label="Done, return to Select"]', 'You are still placing elements. Choose Done to finish placement.', 'click'),
+    cue('[aria-label="Select"]', 'Choose Select to select and edit map elements.', 'click'),
     cue('[data-tutorial="add"]', 'Open Add to choose what to place.', 'click'),
     cue('[data-tutorial-family]', 'Open this category to find the object type.', 'click'),
     cue('[data-tutorial-add]', 'Choose this tool to begin placement.', 'click'),
@@ -79,7 +80,7 @@ export function tutorialActionCues(run: TutorialRun, tool: TutorialTool): Tutori
     cue('[data-tutorial="annotation-save"]', 'Save the annotation to keep it on your map.', 'click'),
     cue('[data-tutorial="annotation-placement"]', 'Click two opposite corners to draw a rectangle.', 'rectangle'),
     cue('[data-tutorial="annotation-add"]', 'Open Add to choose a shape.', 'click'),
-    cue('[aria-label="Annotate map"]', 'Open the annotation tools.', 'click'),
+    cue('[aria-label="Annotations"]', 'Switch the dock to annotation tools.', 'click'),
   )
   if (step === 'inspect-object') cues.unshift(
     cue('[aria-label="Edit map object"]', 'Choose Edit to change the selected object.', 'click'),
@@ -87,18 +88,19 @@ export function tutorialActionCues(run: TutorialRun, tool: TutorialTool): Tutori
   )
   if (step === 'hierarchy') cues.unshift(cue('[role="treeitem"][aria-selected="true"]', 'This is the same object selected on the map. Selecting a different tree row also selects it on the map.'))
   if (step === 'object-visibility') cues.unshift(
-    cue('[aria-label="Draft visibility"]', 'Choose what players can see. Apply changes saves this choice; GM notes remain private.'),
-    cue('[aria-label="Configured visibility"]', 'Choose Hidden, Unknown presence, Known type or Revealed. The parent Zone must also be Revealed.'),
+    cue('[aria-label="Current player visibility"]', 'Choose Hidden, Unknown presence, Known type or Revealed. The change applies immediately; the parent Zone must also be Revealed.'),
   )
   if (step === 'hierarchy-visibility') cues.unshift(
     cue('button[aria-haspopup="menu"]', 'Open the selected object’s actions.', 'click'),
     cue('[role="menuitem"]', 'Open Change Visibility to change this object’s saved visibility.', 'click'),
   )
-  if (step === 'backup' || step === 'player-preview' || step === 'player-link') cues.unshift(
+  if (step === 'backup') cues.unshift(
     cue('[aria-label="Map files"]', 'Open Map files. Your edits are already saved automatically in this browser.', 'click'),
     cue('[role="menuitem"]:has([data-workspace-map-files-item="download"])', 'Open Download or back up.', 'click'),
     cue('[role="menuitem"]:has([data-workspace-map-files-item="private-cluster-json"])', 'Download the full editable map as a backup. Import or restore can reopen it later.', 'click'),
-    cue('[role="menuitem"]:has([data-workspace-map-files-item="share"])', 'Open Share with players.', 'click'),
+  )
+  if (step === 'player-preview' || step === 'player-link') cues.unshift(
+    cue('[aria-label="Players"]', 'Open Players to preview or share what players can see.', 'click'),
     cue('[role="menuitem"]:has([data-workspace-map-files-item="preview-player-view"])', 'Open the player preview to check what is visible.', 'click'),
     cue('[aria-label="Warden-side player preview"]', 'This is what players can see. Hidden content and GM notes stay private. Close the preview when you are ready.'),
     cue('[aria-label="Close player preview"]', 'Close the preview to return to the Warden tools.', 'click'),

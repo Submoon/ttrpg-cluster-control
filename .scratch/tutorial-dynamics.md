@@ -27,3 +27,18 @@ Extend the already-used browser seams: the stellar-system journey, independent H
 - Review identified a Driver refresh race that temporarily reparents a focused popover through `body`. A resize regression reproduced the lost Next-button focus. The fix restores only the actually focused control after positioning, while respecting explicit focus elsewhere; both behaviors pass in the final production checks.
 - Both review axes have no residual hard findings. Small repeated entity-selector definitions were retained rather than adding an interface solely to share those strings.
 - Final production build, TypeScript check and ESLint passed. Browser evidence is retained under `test-results/tutorial-dynamics-final`; full-run traces are under `test-results/local-test-1797003048145-40032-e497015f`.
+
+## Rebase onto the reworked editor interface
+
+Origin fetched on 2026-12-15; the branch now sits on origin/main `a3a6f5c5` (PR #99). The nine PR #97 commits were squashed into one before rebasing because every commit conflicted in the same files (BaselinePage, ObjectPalette, WorkspaceDock, WorkspaceMapHelp).
+
+Adaptations to the new interface:
+
+- Add catalogue: tutorial anchors moved onto the two-column catalogue, its Orbit/Cluster actions and the new `AnnotationPalette`. On phones the type column replaces the categories, so the guide re-evaluates its target after every click.
+- Placement: Add ends with the dock's Done button (`Done, return to Select`), which now receives the cue; Star and Jump Point placement anchor on the target Zone instead of the placement status, which the tool guide may host.
+- Panels: Hierarchy and Inspect are lateral tabs; popovers for side-panel targets open toward the map so they never cover the rows to select.
+- Sharing: player preview and links live in the Players menu, not Map files.
+- Inspector: object Player visibility applies immediately; the visibility step and tip no longer mention Apply changes.
+- Annotations: the dock's Annotations toggle replaces Annotate map. Help lists Tutorials first, matching its position in the guide.
+
+Verification: lint, typecheck, 840 pure tests, and the tutorial, panel and gesture-arbitration browser files pass locally. Desktop and phone tutorial starts were checked in the development app.
