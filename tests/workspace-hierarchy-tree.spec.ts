@@ -78,13 +78,15 @@ freshTest('Select distinguishes a single object drag from a selection click', as
     await page.mouse.move(x + 24, y + 18, { steps: 5 })
   }
   const undoMove = page.getByRole('button', { name: /^Undo: Move / })
+  // Workspace startup frames the map with an animated camera; measure local positions only at rest.
+  await waitForCameraAtRest(page)
   const originalPosition = await wardenObjectLocalPosition(star)
   await expect(star).toHaveAttribute('aria-pressed', 'false')
   await dragStar()
   await page.mouse.up()
   await expect(star).toHaveAttribute('aria-pressed', 'false')
   await expect(undoMove).toHaveCount(0)
-  // Dragging an unselected object in Select pans the view; measure once that pan has settled.
+  // Dragging an unselected object in Select pans the view; measure once that pan has settled too.
   await waitForCameraAtRest(page)
   const positionAfterUnselectedDrag = await wardenObjectLocalPosition(star)
   expect(positionAfterUnselectedDrag.x).toBeCloseTo(originalPosition.x, 2)
