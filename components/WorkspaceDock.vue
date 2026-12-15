@@ -94,7 +94,7 @@
             ref="addTrigger"
           >
             <UIcon v-if="!addActive" name="i-lucide-plus" aria-hidden="true" />
-            <span class="workspace-dock-add-type">{{ addActive ? activeLabel : annotationMode ? 'Add annotation' : 'Add' }}</span>
+            <span class="workspace-dock-add-type" :class="{ 'is-idle': !addActive }">{{ addActive ? activeLabel : annotationMode ? 'Add annotation' : 'Add' }}</span>
             <UIcon name="i-lucide-chevron-down" aria-hidden="true" />
           </UButton>
         </UTooltip>
@@ -636,6 +636,11 @@ defineExpose({ openAddChooserFromKeyboard })
   .workspace-dock-mode-button > span:not([aria-hidden]) { display: none; }
   .workspace-dock-tools, .workspace-dock-mode { gap: .25rem; }
   .workspace-dock-add-type { max-width: 17ch; white-space: normal; overflow-wrap: anywhere; }
+}
+
+/* The smallest phones keep the idle Add command as its plus and chevron; an armed type keeps its name. */
+@media (max-width: 400px) {
+  .workspace-dock-add-type.is-idle { display: none; }
 }
 
 .workspace-add-menu {

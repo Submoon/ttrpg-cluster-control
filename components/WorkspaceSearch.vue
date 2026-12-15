@@ -17,8 +17,8 @@
         @click="open = true"
       >
         <UIcon name="i-lucide-search" aria-hidden="true" />
-        <span v-if="!props.iconOnly">Search</span>
-        <span v-if="!props.iconOnly" class="ml-2 inline-flex items-center gap-1 text-xs" aria-hidden="true">
+        <span v-if="!props.iconOnly" class="workspace-command-label">Search</span>
+        <span v-if="!props.iconOnly" class="workspace-search-kbd ml-2 inline-flex items-center gap-1 text-xs" aria-hidden="true">
           <UKbd size="sm" :value="macOS ? 'meta' : 'ctrl'" />
           <span>+</span>
           <UKbd size="sm" value="K" />

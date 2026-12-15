@@ -28,7 +28,7 @@
         size="sm"
         class="workspace-control workspace-map-files-toggle workspace-map-icon-control"
         :aria-expanded="open && activeMenu === menu.kind"
-      >{{ menu.text }}</UButton>
+      ><span class="workspace-command-label">{{ menu.text }}</span></UButton>
     </template>
     <template #item-leading="{ item, ui, active }">
       <img v-if="item.googleDrive" :src="googleDriveLogo" alt="" class="size-4 shrink-0">

@@ -408,7 +408,7 @@ defineExpose({ whenSearchClosingFocusSettled, mapFilesTriggerElement, closeMapFi
   :global(.workspace-map-chrome) {
     flex-wrap: wrap;
     gap: 0.35rem;
-    padding: 0.4rem 0.5rem;
+    padding: 0.25rem;
   }
 
   :global(.workspace-map-chrome .workspace-map-context) {
@@ -422,6 +422,38 @@ defineExpose({ whenSearchClosingFocusSettled, mapFilesTriggerElement, closeMapFi
 
   .workspace-map-back {
     min-height: var(--control-size);
+  }
+}
+
+/* Phones: one slim row like the dock. History and Tools hold the leading edge, map commands the trailing edge; the row
+   only wraps on the narrowest screens. */
+@media (max-width: 760px) {
+  :global(.workspace-map-chrome .workspace-map-actions) {
+    width: 100%;
+    flex: 1 1 auto;
+    gap: 0.2rem;
+  }
+
+  :global(.workspace-map-chrome .workspace-history-controls) {
+    margin-inline-end: auto;
+  }
+
+  :global(.workspace-map-chrome .workspace-history-controls > .flex) {
+    gap: 0.2rem;
+  }
+}
+
+/* Names stay in each command's accessible label; phones show the icons. */
+@media (max-width: 480px) {
+  :global(.workspace-map-chrome .workspace-command-label) {
+    display: none;
+  }
+}
+
+/* A keyboard hint means nothing to a finger. */
+@media (pointer: coarse) {
+  :global(.workspace-map-chrome .workspace-search-kbd) {
+    display: none !important;
   }
 }
 

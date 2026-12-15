@@ -54,7 +54,7 @@
           aria-label="More tools"
         >
           <UIcon class="workspace-history-action-icon" name="i-lucide-ellipsis" aria-hidden="true" />
-          Tools
+          <span class="workspace-command-label">Tools</span>
         </UButton>
       </UDropdownMenu>
     </div>
