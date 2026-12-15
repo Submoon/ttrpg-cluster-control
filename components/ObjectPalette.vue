@@ -8,6 +8,7 @@
           <UButton v-for="group in groups" :key="group.family" type="button" color="neutral"
             :variant="activeFamily === group.family ? 'soft' : 'ghost'" :icon="group.icon"
             :aria-pressed="activeFamily === group.family" class="object-palette-category-button"
+            :data-tutorial-family="group.family"
             @click="chooseFamily(group.family)">{{ group.label }}</UButton>
         </div>
         <div class="object-palette-items" role="group" :aria-label="activeGroup.label">
@@ -16,6 +17,7 @@
           <UButton v-for="type in activeGroup.types" :key="type.value" type="button" color="neutral" :variant="props.activeType === type.value ? 'soft' : 'ghost'"
             :aria-pressed="props.activeType === type.value"
             class="object-palette-button object-catalogue-type" :disabled="props.saving" :aria-label="`Add ${type.label}`"
+            :data-tutorial-add="type.value"
             @click="emit('add-object', type.value)">
             <span class="object-mark" aria-hidden="true">{{ catalogueMarks[type.value] }}</span>
             <span class="object-catalogue-type-copy">
@@ -29,7 +31,7 @@
     <aside class="object-catalogue-actions" aria-label="Map creation actions">
       <section class="object-catalogue-orbits" aria-label="Orbit creation">
         <p class="object-catalogue-label">Orbits</p>
-        <UButton class="object-palette-orbit" color="neutral" variant="outline" icon="i-lucide-orbit" type="button" aria-label="Add orbit" :disabled="props.saving" @click="emit('add-orbit')">Add Orbit</UButton>
+        <UButton class="object-palette-orbit" color="neutral" variant="outline" icon="i-lucide-orbit" type="button" aria-label="Add orbit" data-tutorial-add="orbit" :disabled="props.saving" @click="emit('add-orbit')">Add Orbit</UButton>
       </section>
       <slot name="cluster" />
     </aside>

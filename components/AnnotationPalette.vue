@@ -17,6 +17,7 @@
         :ui="{ leadingIcon: 'text-[var(--accent)]' }"
         :aria-label="tool.action"
         :aria-describedby="`annotation-tool-${tool.kind}-hint`"
+        :data-tutorial-add="`annotation-${tool.kind}`"
         :disabled="busy"
         @click="emit('choose', tool.kind)"
       >

@@ -64,6 +64,7 @@
           aria-label="Map editor help guide"
         >
           <div class="grid gap-6">
+            <slot name="tutorials" />
             <section class="grid gap-2" aria-labelledby="map-help-start">
               <h3 id="map-help-start" class="m-0 text-base font-semibold" tabindex="-1">{{ sectionTitles.start }}</h3>
               <ul class="m-0 grid list-disc gap-1.5 pl-5">
@@ -198,7 +199,7 @@ const props = defineProps<{
   externalOpener?: HTMLElement | null
   focusFallback?: () => void
 }>()
-const emit = defineEmits<{ 'active-change': [active: boolean] }>()
+const emit = defineEmits<{ 'active-change': [active: boolean]; closed: [] }>()
 const trigger = ref<{ $el?: HTMLElement } | null>(null)
 const contentsPanel = useTemplateRef<HTMLDivElement>('contentsPanel')
 const guide = useTemplateRef<HTMLDivElement>('guide')
@@ -236,6 +237,7 @@ const dialogContent: ModalProps['content'] & { 'aria-modal': 'true' } = {
       if (open.value) return
       const desktopTrigger = createDialogFocusTarget(trigger.value?.$el ?? null)
       if (restoreDialogFocus(opener, desktopTrigger) === 'none') props.focusFallback?.()
+      emit('closed')
     })
   },
 }

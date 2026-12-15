@@ -13,6 +13,7 @@ export const mapHelpSections = {
   sessions: 'Encounters',
   settings: 'Settings and Fields',
   shortcuts: 'History and shortcuts',
+  tutorials: 'Tutorials',
 } as const
 
 export type MapHelpSection = keyof typeof mapHelpSections

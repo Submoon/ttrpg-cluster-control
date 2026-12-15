@@ -123,6 +123,7 @@
                 </section>
 
                 <form
+                  data-tutorial="field-create"
                   v-if="props.session.screen === 'new' && !props.session.review && !props.session.pendingGuard"
                   class="field-definition-create-form"
                   tabindex="-1"
@@ -233,7 +234,7 @@
                   <UButton color="neutral" variant="ghost" @click="emitIntent({ kind: 'cancel-edit' })">
                     Discard field edits
                   </UButton>
-                  <UButton color="primary" :disabled="props.saving || !props.session.draft || props.hasModifiedDraft === false" @click="emitIntent({ kind: 'save-field' })">
+                  <UButton data-tutorial="field-apply" color="primary" :disabled="props.saving || !props.session.draft || props.hasModifiedDraft === false" @click="emitIntent({ kind: 'save-field' })">
                     Apply field changes
                   </UButton>
                 </template>
@@ -241,7 +242,7 @@
                   <UButton color="neutral" variant="ghost" @click="emitIntent({ kind: 'cancel-create' })">
                     Cancel creation
                   </UButton>
-                  <UButton color="primary" :disabled="props.saving" @click="submitField">
+                  <UButton data-tutorial="field-apply" color="primary" :disabled="props.saving" @click="submitField">
                     Add custom field
                   </UButton>
                 </template>
@@ -259,6 +260,7 @@
                     Edit definition
                   </UButton>
                   <UButton
+                    data-tutorial="new-field"
                     color="primary"
                     :disabled="props.saving"
                     @click="emitIntent({ kind: 'new-field' })"

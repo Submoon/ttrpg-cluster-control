@@ -86,6 +86,7 @@
             :variant="addActive ? 'solid' : 'outline'"
             size="sm"
             :aria-label="addLabel"
+            :data-tutorial="annotationMode ? 'annotation-add' : 'add'"
             aria-controls="workspace-add-menu"
             aria-describedby="workspace-map-tool-shortcut-help"
             aria-keyshortcuts="A"

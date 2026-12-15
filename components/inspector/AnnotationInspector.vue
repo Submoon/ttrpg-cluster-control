@@ -54,6 +54,7 @@
         <fieldset class="entity-inspector-fields" :disabled="busy || !draft">
           <UFormField :label="annotationKind === 'text' ? 'Annotation text' : 'Annotation label'" :required="annotationKind === 'text'">
             <UInput
+              id="annotation-label"
               ref="labelInput"
               :model-value="draft?.label ?? annotation?.label"
               :placeholder="annotationKind === 'text' ? 'Text on the map' : 'Optional'"
@@ -118,6 +119,7 @@
         <template v-if="draft">
           <UButton
             v-if="draft.finished"
+            data-tutorial="annotation-save"
             class="workspace-control"
             color="primary"
             size="sm"
