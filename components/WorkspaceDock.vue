@@ -130,7 +130,7 @@
           color="neutral"
           :variant="toolGuideOpen ? 'soft' : 'outline'"
           size="sm"
-          icon="i-lucide-signpost"
+          icon="i-lucide-circle-help"
           aria-label="Tool guide"
           aria-keyshortcuts="Shift+?"
           aria-controls="workspace-tool-guide"
