@@ -23,31 +23,25 @@
           aria-label="Current Jump Cluster"
         >
           <h1 :aria-labelledby="workspaceHeadingLabelId">
-            <UPopover
-              v-model:open="workspaceNameDisclosureOpen"
+            <!-- The map name opens the Jump Cluster menu; its first entry repeats the full name when it is truncated. -->
+            <UDropdownMenu
+              v-model:open="workspaceMenuOpen"
+              :items="workspaceMenuItems"
               :modal="false"
-              :content="{
-                side: 'bottom', align: 'center', sideOffset: 4, collisionPadding: 12,
-                onOpenAutoFocus: event => event.preventDefault(),
-              }"
+              :content="{ side: 'bottom', align: 'center', sideOffset: 4, collisionPadding: 12 }"
+              :ui="{ label: 'workspace-header-full-name', item: 'min-h-[var(--control-size)]' }"
             >
               <UButton
                 class="workspace-control workspace-header-name-trigger"
                 color="neutral"
                 variant="ghost"
                 size="sm"
-                :aria-label="`${workspace.cluster.name}, show full map name`"
-                :aria-expanded="workspaceNameDisclosureOpen"
+                :aria-label="`${workspace.cluster.name}, Jump Cluster menu`"
               >
                 <span :id="workspaceHeadingLabelId" class="workspace-header-name-text">{{ workspace.cluster.name }}</span>
                 <UIcon name="i-lucide-chevron-down" class="workspace-header-name-disclosure-icon" aria-hidden="true" />
               </UButton>
-              <template #content>
-                <div class="workspace-header-name-popover">
-                  <p class="workspace-header-full-name">{{ workspace.cluster.name }}</p>
-                </div>
-              </template>
-            </UPopover>
+            </UDropdownMenu>
           </h1>
         </section>
         <section
@@ -63,34 +57,48 @@
       <template #right>
         <div v-show="!compactEditorHeader" class="workspace-header-utilities">
           <slot name="player-actions" />
-          <NuxtLink
-            v-if="props.showPrivacyLink"
-            class="text-xs font-medium text-primary underline underline-offset-2"
-            to="/privacy"
-            :target="workspace ? '_blank' : undefined"
-            :rel="workspace ? 'noopener' : undefined"
-            :aria-label="workspace ? 'Privacy policy (opens in a new tab)' : undefined"
+          <!-- While a map is open, project links leave the editing row for About. The landing page keeps the privacy
+            policy visible because sign-in providers require it on the home page. -->
+          <template v-if="!workspace">
+            <NuxtLink v-if="props.showPrivacyLink" class="workspace-header-link" to="/privacy">
+              Privacy policy
+            </NuxtLink>
+            <UButton
+              class="workspace-control"
+              :to="githubRepositoryUrl"
+              target="_blank"
+              rel="noopener"
+              icon="i-lucide-github"
+              color="neutral"
+              variant="ghost"
+              size="sm"
+              :aria-label="githubLinkLabel"
+              title="GitHub repository"
+            />
+          </template>
+          <UDropdownMenu
+            v-else
+            :items="aboutItems"
+            :modal="false"
+            :content="{ align: 'end', sideOffset: 4, collisionPadding: 12 }"
+            :ui="{ item: 'min-h-[var(--control-size)]' }"
           >
-            Privacy policy
-          </NuxtLink>
-          <UButton
-            class="workspace-control"
-            :to="githubRepositoryUrl"
-            target="_blank"
-            rel="noopener"
-            icon="i-lucide-github"
-            color="neutral"
-            variant="ghost"
-            size="sm"
-            :aria-label="githubLinkLabel"
-            title="GitHub repository"
-          />
-          <div class="workspace-header-theme" role="group" aria-label="Theme">
-            <ColorScheme>
-              <span class="workspace-header-theme-status">{{ colorMode.value === 'dark' ? 'Dark' : 'Light' }}</span>
-            </ColorScheme>
-            <UColorModeButton class="theme-control-toggle workspace-control" />
-          </div>
+            <UButton class="workspace-control" color="neutral" variant="ghost" size="sm" trailing-icon="i-lucide-chevron-down">
+              About
+            </UButton>
+          </UDropdownMenu>
+          <UTooltip :text="themeToggleLabel">
+            <UButton
+              class="workspace-control"
+              color="neutral"
+              variant="ghost"
+              size="sm"
+              :icon="themeToggleIcon"
+              :aria-label="themeToggleLabel"
+              @click="colorMode.preference = nextColorMode"
+            />
+          </UTooltip>
+          <span v-if="$slots['editor-actions']" class="workspace-header-divider" aria-hidden="true" />
           <slot name="editor-actions" />
         </div>
       </template>
@@ -152,8 +160,8 @@
 </template>
 
 <script setup lang="ts">
-import { computed, nextTick, ref, useId, watch } from 'vue'
-import type { NavigationMenuItem } from '@nuxt/ui'
+import { computed, nextTick, onMounted, ref, useId, watch } from 'vue'
+import type { DropdownMenuItem, NavigationMenuItem } from '@nuxt/ui'
 import logo from '~/assets/cluster-control-logo-256.png'
 import type { LocalWorkspace, StarSystem } from '../domain/workspace'
 
@@ -172,12 +180,14 @@ const props = withDefaults(defineProps<{
   selectedSystem: null,
   compactModalOpen: false,
   isCompactViewport: false,
-  publicEyebrow: 'PLAYER VIEW',
+  publicEyebrow: 'Player view',
 })
 
 const emit = defineEmits<{
   'open-fields': []
   'open-help': []
+  'open-cluster-details': []
+  'rename-cluster': []
 }>()
 
 const githubRepositoryUrl = 'https://github.com/Submoon/ttrpg-cluster-control'
@@ -185,11 +195,45 @@ const githubLinkLabel = 'GitHub repository (opens in a new tab)'
 const workspace = computed(() => props.workspace)
 const colorMode = useColorMode()
 const mobileMenuOpen = defineModel<boolean>('mobileMenuOpen', { default: false })
-const workspaceNameDisclosureOpen = ref(false)
+const workspaceMenuOpen = ref(false)
 const workspaceHeadingLabelId = `workspace-header-name-${useId()}`
 const mobileMenuToggle = ref<{ $el?: HTMLElement } | null>(null)
 const compactEditorHeader = computed(() => Boolean(workspace.value && props.isCompactViewport))
 const nextColorMode = computed(() => colorMode.value === 'dark' ? 'light' : 'dark')
+// The theme icon names the mode a click switches to; it renders after hydration so it never flips on load.
+const colorModeHydrated = ref(false)
+onMounted(() => { colorModeHydrated.value = true })
+const themeToggleLabel = computed(() => colorModeHydrated.value ? `Switch to ${nextColorMode.value} mode` : 'Switch color mode')
+const themeToggleIcon = computed(() => !colorModeHydrated.value
+  ? 'i-lucide-sun-moon'
+  : nextColorMode.value === 'dark' ? 'i-lucide-moon' : 'i-lucide-sun')
+const workspaceMenuItems = computed<DropdownMenuItem[][]>(() => [
+  [{ type: 'label', label: workspace.value?.cluster.name ?? '' }],
+  [
+    { label: 'Jump Cluster details', icon: 'i-lucide-info', onSelect: () => emit('open-cluster-details') },
+    { label: 'Rename Jump Cluster…', icon: 'i-lucide-pencil', onSelect: () => emit('rename-cluster') },
+  ],
+  [
+    { label: 'Settings', icon: 'i-lucide-settings', onSelect: () => emit('open-fields') },
+    { label: 'Help', icon: 'i-lucide-circle-help', onSelect: () => emit('open-help') },
+  ],
+])
+const aboutItems = computed<DropdownMenuItem[]>(() => [
+  ...(props.showPrivacyLink ? [{
+    label: 'Privacy policy',
+    icon: 'i-lucide-shield',
+    to: '/privacy',
+    target: '_blank',
+    'aria-label': 'Privacy policy (opens in a new tab)',
+  }] : []),
+  {
+    label: 'GitHub repository',
+    icon: 'i-lucide-github',
+    to: githubRepositoryUrl,
+    target: '_blank',
+    'aria-label': githubLinkLabel,
+  },
+])
 const mobileOptions = computed<NavigationMenuItem[]>(() => [
   {
     label: 'Help',
@@ -247,42 +291,52 @@ watch(compactEditorHeader, isCompact => {
 })
 
 watch(() => workspace.value?.cluster.id, () => {
-  workspaceNameDisclosureOpen.value = false
+  workspaceMenuOpen.value = false
   mobileMenuOpen.value = false
 })
 </script>
 
 <style scoped>
+/* App chrome is a full-width band with a bottom rule; map chrome floats as cards below it. Equal side columns keep the
+   map name on the same centre line as the map command bar. */
 :global(.workspace-header) {
   position: relative;
   z-index: 20;
   height: auto;
-  display: flex;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
   min-width: 0;
-  min-height: 3.5rem;
+  min-height: 3.25rem;
   align-items: center;
   gap: clamp(0.75rem, 2vw, 1.75rem);
-  border: 1px solid var(--line-soft);
-  border-radius: 0.35rem;
-  padding: 0.55rem clamp(0.75rem, 1.8vw, 1.5rem);
+  border: 0;
+  border-bottom: 1px solid var(--line-soft);
+  border-radius: 0;
+  padding: 0.45rem clamp(0.75rem, 1.8vw, 1.5rem);
   background: var(--panel-bg);
   color: var(--text-primary);
 }
 
+:global(.workspace-header [data-slot="left"]) {
+  grid-column: 1;
+  min-width: 0;
+}
+
 :global(.workspace-header [data-slot="center"]) {
+  grid-column: 2;
   display: flex;
   min-width: 0;
-  flex: 1 1 auto;
   justify-content: center;
 }
 
 :global(.workspace-header [data-slot="right"]) {
+  grid-column: 3;
   min-width: 0;
+  justify-content: flex-end;
 }
 
 .workspace-header-brand,
-.workspace-header-utilities,
-.workspace-header-theme {
+.workspace-header-utilities {
   display: flex;
   min-width: 0;
   align-items: center;
@@ -299,17 +353,16 @@ watch(() => workspace.value?.cluster.id, () => {
   flex: none;
 }
 
+/* The product name stays quieter than the map being edited. */
 .workspace-header-wordmark {
+  color: var(--text-secondary);
   font-family: Georgia, serif;
-  font-size: clamp(0.95rem, 1.25vw, 1.2rem);
-  letter-spacing: 0.015em;
+  font-size: 0.9rem;
 }
 
 .workspace-header-eyebrow {
   color: var(--text-muted);
-  font: 0.625rem Consolas, monospace;
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
+  font-size: 0.75rem;
 }
 
 .workspace-header-cluster {
@@ -327,7 +380,7 @@ watch(() => workspace.value?.cluster.id, () => {
   overflow: hidden;
   color: var(--text-primary);
   font-family: Georgia, serif;
-  font-size: 1rem;
+  font-size: 1.2rem;
   font-weight: 500;
   line-height: 1.1;
   text-overflow: ellipsis;
@@ -336,7 +389,6 @@ watch(() => workspace.value?.cluster.id, () => {
 
 .workspace-header-name-trigger {
   max-width: 100%;
-  min-height: 1.65rem;
   justify-content: center;
   color: inherit;
   font: inherit;
@@ -354,17 +406,30 @@ watch(() => workspace.value?.cluster.id, () => {
   color: var(--text-muted);
 }
 
-.workspace-header-name-popover {
-  max-width: min(70vw, 48rem);
-  padding: 0.6rem 0.75rem;
-}
-
-.workspace-header-full-name {
-  margin: 0;
+:global(.workspace-header-full-name) {
+  max-width: min(70vw, 28rem);
   color: var(--text-primary);
   font-family: Georgia, serif;
-  line-height: 1.35;
+  font-size: 0.95rem;
+  font-weight: 500;
+  white-space: normal;
   overflow-wrap: anywhere;
+}
+
+.workspace-header-link {
+  color: var(--text-secondary);
+  font-size: 0.8125rem;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.workspace-header-link:hover { color: var(--text-primary); }
+
+.workspace-header-divider {
+  align-self: stretch;
+  width: 1px;
+  margin-block: 0.35rem;
+  background: var(--line-soft);
 }
 
 .workspace-header-public h1 {
@@ -378,16 +443,6 @@ watch(() => workspace.value?.cluster.id, () => {
   gap: 0.5rem;
 }
 
-.workspace-header-theme {
-  gap: 0.35rem;
-  border-left: 1px solid var(--line-soft);
-  padding-left: 0.65rem;
-}
-
-.workspace-header-theme-status {
-  color: var(--text-secondary);
-  font-size: 0.75rem;
-}
 
 .workspace-mobile-menu-cluster {
   display: grid;
@@ -407,6 +462,7 @@ watch(() => workspace.value?.cluster.id, () => {
 
 @media (max-width: 760px), (max-height: 600px) {
   :global(.workspace-header) {
+    display: flex;
     flex-wrap: wrap;
     gap: 0.45rem 0.65rem;
     padding: 0.45rem 0.6rem;
@@ -444,9 +500,6 @@ watch(() => workspace.value?.cluster.id, () => {
     flex: 1 1 auto;
   }
 
-  .workspace-header-theme-status {
-    display: none;
-  }
 
   .workspace-header-cluster {
     order: 3;
@@ -466,9 +519,5 @@ watch(() => workspace.value?.cluster.id, () => {
     gap: 0.3rem;
   }
 
-  .workspace-header-theme {
-    border-left: 0;
-    padding-left: 0;
-  }
 }
 </style>

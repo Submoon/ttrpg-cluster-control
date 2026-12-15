@@ -19,6 +19,8 @@
 @source not inline("group-has-focus-visible/changelog-version-image:scale-105");
 
 :root {
+  /* Command height and minimum width: compact on mouse, 44px on touch (see DESIGN.md). */
+  --control-size: 1.875rem;
   color-scheme: light;
   font-family: "Trebuchet MS", "Segoe UI", sans-serif;
   font-synthesis: none;
@@ -131,9 +133,13 @@
   --map-installation: #81b19a;
 }
 
+@media (pointer: coarse) {
+  :root { --control-size: 2.75rem; }
+}
+
 .theme-control {
   display: inline-flex;
-  min-height: 2.75rem;
+  min-height: var(--control-size);
   flex: 0 0 auto;
   align-items: center;
   gap: 0.4rem;
@@ -160,8 +166,8 @@
 }
 
 .theme-control-toggle {
-  min-width: 2.4rem;
-  min-height: 2.25rem;
+  min-width: var(--control-size);
+  min-height: var(--control-size);
   border-color: var(--line-strong);
   background: var(--control-bg);
   color: var(--text-primary);
@@ -229,7 +235,7 @@
   .secondary-button,
   .quiet-button,
   .tool-button {
-    @apply min-h-[2.75rem] cursor-pointer rounded-[2px] border border-[var(--line-strong)];
+    @apply min-h-[var(--control-size)] cursor-pointer rounded-[2px] border border-[var(--line-strong)];
   }
 
   .primary-button,
@@ -242,7 +248,7 @@
   }
 
   .tool-button {
-    @apply inline-flex min-h-[2.5rem] items-center gap-[0.35rem] px-[0.65rem] text-sm;
+    @apply inline-flex min-h-[var(--control-size)] items-center gap-[0.35rem] px-[0.65rem] text-sm;
   }
 
   .save-feedback {

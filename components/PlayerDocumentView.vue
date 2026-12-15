@@ -23,7 +23,7 @@
       @close-panel="closePanel"
     >
       <template #header>
-        <WorkspaceHeader :workspace="null" :public-title="props.document.title" public-eyebrow="PLAYER MAP">
+        <WorkspaceHeader :workspace="null" :public-title="props.document.title" public-eyebrow="Player map">
           <template #player-actions><slot name="workspace-actions" /></template>
         </WorkspaceHeader>
       </template>

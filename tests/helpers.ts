@@ -1458,7 +1458,7 @@ export async function openFieldDefinitionDialog(
   page: import('@playwright/test').Page,
 ): Promise<import('@playwright/test').Locator> {
   await page.getByRole('button', { name: 'Open settings' }).click()
-  const settings = page.getByRole('dialog', { name: 'Map settings' })
+  const settings = page.getByRole('dialog', { name: 'Settings', exact: true })
   await settings.getByRole('tab', { name: /^Fields/ }).click()
   return settings
 }

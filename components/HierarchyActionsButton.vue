@@ -1,7 +1,7 @@
 <template>
   <button
     type="button"
-    class="grid size-8 shrink-0 place-items-center rounded-sm text-[var(--text-muted)] hover:bg-[var(--control-hover)] hover:text-[var(--text-primary)] focus-visible:outline-2 focus-visible:outline-[var(--focus)] disabled:opacity-50"
+    class="grid size-[var(--control-size)] shrink-0 place-items-center rounded-sm text-[var(--text-muted)] hover:bg-[var(--control-hover)] hover:text-[var(--text-primary)] focus-visible:outline-2 focus-visible:outline-[var(--focus)] disabled:opacity-50"
     :aria-label="label"
     :title="label"
     aria-haspopup="menu"

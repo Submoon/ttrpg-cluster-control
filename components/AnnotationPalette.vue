@@ -67,6 +67,6 @@ const groups = [
   text-align: end;
 }
 @media (pointer: coarse) {
-  .annotation-tool { min-height: 44px; }
+  .annotation-tool { min-height: var(--control-size); }
 }
 </style>

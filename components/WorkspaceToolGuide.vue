@@ -191,6 +191,6 @@ function stepState(gesture: MapGesture): 'is-done' | 'is-current' | 'is-pending'
 .workspace-tool-guide-help { margin-top: 0.1rem; padding-inline: 0; }
 @media (pointer: coarse) {
   .workspace-tool-guide-close,
-  .workspace-tool-guide-help { min-width: 44px; min-height: 44px; }
+  .workspace-tool-guide-help { min-width: var(--control-size); min-height: var(--control-size); }
 }
 </style>

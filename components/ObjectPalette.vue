@@ -130,6 +130,6 @@ async function showCategories() {
 }
 @media (pointer: coarse) {
   .object-catalogue button,
-  .object-catalogue .object-palette-category-button { min-height: 44px; }
+  .object-catalogue .object-palette-category-button { min-height: var(--control-size); }
 }
 </style>

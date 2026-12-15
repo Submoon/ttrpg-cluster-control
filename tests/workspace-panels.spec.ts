@@ -117,7 +117,7 @@ test('compact landscape workspace menu keeps Help, Settings, theme, privacy, and
   await expect(theme).not.toHaveText(themeBefore)
 
   await options.getByRole('button', { name: 'Open settings', exact: true }).click()
-  const settings = page.getByRole('dialog', { name: 'Map settings', exact: true })
+  const settings = page.getByRole('dialog', { name: 'Settings', exact: true })
   await expect(settings).toBeVisible()
   await expect(settings.getByRole('tab', { name: 'Display', exact: true })).toHaveAttribute('aria-selected', 'true')
   const threshold = settings.getByRole('slider', { name: 'Minimum zoom for map details' })

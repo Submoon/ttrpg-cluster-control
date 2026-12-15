@@ -421,7 +421,7 @@ defineExpose({ whenSearchClosingFocusSettled, mapFilesTriggerElement, closeMapFi
   }
 
   .workspace-map-back {
-    min-height: 2.75rem;
+    min-height: var(--control-size);
   }
 }
 

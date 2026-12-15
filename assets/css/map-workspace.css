@@ -38,8 +38,6 @@ textarea {
 .local-badge,
 .section-kicker,
 .step-marker,
-.subsection-label,
-.tree-count,
 .chart-stats {
   font-size: 0.6rem;
   letter-spacing: 0.12em;
@@ -101,8 +99,8 @@ label {
 
 /* A shared command size for the map toolbar and dock; icon size never scales labels. */
 .workspace-map-icon-control {
-  min-width: 2.75rem;
-  min-height: 2.75rem;
+  min-width: var(--control-size);
+  min-height: var(--control-size);
   justify-content: center;
   padding-inline: 0.55rem;
 }
@@ -313,13 +311,14 @@ textarea[aria-invalid="true"] {
 
 
 
-.subsection-label {
+.subsection-label,
+.tree-count {
   color: var(--text-muted);
-  font-size: 0.56rem;
+  font-size: 0.75rem;
 }
 
 .tree-row {
-  font-size: 0.7rem;
+  font-size: 0.875rem;
 }
 
 
@@ -1045,7 +1044,7 @@ p-note {
 }
 
 @media (pointer: coarse) {
-  .annotation-placement button { min-height: 44px; }
+  .annotation-placement button { min-height: var(--control-size); }
 }
 
 .workspace-map-chrome-region {
@@ -1243,6 +1242,9 @@ p-note {
 }
 .workspace-panel-resize-handle:hover::after,
 .workspace-panel-resize-handle:focus-visible::after { background: var(--focus); }
+/* Every workspace command shares one height: 30px with a mouse, 44px on touch. */
+.workspace-control { min-height: var(--control-size); }
+
 .workspace-control:focus-visible,
 .workspace-map-canvas :focus-visible {
   outline: 2px solid var(--focus) !important;
@@ -1250,14 +1252,22 @@ p-note {
   box-shadow: none !important;
   transition: none !important;
 }
+/* The Hierarchy heading is sticky; its close button stays pinned beside it while the tree scrolls. */
+#workspace-hierarchy-panel .workspace-side-panel-header {
+  position: sticky;
+  z-index: 3;
+  top: -0.35rem;
+  height: 0;
+}
+
 .panel-close-button {
   position: sticky;
   z-index: 2;
   top: 0;
   float: right;
   display: grid;
-  width: 2.2rem;
-  height: 2.2rem;
+  width: var(--control-size);
+  height: var(--control-size);
   place-items: center;
   margin: -0.5rem -0.45rem 0.25rem 0.45rem;
   border: 1px solid var(--line-strong);

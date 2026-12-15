@@ -121,6 +121,8 @@
               show-privacy-link
               @open-fields="openSettingsFromMobileMenu"
               @open-help="openHelpFromMobileMenu"
+              @open-cluster-details="showChartDetails()"
+              @rename-cluster="beginChartNamesEdit()"
             >
               <template #editor-actions>
                 <FieldDefinitionsDialog

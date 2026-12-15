@@ -1,20 +1,20 @@
 <template>
   <template v-if="store.activeView === 'cluster'">
-    <div class="panel-heading flex items-center justify-between gap-[0.8rem]">
+    <div class="panel-heading hierarchy-sticky-heading flex items-center justify-between gap-[0.8rem]">
       <div>
         <h2 class="mt-[0.28rem] mb-0 text-2xl">Cluster</h2>
       </div>
       <span class="tree-count whitespace-nowrap">{{ props.workspace.cluster.systems.length }} {{ props.workspace.cluster.systems.length === 1 ? 'Zone' : 'Zones' }}</span>
     </div>
     <div class="mt-3 flex flex-wrap items-center gap-2">
-      <UButton color="primary" variant="outline" @click="commands.navigation.showChartDetails()">
+      <UButton class="workspace-control" color="primary" variant="outline" @click="commands.navigation.showChartDetails()">
         Open Jump Cluster details
       </UButton>
       <span v-if="props.hasChartNameDraft" class="save-feedback text-sm" role="status">Jump Cluster details editing session</span>
     </div>
 
     <nav v-if="!props.continuousMap" class="system-list mt-[0.8rem] mb-5 grid gap-[0.35rem]" aria-label="Zones">
-      <span class="subsection-label">ZONES</span>
+      <span class="subsection-label">Zones</span>
       <p v-if="!props.workspace.cluster.systems.length" class="empty-copy my-[0.65rem]">No Zones yet.</p>
       <div
         v-for="system in props.workspace.cluster.systems"
@@ -51,7 +51,7 @@
     </nav>
 
     <nav v-if="!props.continuousMap" class="object-tree grid gap-[0.1rem] border-t border-[var(--line-soft)] pt-[0.65rem]" aria-label="Jump Routes">
-      <span class="subsection-label">JUMP ROUTES</span>
+      <span class="subsection-label">Jump Routes</span>
       <p v-if="props.workspace.cluster.routes.length === 0" class="empty-copy my-[0.65rem]">No Jump Routes on this chart.</p>
       <button
         v-for="route in props.workspace.cluster.routes"
@@ -82,7 +82,7 @@
       @focusout="releaseHierarchyFocus"
     >
       <div class="tree-heading flex justify-between gap-[0.4rem] pb-[0.45rem]">
-        <span class="subsection-label">OBJECTS / ORBITS</span>
+        <span class="subsection-label">Contents</span>
         <span class="tree-count whitespace-nowrap">{{ continuousHierarchyRecordCount }} records</span>
       </div>
       <p v-if="props.workspace.cluster.systems.length === 0" class="empty-copy my-[0.65rem]">No Zones charted yet.</p>
@@ -114,7 +114,7 @@
             :key="item.key"
             :class="ui.link({
               class: [
-                'tree-row grid min-h-[2.55rem] w-full grid-cols-[minmax(0,1fr)_auto] items-start gap-x-1 gap-y-0 rounded-[2px] border border-transparent bg-transparent px-0.5 py-1 text-left',
+                'tree-row grid min-h-[var(--control-size)] w-full grid-cols-[minmax(0,1fr)_auto] items-center gap-x-1 gap-y-0 rounded-[2px] border border-transparent bg-transparent px-0.5 py-0.5 text-left',
                 item.kind === 'system' ? 'system-row' : item.kind === 'orbit' ? 'orbit-row' : 'object-row',
                 { active: selected },
               ],
@@ -134,7 +134,8 @@
               <span class="tree-object-title flex min-w-0 items-start gap-1">
                 <span class="tree-leading shrink-0" aria-hidden="true">
                   <span v-if="item.kind === 'object'" class="object-mark">{{ objectMark(item.row.object) }}</span>
-                  <span v-else class="system-seal grid size-[1.5rem] place-items-center rounded-full border border-[var(--line-strong)]">
+                  <span v-else-if="item.kind === 'orbit'" class="orbit-mark grid size-[1.25rem] place-items-center">○</span>
+                  <span v-else class="system-seal grid size-[1.25rem] place-items-center rounded-full border border-[var(--line-strong)]">
                     {{ item.kind === 'system' ? 'ZN' : 'R' }}
                   </span>
                 </span>
@@ -151,21 +152,17 @@
                   </UTooltip>
                 </span>
               </span>
-              <small v-if="item.kind === 'system'" class="mt-[0.18rem] block">
+              <small v-if="item.kind === 'system'" class="block">
                 {{ item.system.objects.length }} map objects
               </small>
-              <small v-if="item.kind === 'route'" class="mt-[0.18rem] block">
+              <small v-if="item.kind === 'route'" class="block">
                 {{ commands.navigation.routeSummary(item.route) }}
               </small>
-              <small v-if="item.kind === 'object'" class="tree-type-label mt-[0.18rem] block [overflow-wrap:anywhere]">
+              <small v-if="item.kind === 'object'" class="tree-type-label block [overflow-wrap:anywhere]">
                 {{ catalogueFamilyLabel(item.row.object.family) }} / {{ catalogueSubtypeLabel(item.row.object) }}
               </small>
-              <small v-if="item.kind === 'object'" class="mt-[0.18rem] block">
-                <span class="block">{{ item.parentContext }}</span>
-              </small>
-              <small v-if="item.kind === 'object' || item.kind === 'orbit'" class="mt-[0.12rem] block">{{ item.ownerName }}</small>
             </span>
-            <div class="col-start-2 row-start-1 flex min-w-0 flex-col items-center gap-0.5 self-center">
+            <div class="col-start-2 row-start-1 flex min-w-0 items-center gap-0.5 self-center">
               <HierarchyActionsButton
                 v-if="hierarchyItemTarget(item)"
                 :item-label="item.label"
@@ -174,7 +171,7 @@
               />
               <UButton
                 v-if="hierarchyItemsByKey.get(item.key)?.children?.length"
-                class="tree-expand-control min-h-[2rem] min-w-[2rem] shrink-0 justify-center px-0"
+                class="tree-expand-control min-h-[var(--control-size)] min-w-[var(--control-size)] shrink-0 justify-center px-0"
                 color="neutral"
                 variant="ghost"
                 size="xs"
@@ -216,14 +213,14 @@
     </div>
 
     <div class="my-4 flex flex-wrap items-center gap-2 border-y border-[var(--line-soft)] py-3">
-      <UButton color="primary" variant="outline" @click="commands.navigation.showChartDetails()">
+      <UButton class="workspace-control" color="primary" variant="outline" @click="commands.navigation.showChartDetails()">
         Open Jump Cluster details
       </UButton>
       <span v-if="props.hasChartNameDraft" class="save-feedback text-sm" role="status">Jump Cluster details editing session</span>
     </div>
 
     <nav v-if="!props.continuousMap" class="system-list mt-[0.8rem] mb-5 grid gap-[0.35rem]" aria-label="Zones">
-      <span class="subsection-label">ZONES</span>
+      <span class="subsection-label">Zones</span>
       <button
         v-for="system in props.workspace.cluster.systems"
         :key="system.id"
@@ -1032,7 +1029,27 @@ function endHierarchyComposition(): void {
 }
 
 .system-link {
-  font-size: 0.75rem;
+  font-size: 0.875rem;
+}
+
+/* Names read first: 14px ink names, one 12px muted line, no uppercase tracking (DESIGN.md). */
+.tree-object-name {
+  color: var(--text-primary);
+}
+
+/* The heading stays above the scrolling tree, under the panel's sticky close button. */
+.hierarchy-sticky-heading {
+  position: sticky;
+  z-index: 2;
+  top: -1rem;
+  margin: -1rem -1rem 0;
+  border-bottom: 1px solid var(--line-soft);
+  padding: 0.6rem calc(var(--control-size) + 2.75rem) 0.6rem 1rem;
+  background: var(--panel-bg);
+}
+
+.hierarchy-sticky-heading h2 {
+  margin-top: 0;
 }
 
 .system-link:hover,
@@ -1066,26 +1083,26 @@ function endHierarchyComposition(): void {
   font-size: 0.75rem;
 }
 
-.hierarchy-panel .tree-row {
+#workspace-hierarchy-panel .tree-row {
   color: var(--text-secondary);
-  font-size: 0.75rem;
+  font-size: 0.875rem;
 }
 
 .orbit-row {
   color: var(--text-secondary);
 }
 
-.hierarchy-panel .orbit-mark {
+#workspace-hierarchy-panel .orbit-mark {
   font-size: 1rem;
   line-height: 1.1;
 }
 
-.hierarchy-panel .tree-copy small {
-  font-size: 0.64rem;
+#workspace-hierarchy-panel .tree-copy small {
+  font-size: 0.75rem;
   line-height: 1.35;
 }
 
-.hierarchy-panel .tree-object-title .object-mark {
+#workspace-hierarchy-panel .tree-object-title .object-mark {
   width: 1rem;
   height: 1rem;
   font-size: 0.78rem;

@@ -302,7 +302,7 @@ watch(() => props.compactPanel, async panel => {
   position: absolute;
   z-index: 18;
   top: var(--workspace-map-chrome-clearance, 4.8rem);
-  min-width: 2.75rem;
+  min-width: var(--control-size);
   gap: 0.65rem;
   padding: 0.8rem 0.6rem;
   writing-mode: vertical-rl;
@@ -328,7 +328,7 @@ watch(() => props.compactPanel, async panel => {
 }
 @media (max-height: 450px) {
   .map-editor-layout .workspace-panel-tab {
-    min-height: 2.75rem;
+    min-height: var(--control-size);
     padding: 0.6rem;
     writing-mode: horizontal-tb;
   }

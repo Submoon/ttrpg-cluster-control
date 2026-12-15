@@ -128,9 +128,9 @@
         <UButton
           class="workspace-control workspace-map-icon-control"
           color="neutral"
-          :variant="toolGuideOpen ? 'solid' : 'outline'"
+          :variant="toolGuideOpen ? 'soft' : 'outline'"
           size="sm"
-          icon="i-lucide-circle-help"
+          icon="i-lucide-signpost"
           aria-label="Tool guide"
           aria-keyshortcuts="Shift+?"
           aria-controls="workspace-tool-guide"
@@ -612,14 +612,14 @@ defineExpose({ openAddChooserFromKeyboard })
 
 .workspace-dock-add {
   flex: 0 0 auto;
-  min-width: 2.75rem;
-  min-height: 2.75rem;
+  min-width: var(--control-size);
+  min-height: var(--control-size);
   justify-content: center;
 }
 
 .workspace-dock-mode-button {
-  min-width: 2.75rem;
-  min-height: 2.75rem;
+  min-width: var(--control-size);
+  min-height: var(--control-size);
   justify-content: center;
   padding-inline: 0.55rem;
 }

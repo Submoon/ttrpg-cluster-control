@@ -34,7 +34,7 @@
       <WorkspaceHeader
         :workspace="null"
         :public-title="readerMode === 'link' ? 'Open a shared player map' : 'Open a player map'"
-        :public-eyebrow="readerMode === 'link' ? 'PLAYER LINK' : 'PLAYER VIEW'"
+        :public-eyebrow="readerMode === 'link' ? 'Player link' : 'Player view'"
       >
         <template #player-actions>
           <div class="player-reader-actions">
