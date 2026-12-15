@@ -1,5 +1,5 @@
 <template>
-  <nav class="workspace-zoom-controls" role="toolbar" aria-label="Map zoom controls">
+  <nav class="workspace-zoom-controls" :class="{ 'is-vertical': vertical }" role="toolbar" aria-label="Map zoom controls" :aria-orientation="vertical ? 'vertical' : 'horizontal'">
     <UTooltip text="Zoom out">
       <UButton
         class="workspace-control"
@@ -55,7 +55,7 @@
     <UPopover
       v-model:open="navigationOpen"
       :modal="false"
-      :content="{ side: 'top', align: 'end', sideOffset: 8, collisionPadding: 12 }"
+      :content="{ side: vertical ? 'left' : 'top', align: 'end', sideOffset: 8, collisionPadding: 12 }"
     >
       <UButton
         class="workspace-control workspace-zoom-navigation-toggle"
@@ -138,7 +138,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { CONTINUOUS_MAP_SYSTEM_SCALE } from '../utils/continuous-map-projection'
 import { MAP_ZOOM_MAX_SCALE, MAP_ZOOM_MIN_SCALE } from '../utils/map-zoom'
 
@@ -152,6 +152,17 @@ const props = withDefaults(defineProps<{
   compactModalOpen: false,
   minimumZoomLevel: MAP_ZOOM_MIN_SCALE * 100,
 })
+
+// Narrow screens get the vertical rail; the media query matches the 760px compact boundary in DESIGN.md.
+const vertical = ref(false)
+let narrowQuery: MediaQueryList | null = null
+const syncVertical = () => { vertical.value = narrowQuery?.matches ?? false }
+onMounted(() => {
+  narrowQuery = window.matchMedia('(max-width: 760px)')
+  syncVertical()
+  narrowQuery.addEventListener('change', syncVertical)
+})
+onBeforeUnmount(() => narrowQuery?.removeEventListener('change', syncVertical))
 
 const emit = defineEmits<{
   'zoom-by': [factor: number]
@@ -203,6 +214,23 @@ const sliderValue = computed({
   color: var(--text-secondary);
   font: 0.7rem Consolas, monospace;
   text-align: center;
+}
+
+/* Narrow screens: a slim vertical rail, the familiar phone map pattern, so the dock keeps the bottom row alone. */
+.workspace-zoom-controls.is-vertical {
+  flex-direction: column;
+  gap: 0.2rem;
+  padding: 0.2rem;
+}
+
+/* Zoom in sits on top of the rail, as on other phone maps. */
+.workspace-zoom-controls.is-vertical > [aria-label="Zoom in"] { order: -2; }
+.workspace-zoom-controls.is-vertical > .workspace-zoom-value { order: -1; }
+
+.workspace-zoom-controls.is-vertical .workspace-zoom-value {
+  min-width: 0;
+  font-size: 0.6rem;
+  line-height: 1.2;
 }
 
 .workspace-zoom-navigation {

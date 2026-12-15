@@ -1066,7 +1066,7 @@ p-note {
   pointer-events: none;
 }
 @media (max-width: 760px) {
-  .map-add-instruction { max-width: calc(100% - 6.5rem); text-align: center; }
+  .map-add-instruction { max-width: calc(100% - var(--control-size) - 2rem); text-align: start; }
 }
 .workspace-map-chrome-region:has(.workspace-history-controls-has-notice, .workspace-map-files-feedback) { z-index: 20; }
 .workspace-map-chrome-region > * { width: 100%; pointer-events: auto; }
@@ -1371,6 +1371,7 @@ p-note {
   .workspace-feedback-region { grid-column: 1 / -1; grid-row: 1; justify-self: start; max-width: 100%; }
   .workspace-feedback-region:has(.workspace-feedback-content[data-feedback-visible="false"]):not(:has(.route-draft-resume)) { display: none; }
   .workspace-zoom-region { grid-column: 1; grid-row: 2; justify-self: end; }
+  .workspace-zoom-region .workspace-map-rail { grid-auto-flow: column; align-items: end; }
   .workspace-dock-region { grid-column: 1 / -1; grid-row: 3; justify-self: center; }
   .workspace-bottom-controls:has(.workspace-feedback-region .workspace-feedback-content[data-feedback-visible="false"]):not(:has(.workspace-feedback-region .route-draft-resume)) {
     grid-template-rows: 0 auto auto;
@@ -1390,6 +1391,22 @@ p-note {
   .workspace-resizable-panel:not(.workspace-resizable-panel-compact) .workspace-panel-resize-handle { display: none; }
   .workspace-side-panel-content { padding: 0.7rem; }
   .workspace-resizable-panel .workspace-side-panel-content-inspector { padding: 0; }
+}
+
+/* Narrow screens: the zoom rail floats on the right edge above the dock, outside the bottom clearance, so placement
+   bars and panels stay just above the dock. Placement bars start at the left and leave the rail its column. */
+@media (max-width: 760px) {
+  .workspace-zoom-region .workspace-map-rail { grid-auto-flow: row; }
+  .workspace-bottom-controls .workspace-zoom-region {
+    position: absolute;
+    right: 0;
+    bottom: calc(100% + 0.35rem);
+  }
+  .annotation-placement {
+    inset-inline-start: max(0.5rem, env(safe-area-inset-left));
+    max-width: calc(100% - var(--control-size) - 2rem);
+    transform: none;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {

@@ -433,9 +433,12 @@
           </template>
 
           <template #zoom>
-            <div class="grid min-w-0 justify-items-end gap-1">
+            <div class="workspace-map-rail grid min-w-0 justify-items-end gap-1">
+              <!-- On compact screens playback is one icon in the rail, and absent when nothing can move. -->
               <OrbitalPlaybackControls
+                v-if="!isCompactViewport || wardenHasOrbitalMotion"
                 class="max-w-full rounded-md border border-[var(--line-soft)] bg-[var(--panel)] px-1.5 py-1 shadow-sm"
+                :compact="isCompactViewport"
                 :playing="wardenOrbitalPlaying"
                 :speed="wardenOrbitalSpeed"
                 :has-motion="wardenHasOrbitalMotion"

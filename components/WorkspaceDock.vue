@@ -631,8 +631,9 @@ defineExpose({ openAddChooserFromKeyboard })
   white-space: nowrap;
 }
 
+/* Phones keep the dock on one row: Select and Move show their icons; names stay in the accessible label and tooltip. */
 @media (max-width: 480px) {
-  .workspace-dock-mode-button:has(span:not([aria-hidden])) > [aria-hidden="true"] { display: none; }
+  .workspace-dock-mode-button > span:not([aria-hidden]) { display: none; }
   .workspace-dock-tools, .workspace-dock-mode { gap: .25rem; }
   .workspace-dock-add-type { max-width: 17ch; white-space: normal; overflow-wrap: anywhere; }
 }
