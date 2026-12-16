@@ -10,12 +10,12 @@ export function playerPresentationMenuItems(
   }
   return [
     { type: 'label', label: 'Live presentation · updates with your map' },
-    { label: state.starting ? 'Connecting presentation…' : state.active ? 'Presentation active' : 'Start presentation',
+    { menuValue: 'start-presentation', label: state.starting ? 'Connecting presentation…' : state.active ? 'Presentation active' : 'Start presentation',
       icon: 'i-lucide-monitor-up', disabled: state.starting || state.active, onSelect: () => { void actions.start() } },
-    { label: 'Frame on view', icon: 'i-lucide-scan', disabled: !state.active, onSelect: afterMenuClose(actions.frameView) },
-    { label: 'Frame on element', icon: state.targetKind === 'route' ? 'i-lucide-route' : 'i-lucide-crosshair',
+    { menuValue: 'frame-view', label: 'Frame on view', icon: 'i-lucide-scan', disabled: !state.active, onSelect: afterMenuClose(actions.frameView) },
+    { menuValue: 'frame-element', label: 'Frame on element', icon: state.targetKind === 'route' ? 'i-lucide-route' : 'i-lucide-crosshair',
       disabled: !state.active || !state.targetKind, onSelect: afterMenuClose(actions.frameElement) },
-    { label: 'Frame on element and open details', icon: 'i-lucide-scan-eye',
+    { menuValue: 'frame-element-details', label: 'Frame on element and open details', icon: 'i-lucide-scan-eye',
       disabled: !state.active || (state.targetKind !== 'zone-object' && state.targetKind !== 'branch-object'), onSelect: afterMenuClose(actions.openObject) },
   ]
 }

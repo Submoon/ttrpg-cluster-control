@@ -380,6 +380,7 @@
           class="workspace-control"
           color="primary"
           type="submit"
+          data-tutorial="object-apply"
           :form="formId"
           :disabled="props.saving || !changedFieldCount"
         >

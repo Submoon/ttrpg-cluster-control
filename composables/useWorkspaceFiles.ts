@@ -124,6 +124,8 @@ export function useWorkspaceFiles({
   beforeStandalonePlacement,
 }: WorkspaceFileActionsOptions) {
   const exportError = ref('')
+  /** Grows with each private Jump Cluster backup downloaded, so guides can follow the Warden's backup. */
+  const backupsDownloaded = ref(0)
   const importError = ref('')
   const mutableImportReview = ref<ImportReviewState>({
     open: false,
@@ -247,6 +249,7 @@ export function useWorkspaceFiles({
 
     try {
       downloadWorkspaceSnapshot(currentWorkspace)
+      backupsDownloaded.value += 1
     } catch (error) {
       exportError.value = errorText(error)
     }
@@ -706,6 +709,7 @@ export function useWorkspaceFiles({
 
   return {
     exportError,
+    backupsDownloaded,
     importError,
     downloadClusterJson,
     downloadWorkspaceSnapshot,
