@@ -42,3 +42,24 @@ Adaptations to the new interface:
 - Annotations: the dock's Annotations toggle replaces Annotate map. Help lists Tutorials first, matching its position in the guide.
 
 Verification: lint, typecheck, 840 pure tests, and the tutorial, panel and gesture-arbitration browser files pass locally. Desktop and phone tutorial starts were checked in the development app.
+
+## Adapted and added tutorials
+
+Accepted on 2026-12-15, same baseline (origin/main `a3a6f5c5`).
+
+Adapted:
+
+- Instructions are shorter and point to the tool guide (`?`) for the full gesture list.
+- Touch screens: wording says Tap, and gesture demonstrations show a fingertip instead of a mouse cursor.
+- The Undo tip mentions Tools → History.
+- Orbit creation follows the two-click flow on main: a new `orbit-size` state asks to size the Orbit and confirm it after centering.
+- The Share chapter keeps its visibility steps and backup step: player visibility exists only to shape what players see.
+
+Added:
+
+- Manipulate: select and move a group (Shift-click or long-press), then move a Zone.
+- Connect: place an object on a Jump Route; it completes from saved route contents.
+- Share: live presentation from the Players menu (Start presentation, Frame on…).
+- Contextual guides that open the first time their surface appears: Prepared discoveries, Search and Filters. Guides for targets inside a dialog open beside it when there is room, so Search results stay visible.
+
+Verification: lint, typecheck, 841 pure tests; tutorial (11), panel, gesture-arbitration and player-presentation browser files pass. The phone app shows Tap wording and the fingertip demonstration.

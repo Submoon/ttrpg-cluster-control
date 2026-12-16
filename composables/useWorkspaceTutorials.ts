@@ -2,7 +2,7 @@ import { onScopeDispose, shallowRef, watch, type Ref } from 'vue'
 import type { LocalWorkspace } from '../domain/workspace'
 import {
   advanceTutorial, beginTutorial, positionTutorial, tutorialInstruction,
-  type TutorialGuide, type TutorialRouteDraft, type TutorialTarget, type TutorialTool,
+  type TutorialGuide, type TutorialPointer, type TutorialRouteDraft, type TutorialTarget, type TutorialTool,
 } from '../utils/editor-tutorial'
 import { tutorialAddTarget, useTutorialPopover, type TutorialPrompt } from './useTutorialPopover'
 import { contextualTutorials } from '../utils/editor-feature-tutorial'
@@ -37,7 +37,17 @@ const tipContent = {
   },
   encounters: contextualTutorials.encounters[0],
   fields: contextualTutorials.fields[0],
+  discoveries: contextualTutorials.discoveries[0],
+  search: contextualTutorials.search[0],
+  filters: contextualTutorials.filters[0],
 } satisfies Record<string, TutorialPrompt>
+
+/** Tips that stay beside the dialog or panel they explain and step through its own instructions. */
+type ContextTip = keyof typeof contextualTutorials
+const contextLabels: Record<ContextTip, string> = {
+  encounters: 'Encounters', fields: 'Fields', discoveries: 'Discoveries', search: 'Search', filters: 'Filters',
+}
+const isContextTip = (tip: TutorialTip | undefined): tip is ContextTip => tip !== undefined && tip in contextLabels
 
 export type TutorialTip = keyof typeof tipContent
 export const tutorialTips = (Object.keys(tipContent) as TutorialTip[]).map(id => ({
@@ -68,17 +78,22 @@ export interface TutorialInvitation {
 }
 
 /** Coordinates transient guides against committed editor state and browser-local invitations. */
-export function useWorkspaceTutorials({ workspace, tool, routeDraft, objectEditing, objectSelected, frameTarget, focusFallback, editorOwnsEscape, openHelp }: {
+export function useWorkspaceTutorials({ workspace, tool, routeDraft, objectEditing, objectSelected, selectedObjectCount, pointer, frameTarget, focusFallback, editorOwnsEscape, openHelp }: {
   workspace: Readonly<Ref<LocalWorkspace | null>>
   tool: () => TutorialTool
   routeDraft: () => TutorialRouteDraft | null
   objectEditing: () => boolean
   objectSelected: () => boolean
+  /** Objects in the current map selection; a group selection completes its chapter without changing saved data. */
+  selectedObjectCount: () => number
+  /** The primary pointer, so instructions say tap or click like the tool guide. */
+  pointer: () => TutorialPointer
   frameTarget: (target: InspectedMapTarget) => boolean
   focusFallback: () => HTMLElement | null
   editorOwnsEscape: () => boolean
   openHelp: () => void
 }) {
+  const editorState = () => ({ selectedObjectCount: selectedObjectCount() })
   const seen = new Set<TutorialTip>()
   const invitation = shallowRef<TutorialInvitation>()
   const stepsVisited = new Map<number, TutorialRun>()
@@ -162,7 +177,7 @@ export function useWorkspaceTutorials({ workspace, tool, routeDraft, objectEditi
       description: noObjects ? 'Your map has no objects yet. Open Help and choose Place a Star, then return to this guide.'
         : 'Choose an existing target or start its creation chapter from Help.',
       targets: [tutorialAddTarget],
-    } : tutorialInstruction(run, tool(), routeDraft(), zone?.name ?? '', objectSelected())
+    } : tutorialInstruction(run, tool(), routeDraft(), zone?.name ?? '', objectSelected(), pointer())
     const practice = run.steps[run.index] === 'practice'
     if (practice && practiceHint) {
       instruction.description = 'Choose Add → Celestial bodies → Planet, then click an Orbit around a Star. If you skipped construction, the Star and Orbit chapters in Help can create the prerequisites.'
@@ -193,7 +208,7 @@ export function useWorkspaceTutorials({ workspace, tool, routeDraft, objectEditi
     const index = run.index + direction
     if (index < 0 || index >= run.steps.length) return
     stepsVisited.set(run.index, run)
-    run = positionTutorial(stepsVisited.get(index) ?? run, workspace.value, index)
+    run = positionTutorial(stepsVisited.get(index) ?? run, workspace.value, index, editorState())
     practiceHint = false
     paintRun()
   }
@@ -228,7 +243,7 @@ export function useWorkspaceTutorials({ workspace, tool, routeDraft, objectEditi
   function paintMove(undo: boolean) {
     void popover.show(undo ? {
       title: 'Find Undo in the map toolbar',
-      description: 'Use Undo in the Edit history group to reverse the applied Orbit edit.',
+      description: 'Use Undo in the Edit history group to reverse the applied Orbit edit. Tools → History lists recent edits so you can step back several at once.',
       targets: ['[aria-label="Edit history"]', tutorialAddTarget],
       back: () => paintMove(false),
       action: { label: 'Done', run: () => dismiss() },
@@ -239,15 +254,15 @@ export function useWorkspaceTutorials({ workspace, tool, routeDraft, objectEditi
   }
 
   function paintContext() {
-    if (showingTip !== 'encounters' && showingTip !== 'fields') return
-    const steps = contextualTutorials[showingTip]
+    if (!isContextTip(showingTip)) return
+    const steps: readonly TutorialPrompt[] = contextualTutorials[showingTip]
     const move = (offset: number) => {
       contextIndex += offset
       paintContext()
     }
     void popover.show({
       ...steps[contextIndex]!,
-      progress: { label: showingTip === 'fields' ? 'Fields' : 'Encounters', step: contextIndex + 1, total: steps.length },
+      progress: { label: contextLabels[showingTip], step: contextIndex + 1, total: steps.length },
       revealTarget: true,
       back: contextIndex ? () => move(-1) : undefined,
       action: contextIndex < steps.length - 1
@@ -255,7 +270,7 @@ export function useWorkspaceTutorials({ workspace, tool, routeDraft, objectEditi
     })
   }
 
-  function contextOpened(tip: 'encounters' | 'fields', open: boolean) {
+  function contextOpened(tip: ContextTip, open: boolean) {
     if (!open) {
       if (showingTip === tip) dismiss(false)
       return
@@ -269,7 +284,7 @@ export function useWorkspaceTutorials({ workspace, tool, routeDraft, objectEditi
     dismiss(false)
     if ('tip' in request && request.tip !== 'annotations') {
       showingTip = request.tip
-      if (request.tip === 'encounters' || request.tip === 'fields') {
+      if (isContextTip(request.tip)) {
         contextIndex = 0
         paintContext()
       } else if (request.tip === 'inspect') {
@@ -287,8 +302,8 @@ export function useWorkspaceTutorials({ workspace, tool, routeDraft, objectEditi
     }
     const zone = current.cluster.systems[0]
     if (!zone) return
-    run = 'tip' in request ? beginTutorial(current, 'annotations', { zoneId: zone.id })
-      : beginTutorial(current, request.guide, request.target ?? { zoneId: zone.id })
+    run = 'tip' in request ? beginTutorial(current, 'annotations', { zoneId: zone.id }, editorState())
+      : beginTutorial(current, request.guide, request.target ?? { zoneId: zone.id }, editorState())
     paintRun(true)
   }
 
@@ -324,7 +339,7 @@ export function useWorkspaceTutorials({ workspace, tool, routeDraft, objectEditi
   function offer(tip: TutorialTip, visibility?: VisibilityTipContext) {
     if (!canOffer(tip)) return
     markOffered(tip)
-    if (tip === 'playback' || tip === 'encounters' || tip === 'fields') {
+    if (tip === 'playback' || isContextTip(tip)) {
       start({ tip })
       return
     }
@@ -340,9 +355,9 @@ export function useWorkspaceTutorials({ workspace, tool, routeDraft, objectEditi
   }
 
   watch([() => workspace.value?.id, () => workspace.value?.cluster.id], () => dismiss(false))
-  watch([workspace, tool, routeDraft, objectSelected], ([current]) => {
+  watch([workspace, tool, routeDraft, objectSelected, selectedObjectCount], ([current]) => {
     if (!run || !current) return
-    const next = advanceTutorial(run, current)
+    const next = advanceTutorial(run, current, editorState())
     if (next !== run) {
       stepsVisited.set(run.index, run)
       for (const index of stepsVisited.keys()) {

@@ -1,5 +1,5 @@
 import type { InspectedMapTarget } from '../stores/editor-ui'
-import type { TutorialRun, TutorialTool } from './editor-tutorial'
+import type { TutorialPointer, TutorialRun, TutorialTool } from './editor-tutorial'
 
 export type TutorialGesture = 'click' | 'drag' | 'resize' | 'rectangle'
 export interface TutorialCue {
@@ -17,9 +17,9 @@ export interface TutorialProgress {
 
 const chapters = [
   { label: 'Build', steps: ['star', 'star-orbit', 'planet', 'planet-orbit', 'moon'] },
-  { label: 'Manipulate', steps: ['resize-orbit', 'move-object', 'resize-zone'] },
-  { label: 'Connect', steps: ['zone', 'jump-point', 'route', 'route-complete'] },
-  { label: 'Share', steps: ['inspect-object', 'hierarchy', 'object-visibility', 'hierarchy-visibility', 'backup', 'player-preview', 'player-link', 'practice', 'practice-complete'] },
+  { label: 'Manipulate', steps: ['resize-orbit', 'move-object', 'select-group', 'resize-zone', 'move-zone'] },
+  { label: 'Connect', steps: ['zone', 'jump-point', 'route', 'route-complete', 'route-object'] },
+  { label: 'Share', steps: ['inspect-object', 'hierarchy', 'object-visibility', 'hierarchy-visibility', 'backup', 'player-preview', 'player-link', 'presentation', 'practice', 'practice-complete'] },
 ]
 
 export function tutorialProgress(run: TutorialRun): TutorialProgress {
@@ -32,22 +32,29 @@ export function tutorialProgress(run: TutorialRun): TutorialProgress {
 }
 
 /** Supplies a camera destination without selecting or editing that entity. */
+const nonObjectTools: ReadonlySet<TutorialTool> = new Set<TutorialTool>([
+  'orbit', 'orbit-size', 'zone', 'route', 'annotations', 'annotation-placement', 'annotation-label', 'annotation-save',
+])
+/** Whether Add is placing a catalogue object, which can then land in a Zone or on a Jump Route. */
+export const placesObject = (tool: TutorialTool): boolean => tool !== null && !nonObjectTools.has(tool)
+
 export function tutorialCameraTarget(run: TutorialRun): InspectedMapTarget | undefined {
   const step = run.steps[run.index]
   const { zoneId: systemId, hostId, orbitId } = run.target
-  if (step === 'zone' || step === 'route') return { kind: 'cluster' }
-  if (step === 'route-complete' && run.createdRouteId) return { kind: 'route', routeId: run.createdRouteId }
+  if (step === 'zone' || step === 'route' || step === 'move-zone') return { kind: 'cluster' }
+  if ((step === 'route-complete' || step === 'route-object') && run.createdRouteId) return { kind: 'route', routeId: run.createdRouteId }
   if ((step === 'star-orbit' || step === 'planet-orbit' || step === 'move-object') && hostId) {
     return { kind: 'object', systemId, objectId: hostId }
   }
   if ((step === 'planet' || step === 'moon' || step === 'resize-orbit') && orbitId) {
     return { kind: 'orbit', systemId, orbitId }
   }
-  if (['star', 'jump-point', 'resize-zone', 'annotation', 'practice'].includes(step ?? '')) return { kind: 'system', systemId }
+  if (['star', 'jump-point', 'resize-zone', 'select-group', 'annotation', 'practice'].includes(step ?? '')) return { kind: 'system', systemId }
 }
 
-export function tutorialActionCues(run: TutorialRun, tool: TutorialTool): TutorialCue[] {
+export function tutorialActionCues(run: TutorialRun, tool: TutorialTool, pointer: TutorialPointer = 'mouse'): TutorialCue[] {
   const step = run.steps[run.index]
+  const click = pointer === 'touch' ? 'Tap' : 'Click'
   const id = (value?: string) => CSS.escape(value ?? '')
   const object = `.continuous-warden-object[data-object-id="${id(run.target.hostId)}"]`
   const orbit = `.continuous-warden-orbit-target[data-orbit-id="${id(run.target.orbitId)}"]`
@@ -62,23 +69,33 @@ export function tutorialActionCues(run: TutorialRun, tool: TutorialTool): Tutori
   ]
   if (step === 'practice') cues.unshift(cue('[aria-label="Close"]', 'Close the player-link dialog, then try adding another Planet to a stellar Orbit.', 'click'))
   if (step === 'resize-orbit') cues.unshift(
-    cue('[data-orbit-edit-kind="resize"]', 'Drag this handle outward to enlarge the Orbit. You can also focus it and press an arrow key.', 'resize'),
+    cue('[data-orbit-edit-kind="resize"]', 'Drag this handle outward to enlarge the Orbit.', 'resize'),
     cue(orbit, 'Select this Orbit to reveal its resize handles.', 'click'),
   )
   if (step === 'move-object') cues.unshift(
-    cue(`${object}[aria-pressed="true"]`, 'Drag the selected object to move it. You can also drag objects in Move mode. Release to save; Undo reverses the move.', 'drag'),
-    cue(object, 'Select this object first, then drag it. You can also drag objects in Move mode.', 'click'),
+    cue(`${object}[aria-pressed="true"]`, 'Drag the selected object to move it. Undo reverses the move.', 'drag'),
+    cue(object, 'Select this object first, then drag it.', 'click'),
+  )
+  if (step === 'select-group') cues.unshift(
+    cue(`${object}[aria-pressed="true"]`, pointer === 'touch' ? 'Long-press another object to add it to the selection.'
+      : 'Shift-click another object, or drag a rectangle across empty space, to select a group.'),
+    cue(object, `${click} this object to start the selection.`, 'click'),
+  )
+  if (step === 'move-zone') cues.unshift(cue(`${zone}`, 'Select the Zone name, then drag it to move the whole Zone.', 'drag'))
+  if (step === 'route-object') cues.unshift(
+    ...placesObject(tool) ? [cue('.cluster-route', `${click} the Jump Route to place the object along it.`, 'click')] : [],
+    cue('[data-tutorial-family="Vessel"]', 'Open Vessels to find the Vessel type.', 'click'),
   )
   if (step === 'resize-zone') cues.unshift(
-    cue('[data-system-resize-handle]', 'Drag this corner to resize the Zone frame. Arrow keys also work on the focused handle.', 'resize'),
+    cue('[data-system-resize-handle]', 'Drag this corner to resize the Zone frame.', 'resize'),
     cue(zone, 'Select the Zone name to reveal its corner handles.', 'click'),
   )
-  if (step === 'star-orbit' || step === 'planet-orbit') cues.unshift(cue(object, 'Click this object to make it the host of the new Orbit.', 'click'))
-  if (step === 'planet' || step === 'moon') cues.unshift(cue(orbit, `Click this Orbit to place the ${step === 'planet' ? 'Planet' : 'Moon'} on its path.`, 'click'))
+  if ((step === 'star-orbit' || step === 'planet-orbit') && tool !== 'orbit-size') cues.unshift(cue(object, `${click} this object to center the new Orbit on it.`, 'click'))
+  if (step === 'planet' || step === 'moon') cues.unshift(cue(orbit, `${click} this Orbit to place the ${step === 'planet' ? 'Planet' : 'Moon'} on its path.`, 'click'))
   if (step === 'annotation') cues.unshift(
     cue('#annotation-label', 'Enter a short label for your rectangle.'),
     cue('[data-tutorial="annotation-save"]', 'Save the annotation to keep it on your map.', 'click'),
-    cue('[data-tutorial="annotation-placement"]', 'Click two opposite corners to draw a rectangle.', 'rectangle'),
+    cue('[data-tutorial="annotation-placement"]', `${click} two opposite corners to draw a rectangle.`, 'rectangle'),
     cue('[data-tutorial="annotation-add"]', 'Open Add to choose a shape.', 'click'),
     cue('[aria-label="Annotations"]', 'Switch the dock to annotation tools.', 'click'),
   )
@@ -108,10 +125,15 @@ export function tutorialActionCues(run: TutorialRun, tool: TutorialTool): Tutori
     cue('[role="menuitem"]:has([data-workspace-map-files-item="generate"])', 'Generate a player link from the current published map.', 'click'),
     cue('[data-tutorial="player-link"]', 'Copy this snapshot link for your players. Generate a new link after changing what you share. Anyone with the link can read and copy it.'),
   )
+  if (step === 'presentation') cues.unshift(
+    cue('[aria-label="Players"]', 'Open Players to start a live presentation.', 'click'),
+    cue('[role="menuitem"]:has([data-workspace-map-files-item="start-presentation"])', 'Open a player window that follows your map. Move it to the screen your players see.', 'click'),
+    cue('[role="menuitem"]:has([data-workspace-map-files-item="frame-element"])', 'Show the selected element in the player window.', 'click'),
+  )
   cues.push(
     cue('[aria-label="Inspect"]', 'Open Inspect to see the selected object’s details.', 'click'),
     cue('[aria-label="Hierarchy"]', 'Open Hierarchy to find the selected object in the tree.', 'click'),
   )
-  if (tool === 'star' || tool === 'jump-point') cues.unshift(cue(zone, `Click clear space inside this Zone to place the ${tool === 'star' ? 'Star' : 'Jump Point'}.`))
+  if (tool === 'star' || tool === 'jump-point') cues.unshift(cue(zone, `${click} clear space inside this Zone to place the ${tool === 'star' ? 'Star' : 'Jump Point'}.`))
   return cues
 }

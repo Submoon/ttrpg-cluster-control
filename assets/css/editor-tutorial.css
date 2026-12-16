@@ -76,4 +76,5 @@ body:has([role="listbox"][data-state="open"]) :is(.editor-tutorial-popover, .dri
 .editor-tutorial-gesture::backdrop { pointer-events: none; background: transparent; }
 .tutorial-gesture-cursor { fill: #f3bb64; stroke: #111b1d; stroke-width: 2; }
 .tutorial-gesture-ring { fill: none; stroke: #f3bb64; opacity: .7; }
+.tutorial-gesture-finger { fill: #f3bb64; fill-opacity: .55; stroke: #111b1d; stroke-width: 1.5; }
 .tutorial-gesture-trail { fill: none; stroke: #f3bb64; stroke-width: 2; stroke-dasharray: 5 5; }

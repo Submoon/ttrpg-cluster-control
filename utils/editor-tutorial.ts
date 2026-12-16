@@ -1,6 +1,6 @@
 import type { CatalogueSubtype, LocalWorkspace } from '../domain/workspace'
 import { editorBasics, editorFeatureSteps, type EditorFeatureStep } from './editor-feature-tutorial'
-import { tutorialActionCues, type TutorialCue } from './tutorial-guidance'
+import { placesObject, tutorialActionCues, type TutorialCue } from './tutorial-guidance'
 
 export const tutorialChapters = {
   star: 'Place a Star',
@@ -10,10 +10,13 @@ export const tutorialChapters = {
   moon: 'Place a Moon on the inner Orbit',
   'resize-orbit': 'Resize an Orbit',
   'move-object': 'Move a selected object',
+  'select-group': 'Select and move a group',
   'resize-zone': 'Resize a Zone',
+  'move-zone': 'Move a Zone',
   zone: 'Add a second Zone',
   'jump-point': 'Place a Jump Point',
   route: 'Create a Jump Route with a Jump Point',
+  'route-object': 'Place an object on a Jump Route',
 } as const
 
 export type TutorialChapter = keyof typeof tutorialChapters
@@ -23,6 +26,7 @@ export type TutorialTarget = {
   hostId?: string
   orbitId?: string
   jumpPointId?: string
+  routeId?: string
 }
 
 export interface TutorialChoice extends TutorialTarget {
@@ -30,7 +34,7 @@ export interface TutorialChoice extends TutorialTarget {
   label: string
 }
 
-export type TutorialTool = CatalogueSubtype | 'orbit' | 'zone' | 'route'
+export type TutorialTool = CatalogueSubtype | 'orbit' | 'orbit-size' | 'zone' | 'route'
   | 'annotations' | 'annotation-placement' | 'annotation-label' | 'annotation-save' | null
 type TutorialStep = TutorialChapter | EditorFeatureStep | 'annotation' | 'annotation-complete'
   | 'route-complete' | 'chapter-complete' | 'practice' | 'practice-complete'
@@ -43,6 +47,9 @@ export interface TutorialRun {
   frameBefore: string | undefined
   orbitRadiiBefore: string | undefined
   objectPositionBefore: string
+  zonePositionBefore: string | undefined
+  /** Selected objects when the step began, so a group already selected before Back does not complete it again. */
+  selectionBefore: number
   completed?: TutorialStep
   target: TutorialTarget
   startingZoneId: string
@@ -57,6 +64,13 @@ export interface TutorialInstruction {
   revealTarget?: boolean
   cues?: readonly TutorialCue[]
 }
+
+/** Editor state that is not saved in the workspace but completes a step, such as a multi-selection. */
+export interface TutorialEditorState {
+  selectedObjectCount: number
+}
+
+export type TutorialPointer = 'mouse' | 'touch'
 
 export interface TutorialRouteDraft {
   destination: 'system' | 'external'
@@ -83,7 +97,16 @@ export function tutorialChoices(workspace: LocalWorkspace, chapter: TutorialChap
       zoneId: zone.id, hostId: object.id, value: object.id, label: `${object.name} (${zone.name})`,
     })))
   }
-  if (chapter === 'star' || chapter === 'resize-zone' || chapter === 'jump-point') {
+  if (chapter === 'route-object') {
+    return workspace.cluster.routes.filter(route => route.toSystemId).map(route => ({
+      zoneId: route.fromSystemId, routeId: route.id, value: route.id,
+      label: `${systems.find(zone => zone.id === route.fromSystemId)?.name ?? 'Zone'} → ${systems.find(zone => zone.id === route.toSystemId)?.name ?? 'Zone'}`,
+    }))
+  }
+  if (chapter === 'select-group') {
+    return systems.filter(zone => zone.objects.length > 1).map(zone => ({ value: zone.id, label: zone.name, zoneId: zone.id }))
+  }
+  if (chapter === 'star' || chapter === 'resize-zone' || chapter === 'move-zone' || chapter === 'jump-point') {
     return systems.map(zone => ({ value: zone.id, label: zone.name, zoneId: zone.id }))
   }
   if (chapter === 'route' && systems.length < 2) return []
@@ -111,7 +134,8 @@ export function tutorialChoices(workspace: LocalWorkspace, chapter: TutorialChap
 
 export function tutorialPrerequisite(workspace: LocalWorkspace, chapter: TutorialChapter): TutorialChapter | undefined {
   if (chapter === 'resize-orbit') return tutorialChoices(workspace, 'star-orbit').length ? 'star-orbit' : 'star'
-  if (chapter === 'move-object') return 'star'
+  if (chapter === 'move-object' || chapter === 'select-group') return 'star'
+  if (chapter === 'route-object') return 'route'
   if (chapter === 'route') return workspace.cluster.systems.length < 2 ? 'zone' : 'jump-point'
   if (chapter === 'star-orbit') return 'star'
   if (chapter === 'planet') return tutorialChoices(workspace, 'star-orbit').length ? 'star-orbit' : 'star'
@@ -123,23 +147,26 @@ export function beginTutorial(
   workspace: LocalWorkspace,
   guide: TutorialGuide,
   target: TutorialTarget,
+  editorState: TutorialEditorState = { selectedObjectCount: 0 },
 ): TutorialRun {
   const { systems } = workspace.cluster
   const steps: readonly TutorialStep[] = guide === 'stellar-system' ? [
-    ...stellarChapters, 'resize-orbit', 'move-object', 'resize-zone', ...routeChapters, 'route-complete', ...editorBasics, 'practice', 'practice-complete',
+    ...stellarChapters, 'resize-orbit', 'move-object', 'select-group', 'resize-zone', 'move-zone',
+    ...routeChapters, 'route-complete', 'route-object', ...editorBasics, 'practice', 'practice-complete',
   ]
     : guide === 'editor-basics' ? editorBasics : guide === 'connect-zones' ? [
-      ...(systems.length < 2 ? ['zone'] as const : []), 'jump-point', 'route', 'route-complete',
-    ] : guide === 'route' ? ['route', 'route-complete']
+      ...(systems.length < 2 ? ['zone'] as const : []), 'jump-point', 'route', 'route-complete', 'route-object', 'chapter-complete',
+    ] : guide === 'route' ? ['route', 'route-complete', 'route-object', 'chapter-complete']
       : guide === 'annotations' ? ['annotation', 'annotation-complete'] : [guide, 'chapter-complete']
-  return positionTutorial({ guide, steps, target, startingZoneId: target.zoneId }, workspace, 0)
+  return positionTutorial({ guide, steps, target, startingZoneId: target.zoneId, createdRouteId: target.routeId }, workspace, 0, editorState)
 }
 
 /** Moving through instructions captures a fresh baseline without running any editor command. */
 export function positionTutorial(
-  run: Omit<TutorialRun, 'index' | 'before' | 'frameBefore' | 'orbitRadiiBefore' | 'objectPositionBefore'>,
+  run: Omit<TutorialRun, 'index' | 'before' | 'frameBefore' | 'orbitRadiiBefore' | 'objectPositionBefore' | 'zonePositionBefore' | 'selectionBefore'>,
   workspace: LocalWorkspace,
   index: number,
+  editorState: TutorialEditorState = { selectedObjectCount: 0 },
 ): TutorialRun {
   return {
     ...run, index,
@@ -147,6 +174,8 @@ export function positionTutorial(
     frameBefore: JSON.stringify(workspace.layout.systemFrames?.[run.startingZoneId]),
     orbitRadiiBefore: JSON.stringify(workspace.layout.orbitRadii[run.target.orbitId ?? '']),
     objectPositionBefore: objectPosition(workspace, run.target.hostId),
+    zonePositionBefore: JSON.stringify(workspace.layout.systemPositions[run.startingZoneId]),
+    selectionBefore: editorState.selectedObjectCount,
   }
 }
 
@@ -163,20 +192,35 @@ function tutorialEntityIds(cluster: LocalWorkspace['cluster']): Set<string> {
       ...zone.annotations.map(annotation => annotation.id),
     ]),
     ...cluster.routes.map(route => route.id),
+    ...Object.values(cluster.routeContents).flatMap(contents => contents.objects.map(object => object.id)),
     ...cluster.annotations.map(annotation => annotation.id),
   ])
 }
 
 /** Advances only from applied workspace data, carrying the exact entity created at each step. */
-export function advanceTutorial(run: TutorialRun, workspace: LocalWorkspace): TutorialRun {
+export function advanceTutorial(
+  run: TutorialRun,
+  workspace: LocalWorkspace,
+  editorState: TutorialEditorState = { selectedObjectCount: 0 },
+): TutorialRun {
   const { target } = run
   const { systems, routes } = workspace.cluster
   const zone = systems.find(zone => zone.id === target.zoneId)
   const isNew = (item: { id: string }) => !run.before.has(item.id)
   const step = run.steps[run.index]
   const advance = (nextTarget = target, addedZoneId = run.addedZoneId) =>
-    positionTutorial({ ...run, completed: step, target: nextTarget, addedZoneId }, workspace, run.index + 1)
+    positionTutorial({ ...run, completed: step, target: nextTarget, addedZoneId }, workspace, run.index + 1, editorState)
 
+  if (step === 'select-group') {
+    return editorState.selectedObjectCount > 1 && run.selectionBefore < 2 ? advance() : run
+  }
+  if (step === 'move-zone') {
+    return JSON.stringify(workspace.layout.systemPositions[run.startingZoneId]) !== run.zonePositionBefore ? advance() : run
+  }
+  if (step === 'route-object') {
+    // The placed object belongs to the route, not to the target Zone, so the target stays unchanged.
+    return workspace.cluster.routeContents[run.createdRouteId ?? '']?.objects.some(isNew) ? advance() : run
+  }
   if (step === 'practice') {
     for (const owner of systems) {
       const planet = owner.objects.find(object => {
@@ -268,8 +312,15 @@ const paletteTargets = (kind: string, family = 'CelestialBody') => [
   `[data-tutorial-add="${kind}"]`, `[data-tutorial-family="${family}"]`, add, dock,
 ]
 
-export function tutorialInstruction(run: TutorialRun, tool: TutorialTool, routeDraft: TutorialRouteDraft | null, zoneName: string, objectSelected = true): TutorialInstruction {
-  const instruction = { ...baseInstruction(run, tool, routeDraft, zoneName), cues: tutorialActionCues(run, tool) }
+export function tutorialInstruction(
+  run: TutorialRun,
+  tool: TutorialTool,
+  routeDraft: TutorialRouteDraft | null,
+  zoneName: string,
+  objectSelected = true,
+  pointer: TutorialPointer = 'mouse',
+): TutorialInstruction {
+  const instruction = { ...baseInstruction(run, tool, routeDraft, zoneName, pointer), cues: tutorialActionCues(run, tool, pointer) }
   if (!objectSelected && ['inspect-object', 'hierarchy', 'object-visibility', 'hierarchy-visibility'].includes(run.steps[run.index]!)) {
     return { ...instruction,
       description: 'Select an object on the map or in Hierarchy to continue. Expand a Zone in the tree if needed.',
@@ -285,13 +336,19 @@ export function tutorialInstruction(run: TutorialRun, tool: TutorialTool, routeD
   return instruction
 }
 
-function baseInstruction(run: TutorialRun, tool: TutorialTool, routeDraft: TutorialRouteDraft | null, zoneName: string): TutorialInstruction {
+/** Instructions say what to do; the dock's tool guide owns the full list of gestures for the active tool. */
+const toolGuideHint = 'The tool guide (?) lists every gesture.'
+
+function baseInstruction(run: TutorialRun, tool: TutorialTool, routeDraft: TutorialRouteDraft | null, zoneName: string, pointer: TutorialPointer): TutorialInstruction {
   const { target } = run
   const step = run.steps[run.index]
   if (step && step in editorFeatureSteps) return editorFeatureSteps[step as EditorFeatureStep]
   const zone = `.continuous-warden-name-target[data-system-id="${CSS.escape(target.zoneId)}"]`
   const object = `.continuous-warden-object[data-object-id="${CSS.escape(target.hostId ?? '')}"]`
   const orbit = `.continuous-warden-orbit-target[data-orbit-id="${CSS.escape(target.orbitId ?? '')}"]`
+  const route = `.cluster-route[data-route-id="${CSS.escape(run.createdRouteId ?? '')}"]`
+  const click = pointer === 'touch' ? 'Tap' : 'Click'
+  const leaveAdd = (then: string) => `Choose Done to leave Add, then ${then}`
 
   switch (step) {
     case 'practice':
@@ -301,8 +358,8 @@ function baseInstruction(run: TutorialRun, tool: TutorialTool, routeDraft: Tutor
     case 'resize-orbit':
       return {
         title: tutorialChapters['resize-orbit'],
-        description: tool ? 'Choose Done to leave Add, then select the highlighted Orbit to show its handles.'
-          : 'Select the highlighted Orbit. Drag its horizontal or vertical handle to change that radius, or focus a handle and press an arrow key. The separate rotation handle turns the Orbit. Zoom in if the path is hidden.',
+        description: tool ? leaveAdd('select the highlighted Orbit to show its handles.')
+          : `Select the highlighted Orbit, then drag one of its radius handles. Zoom in if the path is hidden. ${toolGuideHint}`,
         targets: tool ? [finishAdd, '[aria-label="Select"]', orbit] : [
           `[data-orbit-id="${CSS.escape(target.orbitId ?? '')}"][data-orbit-edit-kind="resize"]`,
           orbit, zone, '[aria-label="Select"]',
@@ -311,14 +368,30 @@ function baseInstruction(run: TutorialRun, tool: TutorialTool, routeDraft: Tutor
     case 'move-object':
       return {
         title: tutorialChapters['move-object'],
-        description: tool ? 'Choose Done to leave Add, then select the highlighted object.'
-          : 'In Select, click the highlighted object to select it, then drag it to move it. You can also drag objects in Move mode. On an Orbit, dragging changes the object’s position along the path. Release to save; Undo reverses the move.',
+        description: tool ? leaveAdd('select the highlighted object.')
+          : `Select the highlighted object, then drag it. On an Orbit, it moves along the path. Undo reverses the move. ${toolGuideHint}`,
         targets: tool ? [finishAdd, '[aria-label="Select"]', object] : [object, zone, '[aria-label="Move"]'],
+      }
+    case 'select-group':
+      return {
+        title: tutorialChapters['select-group'],
+        description: tool ? leaveAdd('select an object in the Zone.')
+          : pointer === 'touch'
+            ? 'In Select, long-press two objects to add them to the selection. Then drag one of them to move the whole group.'
+            : 'In Select, Shift-click a second object, or drag a rectangle across empty space. Then drag one of the selected objects to move the whole group.',
+        targets: tool ? [finishAdd, '[aria-label="Select"]', object] : [object, zone, '[aria-label="Select"]'],
+      }
+    case 'move-zone':
+      return {
+        title: tutorialChapters['move-zone'],
+        description: tool ? leaveAdd('select the Zone by its name.')
+          : 'Select the Zone by its name, then drag the name to move the Zone. Its objects, Orbits and Jump Routes follow it.',
+        targets: tool ? [finishAdd, '[aria-label="Select"]', zone] : [zone, '[aria-label="Select"]'],
       }
     case 'star':
       return {
         title: tutorialChapters.star,
-        description: tool === 'star' ? `Place the Star in clear space inside “${zoneName}”. To use the keyboard, focus the map and press Enter to place at the view center.`
+        description: tool === 'star' ? `${click} clear space inside “${zoneName}” to place the Star.`
           : `Open Add, choose Celestial bodies, then Star. Place it in clear space inside “${zoneName}”.`,
         targets: tool === 'star' ? [zone, placement, finishAdd, add] : paletteTargets('star'),
       }
@@ -327,9 +400,10 @@ function baseInstruction(run: TutorialRun, tool: TutorialTool, routeDraft: Tutor
       const host = step === 'star-orbit' ? 'Star' : 'Planet'
       return {
         title: tutorialChapters[step],
-        description: tool === 'orbit' ? `Select the ${host} on the map to make it the host. Zoom in if needed.`
-          : `Open Add and choose Add Orbit under Orbits, then select the ${host} on the map.`,
-        targets: tool === 'orbit' ? [object, zone, placement, add] : ['[data-tutorial-add="orbit"]', add, dock],
+        description: tool === 'orbit-size' ? `Move the ${pointer === 'touch' ? 'preview' : 'pointer'} to size the Orbit, then ${click.toLowerCase()} again to confirm it.`
+          : tool === 'orbit' ? `${click} the ${host} to center the new Orbit on it. Zoom in if needed.`
+            : `Open Add and choose Add Orbit under Orbits, then ${click.toLowerCase()} the ${host} on the map.`,
+        targets: tool === 'orbit-size' ? [placement, zone] : tool === 'orbit' ? [object, zone, placement, add] : ['[data-tutorial-add="orbit"]', add, dock],
       }
     }
     case 'planet':
@@ -337,7 +411,7 @@ function baseInstruction(run: TutorialRun, tool: TutorialTool, routeDraft: Tutor
       const label = step === 'planet' ? 'Planet' : 'Moon'
       return {
         title: tutorialChapters[step],
-        description: tool === step ? `Place the ${label} on the Orbit path. You can also focus that Orbit and press Enter. Zoom in if the path is hidden.`
+        description: tool === step ? `${click} the Orbit path to place the ${label}. Zoom in if the path is hidden.`
           : `Choose Add → Celestial bodies → ${label}, then place it on the Orbit path.`,
         targets: tool === step ? [orbit, zone, placement, add] : paletteTargets(step),
       }
@@ -345,15 +419,15 @@ function baseInstruction(run: TutorialRun, tool: TutorialTool, routeDraft: Tutor
     case 'zone':
       return {
         title: tutorialChapters.zone,
-        description: tool === 'zone' ? 'Place the Zone in clear map space outside the other Zone frames and names. Use Fit map if you need to see the Cluster again.'
+        description: tool === 'zone' ? `${click} clear Cluster space, outside the other Zone frames and names. Use Fit map to see the whole Cluster.`
           : 'Open Add and choose Add Zone under Cluster. Place it in clear Cluster space.',
         targets: tool === 'zone' ? [placement, finishAdd, add] : ['[data-tutorial-add="zone"]', add, dock],
       }
     case 'resize-zone':
       return {
         title: tutorialChapters['resize-zone'],
-        description: tool ? 'Choose Done to finish placement. Then select the Zone by its name to show its resize handles.'
-          : 'Select the Zone by its name. Drag one of the corner handles to resize its frame, or focus a handle and press an arrow key.',
+        description: tool ? leaveAdd('select the Zone by its name to show its resize handles.')
+          : `Select the Zone by its name, then drag one of its corner handles. ${toolGuideHint}`,
         targets: tool ? [finishAdd, '[aria-label="Select"]', zone] : [
           `[data-system-id="${CSS.escape(run.startingZoneId)}"][data-system-resize-handle]`, zone, '[aria-label="Select"]',
         ],
@@ -411,7 +485,7 @@ function baseInstruction(run: TutorialRun, tool: TutorialTool, routeDraft: Tutor
         title: 'Add an annotation',
         description: tool === 'annotation-label' ? 'Enter a label for the rectangle in Inspect, then choose Save annotation.'
           : tool === 'annotation-save' ? 'Choose Save annotation to keep the rectangle on the map.'
-          : tool === 'annotation-placement' ? 'Click two opposite corners on the map to draw the rectangle.'
+          : tool === 'annotation-placement' ? `${click} two opposite corners on the map to draw the rectangle.`
           : 'Choose Annotations in the dock, open Add annotation, and choose Rectangle.',
         targets: tool === 'annotation-label' ? ['#annotation-label', '[data-tutorial="annotation-save"]', inspect]
           : tool === 'annotation-save' ? ['[data-tutorial="annotation-save"]', inspect]
@@ -427,8 +501,16 @@ function baseInstruction(run: TutorialRun, tool: TutorialTool, routeDraft: Tutor
     case 'route-complete':
       return {
         title: 'Your Zones are connected',
-        description: 'You can add objects directly to this Jump Route. Open Add, choose a compatible object such as a vessel, then click the Jump Route to place it along the route.',
-        targets: [`.cluster-route[data-route-id="${CSS.escape(run.createdRouteId ?? '')}"]`, add, dock],
+        description: 'The Jump Route links both Zones. Next, place an object on it, such as a vessel in transit.',
+        targets: [route, add, dock],
+      }
+    case 'route-object':
+      return {
+        title: tutorialChapters['route-object'],
+        description: placesObject(tool)
+          ? `${click} the highlighted Jump Route to place the object along it. It keeps its place on the route until you move or detach it.`
+          : 'Open Add, choose Vessels → Vessel, then place it on the Jump Route.',
+        targets: placesObject(tool) ? [route, placement, finishAdd] : paletteTargets('vessel', 'Vessel'),
       }
     default:
       return {

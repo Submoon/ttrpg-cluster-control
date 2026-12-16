@@ -46,6 +46,11 @@ export const editorFeatureSteps = {
     description: 'Close the preview, then open Players → Generate player link. Reveal at least one Zone first. Copy the generated link for your players. It is a snapshot: generate a new link after changing what you share. Anyone with the link can read and copy it.',
     targets: ['[data-tutorial="player-link"]', '[data-tutorial="player-link-error"]', '[aria-label="Close player preview"]', menu('generate'), menu('reopen'), players],
   },
+  presentation: {
+    title: 'Present live at the table',
+    description: 'Close the link dialog, then open Players → Start presentation. A player window opens and follows your map as you edit; move it to the screen your players see. Select an element and choose Frame on element to show it to them.',
+    targets: [menu('frame-element'), menu('start-presentation'), players],
+  },
 } satisfies Record<string, TutorialInstruction>
 
 export type EditorFeatureStep = keyof typeof editorFeatureSteps
@@ -56,6 +61,17 @@ export const contextualTutorials = {
     { title: 'Encounter tables', description: 'Tables belong to the selected map element. Create a table, or choose an existing one. Edit table lets you name it and manage its entries.', targets: ['[data-tutorial="encounter-edit"]', '[data-tutorial="encounter-create"]', '[data-tutorial="encounter-table"]'] },
     { title: 'Entries and random draws', description: 'Each entry has a title and optional notes. Add d100 ranges to enable Draw at random, or use Choose to pick an entry yourself. Save table applies your edits.', targets: ['[data-tutorial="encounter-entries"]', '[data-tutorial="encounter-draw"]', '[data-tutorial="encounter-edit"]', '[data-tutorial="encounter-create"]'] },
     { title: 'Keep a record of encounters', description: 'Choosing or drawing an encounter records its result in the session journal. Show table journal displays this table’s results. The Encounter journal button on the map shows results across tables.', targets: ['[aria-label="Table journal"]', '[data-tutorial="encounter-journal"]', '[data-tutorial="encounter-save"]', '[data-tutorial="encounter-create"]'] },
+  ],
+  discoveries: [
+    { title: 'Prepare discoveries', description: 'A discovery groups visibility changes to reveal together during play, such as a planet and its station. Add a change from Inspect or an item menu with Add to discovery.', targets: ['[data-tutorial="discovery-list"]', '[aria-label="Planned visibility changes"]', '[data-tutorial="discovery-stage"]'] },
+    { title: 'Review, then reveal', description: 'Open a discovery to rename it, adjust each planned visibility or remove a change. Review player result shows what players will see; Apply discovery reveals every change at once, and Undo reverses it.', targets: ['[data-tutorial="discovery-apply"]', '[data-tutorial="discovery-review"]', '[data-tutorial="discovery-list"]'] },
+  ],
+  search: [
+    { title: 'Find anything by name', description: 'Type part of a name to find the Jump Cluster, a Zone or any object, even in another Zone. Choose a result to select it and bring it into view.', targets: ['input[aria-label="Search workspace"]'] },
+    { title: 'Narrow the results', description: 'Search filters keep only some types, visibilities or Field values. They are separate from Filters on the map toolbar, which dim what does not match on the map.', targets: ['[aria-label^="Search filters"]', 'input[aria-label="Search workspace"]'] },
+  ],
+  filters: [
+    { title: 'Filter the map', description: 'Choose types, player visibility or Field values to dim everything else on the map. Nothing is hidden or changed. Clear all restores the full map; Search keeps its own filters.', targets: ['.map-type-filter-panel', '[aria-label^="Filters"]'] },
   ],
   fields: [
     { title: 'Configure Fields', description: 'Fields add structured information to objects. Select a native or custom field to inspect its definition and saved values.', targets: ['[aria-label="Field definitions"]', '[aria-label="Field definition editor"]'] },

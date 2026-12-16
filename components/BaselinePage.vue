@@ -3589,6 +3589,16 @@ watch([() => workspace.value?.id, () => workspace.value?.layout], resetWardenOrb
 const wardenCanPlayOrbits = computed(() => canStartWardenOrbits.value
   && (wardenOrbitalPlaying.value || !editingGestureActive.value))
 
+/** Follows the primary pointer like the tool guide, so tutorial wording says tap on touch screens. */
+const tutorialPointer = ref<'mouse' | 'touch'>('mouse')
+let coarsePointerQuery: MediaQueryList | undefined
+const syncTutorialPointer = () => { tutorialPointer.value = coarsePointerQuery?.matches ? 'touch' : 'mouse' }
+onMounted(() => {
+  coarsePointerQuery = window.matchMedia('(pointer: coarse)')
+  syncTutorialPointer()
+  coarsePointerQuery.addEventListener('change', syncTutorialPointer)
+})
+onBeforeUnmount(() => coarsePointerQuery?.removeEventListener('change', syncTutorialPointer))
 const tutorials = useWorkspaceTutorials({
   workspace,
   tool: () => {
@@ -3599,7 +3609,8 @@ const tutorials = useWorkspaceTutorials({
     if (routeSession.value?.routeId === null) return 'route'
     if (clusterAddType.value === 'system') return 'zone'
     const creation = mapCreationType.value
-    return creation?.kind === 'orbit' ? 'orbit' : creation?.subtype ?? null
+    if (creation?.kind === 'orbit') return orbitDragPreview.value || creationSession.value?.preview?.orbitDrag ? 'orbit-size' : 'orbit'
+    return creation?.subtype ?? null
   },
   routeDraft: () => {
     const session = routeSession.value
@@ -3609,6 +3620,8 @@ const tutorials = useWorkspaceTutorials({
   },
   objectEditing: () => inspectorPanelVisible.value && Boolean(entitySession.value?.kind === 'object' || routeObjectSession.value),
   objectSelected: () => inspectedTarget.value?.kind === 'object' || inspectedTarget.value?.kind === 'route-object',
+  selectedObjectCount: () => editorUi.selectedObjectIds.length,
+  pointer: () => tutorialPointer.value,
   frameTarget: target => clusterMapRef.value?.frameTutorialTarget?.(target) ?? false,
   focusFallback: () => workspaceMain.value,
   editorOwnsEscape: () => editingGestureActive.value || Boolean(annotations.draft.value),
@@ -3617,6 +3630,9 @@ const tutorials = useWorkspaceTutorials({
 const { announcement: tutorialAnnouncement, invitation: tutorialInvitation } = tutorials
 watch(() => encounterDialog.value?.kind === 'table', open => tutorials.contextOpened('encounters', open), { flush: 'post' })
 watch(() => fieldDefinitionDialogOpen.value && settingsTab.value === 'fields', open => tutorials.contextOpened('fields', open), { flush: 'post' })
+watch(() => preparedDiscoveriesEntry.value !== null, open => tutorials.contextOpened('discoveries', open), { flush: 'post' })
+watch(searchOpen, open => tutorials.contextOpened('search', open), { flush: 'post' })
+watch(mapTypeFiltersOpen, open => tutorials.contextOpened('filters', open), { flush: 'post' })
 watch(() => inspectorPanelVisible.value && !chartEditing.value
   && Boolean(inspectorSelectedObject.value), open => {
   if (open) tutorials.offer('inspect')

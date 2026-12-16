@@ -119,8 +119,14 @@ export function useTutorialGesture() {
       if (gesture === 'rectangle') svg.append(svgNode('rect', { x: String(start.x), y: String(start.y), width: '95', height: '65', class: 'tutorial-gesture-trail' }))
       else if (gesture !== 'click') svg.append(svgNode('path', { d: path || `M ${start.x} ${start.y} L ${end.x} ${end.y}`, class: 'tutorial-gesture-trail' }))
       const cursor = svgNode('g', { class: 'tutorial-gesture-cursor', transform: `translate(${start.x} ${start.y})` })
-      cursor.append(svgNode('circle', { r: '14', class: 'tutorial-gesture-ring' }),
-        svgNode('path', { d: 'M 0 0 L 0 23 L 6 17 L 11 27 L 16 24 L 11 15 L 20 15 Z' }))
+      // Touch screens show a fingertip, so the demonstration matches the input the tool guide lists.
+      if (matchMedia('(pointer: coarse)').matches) {
+        cursor.append(svgNode('circle', { r: '20', class: 'tutorial-gesture-ring' }),
+          svgNode('circle', { r: '11', class: 'tutorial-gesture-finger' }))
+      } else {
+        cursor.append(svgNode('circle', { r: '14', class: 'tutorial-gesture-ring' }),
+          svgNode('path', { d: 'M 0 0 L 0 23 L 6 17 L 11 27 L 16 24 L 11 15 L 20 15 Z' }))
+      }
       svg.append(cursor)
       overlay.append(svg)
       document.body.append(overlay)

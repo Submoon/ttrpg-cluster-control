@@ -70,6 +70,9 @@ function escapeDriverText(text: string): string {
   return text.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;')
 }
 
+/** Room for the popover's maximum width (19rem) and its offset. */
+const popoverRoom = 330
+
 /** Opens toward the map so a popover never covers the docked control or side-panel rows it asks the user to use. */
 function popoverSide(target: Element | null): 'top' | 'left' | 'right' | undefined {
   if (!target) return undefined
@@ -77,6 +80,11 @@ function popoverSide(target: Element | null): 'top' | 'left' | 'right' | undefin
   if (target.closest(compactFocusScope)) return undefined
   if (target.closest('#workspace-hierarchy-panel, .workspace-panel-tab-left')) return 'right'
   if (target.closest('#workspace-inspector-panel, .workspace-panel-tab-right')) return 'left'
+  // Beside a dialog, the popover leaves its results and lists visible, such as Search's matches below the field.
+  // The Add catalogue is excluded: its types and categories sit side by side, so the default placement fits better.
+  const dialog = target.closest('.workspace-add-menu') ? undefined : target.closest('[role="dialog"]')?.getBoundingClientRect()
+  if (dialog && window.innerWidth - dialog.right >= popoverRoom) return 'right'
+  if (dialog && dialog.left >= popoverRoom) return 'left'
 }
 
 /** Owns the client-only Driver layer, leaving map gestures and focus in the editor during actions. */

@@ -84,7 +84,7 @@
         </section>
       </div>
 
-      <div v-else class="grid gap-3" tabindex="-1" ref="viewStart">
+      <div v-else class="grid gap-3" tabindex="-1" ref="viewStart" data-tutorial="discovery-list">
         <p v-if="discoveries.length === 0" class="m-0 text-sm text-muted">No prepared discoveries. Add a change from a Zone, object, or Jump Route.</p>
         <template v-else>
           <UInput v-model="filter" icon="i-lucide-search" aria-label="Find a discovery" placeholder="Find a discovery" />
@@ -111,16 +111,16 @@
       <div class="flex w-full flex-wrap justify-end gap-2">
         <template v-if="props.entry?.kind === 'stage'">
           <UButton color="neutral" variant="ghost" :disabled="busy" @click="emit('close')">Close</UButton>
-          <UButton :loading="busy" :disabled="!destinationId || (destinationId === 'new' && !name.trim())" @click="stage">Save change</UButton>
+          <UButton :loading="busy" :disabled="!destinationId || (destinationId === 'new' && !name.trim())" data-tutorial="discovery-stage" @click="stage">Save change</UButton>
         </template>
         <template v-else-if="view === 'review' && selected">
           <UButton color="neutral" variant="ghost" :disabled="busy" @click="openDiscovery(selected)">Back to discovery</UButton>
-          <UButton :loading="busy" :disabled="!review?.canApply" @click="apply">Apply discovery</UButton>
+          <UButton :loading="busy" :disabled="!review?.canApply" data-tutorial="discovery-apply" @click="apply">Apply discovery</UButton>
         </template>
         <template v-else-if="view === 'detail' && selected">
           <UButton color="neutral" variant="ghost" :disabled="busy" @click="showList">Back to discoveries</UButton>
           <UButton color="error" variant="ghost" :disabled="busy" @click="discard">Discard discovery</UButton>
-          <UButton :loading="busy" @click="openReview">Review player result</UButton>
+          <UButton :loading="busy" data-tutorial="discovery-review" @click="openReview">Review player result</UButton>
         </template>
         <UButton v-else color="neutral" variant="outline" :disabled="busy" @click="emit('close')">Close</UButton>
       </div>
