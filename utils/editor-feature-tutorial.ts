@@ -7,49 +7,53 @@ const hierarchyTab = '.workspace-panel-tab[aria-label="Hierarchy"]'
 const inspectTab = '.workspace-panel-tab[aria-label="Inspect"]'
 const inspector = '[aria-label="Object inspector"]'
 const selectedObject = '#workspace-hierarchy-panel [role="treeitem"][aria-selected="true"][data-object-id]'
+const otherObject = '#workspace-hierarchy-panel [role="treeitem"][aria-selected="false"][data-object-id]'
+const collapsedZone = '#workspace-hierarchy-panel [role="treeitem"][aria-expanded="false"]'
+
+// Each step names the action that continues the guide; Next stays available to skip it.
 
 export const editorFeatureSteps = {
   'inspect-object': {
     title: 'Inspect and edit an object',
-    description: 'Select an object on the map or in Hierarchy, then open Inspect. Expand its Zone in Hierarchy if needed. Choose Edit to change its name, details or Fields. Apply changes saves the edit. Discard changes cancels it.',
-    targets: ['[aria-label="Edit map object"]', `${inspector} button[aria-label*="Save map object"]`, inspector, '#workspace-hierarchy-panel [role="treeitem"][data-object-id]', '.continuous-warden-object', hierarchyTab, inspectTab],
+    description: 'In Inspect, choose Edit to change the selected object’s name, details or Fields. Then choose Apply changes to save, or Discard changes to cancel. Either one continues the guide.',
+    targets: ['[data-tutorial="object-apply"]', '[aria-label="Edit map object"]', inspector, inspectTab],
   },
   hierarchy: {
     title: 'Find the same selection in Hierarchy',
-    description: 'Open Hierarchy. The object selected on the map is also selected in the tree. Expand its Zone and parent objects if needed. Selecting a tree row selects that same object on the map.',
-    targets: [selectedObject, hierarchyTab],
+    description: 'Open Hierarchy: the selected object is highlighted in the tree. Select another object there to continue. The map and Inspect follow the tree selection. Expand a Zone if needed.',
+    targets: [otherObject, collapsedZone, hierarchyTab],
     revealTarget: true,
   },
   'object-visibility': {
     title: 'Choose what players can see',
-    description: 'In Inspect, choose Hidden, Unknown presence, Known type or Revealed under Player visibility. The change applies immediately, even while you edit other details. The parent Zone must also be Revealed. Player text is shared when revealed, while GM notes stay private.',
+    description: 'Under Player visibility in Inspect, choose another level to continue: Hidden, Unknown presence, Known type or Revealed. It applies immediately. The parent Zone must also be Revealed. Player text is shared when revealed; GM notes stay private.',
     targets: [`${inspector} [aria-label="Current player visibility"]`, inspectTab],
     revealTarget: true,
   },
   'hierarchy-visibility': {
     title: 'Change visibility from Hierarchy',
-    description: 'Open the selected object’s actions menu in Hierarchy, then Change Visibility. This changes its saved visibility directly. The same visibility is shown in Inspect.',
-    targets: ['[role="menuitem"]:has([data-tutorial="change-visibility"])', `${selectedObject} button[aria-haspopup="menu"]`, hierarchyTab],
+    description: 'In Hierarchy, open the selected object’s actions menu, then Change Visibility, and choose another level to continue. Inspect shows the same visibility.',
+    targets: ['[role="menu"]:has([role="menuitemcheckbox"])', '[role="menuitem"]:has([data-tutorial="change-visibility"])', `${selectedObject} button[aria-haspopup="menu"]`, hierarchyTab],
   },
   backup: {
     title: 'Save and back up your map',
-    description: 'Your edits save automatically in this browser. Open Map files → Download or back up → Download private Jump Cluster JSON to keep an editable backup of the whole map. Import or restore lets you reopen that backup.',
+    description: 'Edits save automatically in this browser. Download a backup to continue: Map files → Download or back up → Download private Jump Cluster JSON. Import or restore reopens it later.',
     targets: [menu('private-cluster-json'), menu('download'), files],
   },
   'player-preview': {
     title: 'Check the player view',
-    description: 'Open Players → Preview player view. Review the published map and visibility, then close the preview to continue.',
+    description: 'Open Players → Preview player view to see what players receive. Close the preview to continue.',
     targets: ['[aria-label="Warden-side player preview"]', menu('preview-player-view'), players],
   },
   'player-link': {
     title: 'Share a player link',
-    description: 'Close the preview, then open Players → Generate player link. Reveal at least one Zone first. Copy the generated link for your players. It is a snapshot: generate a new link after changing what you share. Anyone with the link can read and copy it.',
-    targets: ['[data-tutorial="player-link"]', '[data-tutorial="player-link-error"]', '[aria-label="Close player preview"]', menu('generate'), menu('reopen'), players],
+    description: 'Open Players → Generate player link to continue. At least one Zone must be Revealed. The link is a snapshot: generate a new one after changing what you share. Anyone with it can read the map.',
+    targets: ['[data-tutorial="player-link-error"]', '[aria-label="Close player preview"]', menu('generate'), menu('reopen'), players],
   },
   presentation: {
     title: 'Present live at the table',
-    description: 'Close the link dialog, then open Players → Start presentation. A player window opens and follows your map as you edit; move it to the screen your players see. Select an element and choose Frame on element to show it to them.',
-    targets: [menu('frame-element'), menu('start-presentation'), players],
+    description: 'Copy the link for your players and close the dialog. Then open Players → Start presentation to continue: a player window follows your map; move it to the screen your players see. Frame on element shows them the selection.',
+    targets: ['[data-tutorial="player-link"]', menu('start-presentation'), menu('frame-element'), players],
   },
 } satisfies Record<string, TutorialInstruction>
 

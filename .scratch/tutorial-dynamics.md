@@ -63,3 +63,16 @@ Added:
 - Contextual guides that open the first time their surface appears: Prepared discoveries, Search and Filters. Guides for targets inside a dialog open beside it when there is room, so Search results stay visible.
 
 Verification: lint, typecheck, 841 pure tests; tutorial (11), panel, gesture-arbitration and player-presentation browser files pass. The phone app shows Tap wording and the fingertip demonstration.
+
+## Every guided step continues from a Warden action
+
+Feedback on 2026-12-16: the Share steps only advanced with Next, Apply or Discard sent the guide back to its first instruction, the Hierarchy visibility submenu sat under the popover, and some targets were wrong.
+
+- Share steps now complete from editor signals, not saved data alone: Apply or Discard after Edit, selecting another Hierarchy row, a visibility change (Inspect or Hierarchy), a backup download, closing the player preview after opening it, a generated player link, and a started presentation. Next stays available to skip.
+- Inspect, save and share ends with Chapter complete, so its last action has somewhere to go.
+- Targets: Apply changes carries `data-tutorial="object-apply"` (the old selector matched no label); the Hierarchy step points at another row; the visibility step targets the whole submenu, and popovers for targets inside a menu open beside it.
+- The route recap step was folded into Place an object on a Jump Route, which opens with "Your Zones are connected."
+- Audit of the other guides: Build, Manipulate, Connect, practice and annotations already completed from map data; only the final summaries use Finish.
+- Feature tips (Inspect, Orbit, Visibility, playback, Encounters, Fields, Discoveries, Search, Filters) remain short explanations with Next or Done.
+
+Verification: lint, typecheck, 842 pure tests; tutorial, panel and player-presentation browser files (20) pass.

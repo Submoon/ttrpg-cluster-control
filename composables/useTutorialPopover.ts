@@ -80,9 +80,10 @@ function popoverSide(target: Element | null): 'top' | 'left' | 'right' | undefin
   if (target.closest(compactFocusScope)) return undefined
   if (target.closest('#workspace-hierarchy-panel, .workspace-panel-tab-left')) return 'right'
   if (target.closest('#workspace-inspector-panel, .workspace-panel-tab-right')) return 'left'
-  // Beside a dialog, the popover leaves its results and lists visible, such as Search's matches below the field.
+  // Beside a menu or dialog, the popover leaves its choices visible, such as a submenu's items or Search's matches.
   // The Add catalogue is excluded: its types and categories sit side by side, so the default placement fits better.
-  const dialog = target.closest('.workspace-add-menu') ? undefined : target.closest('[role="dialog"]')?.getBoundingClientRect()
+  const dialog = target.closest('.workspace-add-menu') ? undefined
+    : (target.closest('[role="menu"]') ?? target.closest('[role="dialog"]'))?.getBoundingClientRect()
   if (dialog && window.innerWidth - dialog.right >= popoverRoom) return 'right'
   if (dialog && dialog.left >= popoverRoom) return 'left'
 }

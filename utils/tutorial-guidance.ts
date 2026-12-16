@@ -18,7 +18,7 @@ export interface TutorialProgress {
 const chapters = [
   { label: 'Build', steps: ['star', 'star-orbit', 'planet', 'planet-orbit', 'moon'] },
   { label: 'Manipulate', steps: ['resize-orbit', 'move-object', 'select-group', 'resize-zone', 'move-zone'] },
-  { label: 'Connect', steps: ['zone', 'jump-point', 'route', 'route-complete', 'route-object'] },
+  { label: 'Connect', steps: ['zone', 'jump-point', 'route', 'route-object'] },
   { label: 'Share', steps: ['inspect-object', 'hierarchy', 'object-visibility', 'hierarchy-visibility', 'backup', 'player-preview', 'player-link', 'presentation', 'practice', 'practice-complete'] },
 ]
 
@@ -42,7 +42,7 @@ export function tutorialCameraTarget(run: TutorialRun): InspectedMapTarget | und
   const step = run.steps[run.index]
   const { zoneId: systemId, hostId, orbitId } = run.target
   if (step === 'zone' || step === 'route' || step === 'move-zone') return { kind: 'cluster' }
-  if ((step === 'route-complete' || step === 'route-object') && run.createdRouteId) return { kind: 'route', routeId: run.createdRouteId }
+  if (step === 'route-object' && run.createdRouteId) return { kind: 'route', routeId: run.createdRouteId }
   if ((step === 'star-orbit' || step === 'planet-orbit' || step === 'move-object') && hostId) {
     return { kind: 'object', systemId, objectId: hostId }
   }
@@ -85,6 +85,7 @@ export function tutorialActionCues(run: TutorialRun, tool: TutorialTool, pointer
   if (step === 'route-object') cues.unshift(
     ...placesObject(tool) ? [cue('.cluster-route', `${click} the Jump Route to place the object along it.`, 'click')] : [],
     cue('[data-tutorial-family="Vessel"]', 'Open Vessels to find the Vessel type.', 'click'),
+    cue('[data-tutorial="add"]', `${run.completed === 'route' ? 'Your Zones are connected. ' : ''}Open Add to place a vessel in transit on the Jump Route.`, 'click'),
   )
   if (step === 'resize-zone') cues.unshift(
     cue('[data-system-resize-handle]', 'Drag this corner to resize the Zone frame.', 'resize'),
@@ -101,33 +102,37 @@ export function tutorialActionCues(run: TutorialRun, tool: TutorialTool, pointer
   )
   if (step === 'inspect-object') cues.unshift(
     cue('[aria-label="Edit map object"]', 'Choose Edit to change the selected object.', 'click'),
-    cue('button[aria-label*="Save map object"]', 'Edit the object’s details, then Apply changes to save. Discard changes cancels your edit.', 'click'),
+    cue('[data-tutorial="object-apply"]', 'Change a detail, such as the name, then Apply changes to save it. Discard changes cancels the edit. Either one continues.', 'click'),
   )
-  if (step === 'hierarchy') cues.unshift(cue('[role="treeitem"][aria-selected="true"]', 'This is the same object selected on the map. Selecting a different tree row also selects it on the map.'))
+  if (step === 'hierarchy') cues.unshift(
+    cue('[role="treeitem"][aria-selected="false"][data-object-id]', 'Select another object in the tree to continue. The map and Inspect follow your selection.', 'click'),
+    cue('[role="treeitem"][aria-expanded="false"]', 'Expand this Zone to see its objects, then select one.', 'click'),
+  )
   if (step === 'object-visibility') cues.unshift(
-    cue('[aria-label="Current player visibility"]', 'Choose Hidden, Unknown presence, Known type or Revealed. The change applies immediately; the parent Zone must also be Revealed.'),
+    cue('[aria-label="Current player visibility"]', 'Choose another level to continue: Hidden, Unknown presence, Known type or Revealed. It applies immediately; the parent Zone must also be Revealed.'),
   )
   if (step === 'hierarchy-visibility') cues.unshift(
     cue('button[aria-haspopup="menu"]', 'Open the selected object’s actions.', 'click'),
-    cue('[role="menuitem"]', 'Open Change Visibility to change this object’s saved visibility.', 'click'),
+    cue('[role="menuitem"]', 'Open Change Visibility.', 'click'),
+    cue('[role="menu"]:has([role="menuitemcheckbox"])', 'Choose another visibility level to continue.'),
   )
   if (step === 'backup') cues.unshift(
     cue('[aria-label="Map files"]', 'Open Map files. Your edits are already saved automatically in this browser.', 'click'),
     cue('[role="menuitem"]:has([data-workspace-map-files-item="download"])', 'Open Download or back up.', 'click'),
-    cue('[role="menuitem"]:has([data-workspace-map-files-item="private-cluster-json"])', 'Download the full editable map as a backup. Import or restore can reopen it later.', 'click'),
+    cue('[role="menuitem"]:has([data-workspace-map-files-item="private-cluster-json"])', 'Download the full editable map as a backup to continue. Import or restore can reopen it later.', 'click'),
   )
   if (step === 'player-preview' || step === 'player-link') cues.unshift(
     cue('[aria-label="Players"]', 'Open Players to preview or share what players can see.', 'click'),
     cue('[role="menuitem"]:has([data-workspace-map-files-item="preview-player-view"])', 'Open the player preview to check what is visible.', 'click'),
     cue('[aria-label="Warden-side player preview"]', 'This is what players can see. Hidden content and GM notes stay private. Close the preview when you are ready.'),
-    cue('[aria-label="Close player preview"]', 'Close the preview to return to the Warden tools.', 'click'),
+    cue('[aria-label="Close player preview"]', 'Close the preview to continue.', 'click'),
     cue('[data-tutorial="player-link-error"]', 'The link could not be generated. Read the error here; if nothing is public, reveal a Zone and try again.'),
-    cue('[role="menuitem"]:has([data-workspace-map-files-item="generate"])', 'Generate a player link from the current published map.', 'click'),
-    cue('[data-tutorial="player-link"]', 'Copy this snapshot link for your players. Generate a new link after changing what you share. Anyone with the link can read and copy it.'),
+    cue('[role="menuitem"]:has([data-workspace-map-files-item="generate"])', 'Generate a player link from the current published map to continue.', 'click'),
   )
   if (step === 'presentation') cues.unshift(
+    cue('[data-tutorial="player-link"]', 'Copy this snapshot link for your players, then close the dialog. Generate a new link after changing what you share.'),
     cue('[aria-label="Players"]', 'Open Players to start a live presentation.', 'click'),
-    cue('[role="menuitem"]:has([data-workspace-map-files-item="start-presentation"])', 'Open a player window that follows your map. Move it to the screen your players see.', 'click'),
+    cue('[role="menuitem"]:has([data-workspace-map-files-item="start-presentation"])', 'Start presentation to continue: a player window follows your map. Move it to the screen your players see.', 'click'),
     cue('[role="menuitem"]:has([data-workspace-map-files-item="frame-element"])', 'Show the selected element in the player window.', 'click'),
   )
   cues.push(

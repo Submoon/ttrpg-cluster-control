@@ -37,7 +37,7 @@ export interface TutorialChoice extends TutorialTarget {
 export type TutorialTool = CatalogueSubtype | 'orbit' | 'orbit-size' | 'zone' | 'route'
   | 'annotations' | 'annotation-placement' | 'annotation-label' | 'annotation-save' | null
 type TutorialStep = TutorialChapter | EditorFeatureStep | 'annotation' | 'annotation-complete'
-  | 'route-complete' | 'chapter-complete' | 'practice' | 'practice-complete'
+  | 'chapter-complete' | 'practice' | 'practice-complete'
 
 export interface TutorialRun {
   guide: TutorialGuide
@@ -48,8 +48,12 @@ export interface TutorialRun {
   orbitRadiiBefore: string | undefined
   objectPositionBefore: string
   zonePositionBefore: string | undefined
-  /** Selected objects when the step began, so a group already selected before Back does not complete it again. */
-  selectionBefore: number
+  /** Editor state when the step began, so a state already reached before Back does not complete it again. */
+  editorBefore: TutorialEditorState
+  /** Player visibility of every Zone and object when the step began. */
+  visibilityBefore: string
+  /** The step's dialog or edit was opened, so closing it completes the step. */
+  engaged?: boolean
   completed?: TutorialStep
   target: TutorialTarget
   startingZoneId: string
@@ -66,9 +70,20 @@ export interface TutorialInstruction {
 }
 
 /** Editor state that is not saved in the workspace but completes a step, such as a multi-selection. */
+/** Editor signals that complete steps without changing saved map data. */
 export interface TutorialEditorState {
   selectedObjectCount: number
+  /** The object shown in Inspect, if any. */
+  selectedObjectId?: string
+  hierarchyOpen?: boolean
+  objectEditing?: boolean
+  playerPreviewOpen?: boolean
+  presentationActive?: boolean
+  /** Counters that grow each time the Warden downloads a backup or generates a player link. */
+  backups?: number
+  playerLinks?: number
 }
+const noEditorState: TutorialEditorState = { selectedObjectCount: 0 }
 
 export type TutorialPointer = 'mouse' | 'touch'
 
@@ -147,26 +162,26 @@ export function beginTutorial(
   workspace: LocalWorkspace,
   guide: TutorialGuide,
   target: TutorialTarget,
-  editorState: TutorialEditorState = { selectedObjectCount: 0 },
+  editorState: TutorialEditorState = noEditorState,
 ): TutorialRun {
   const { systems } = workspace.cluster
   const steps: readonly TutorialStep[] = guide === 'stellar-system' ? [
     ...stellarChapters, 'resize-orbit', 'move-object', 'select-group', 'resize-zone', 'move-zone',
-    ...routeChapters, 'route-complete', 'route-object', ...editorBasics, 'practice', 'practice-complete',
+    ...routeChapters, 'route-object', ...editorBasics, 'practice', 'practice-complete',
   ]
-    : guide === 'editor-basics' ? editorBasics : guide === 'connect-zones' ? [
-      ...(systems.length < 2 ? ['zone'] as const : []), 'jump-point', 'route', 'route-complete', 'route-object', 'chapter-complete',
-    ] : guide === 'route' ? ['route', 'route-complete', 'route-object', 'chapter-complete']
+    : guide === 'editor-basics' ? [...editorBasics, 'chapter-complete'] : guide === 'connect-zones' ? [
+      ...(systems.length < 2 ? ['zone'] as const : []), 'jump-point', 'route', 'route-object', 'chapter-complete',
+    ] : guide === 'route' ? ['route', 'route-object', 'chapter-complete']
       : guide === 'annotations' ? ['annotation', 'annotation-complete'] : [guide, 'chapter-complete']
   return positionTutorial({ guide, steps, target, startingZoneId: target.zoneId, createdRouteId: target.routeId }, workspace, 0, editorState)
 }
 
 /** Moving through instructions captures a fresh baseline without running any editor command. */
 export function positionTutorial(
-  run: Omit<TutorialRun, 'index' | 'before' | 'frameBefore' | 'orbitRadiiBefore' | 'objectPositionBefore' | 'zonePositionBefore' | 'selectionBefore'>,
+  run: Omit<TutorialRun, 'index' | 'before' | 'frameBefore' | 'orbitRadiiBefore' | 'objectPositionBefore' | 'zonePositionBefore' | 'editorBefore' | 'visibilityBefore' | 'engaged'>,
   workspace: LocalWorkspace,
   index: number,
-  editorState: TutorialEditorState = { selectedObjectCount: 0 },
+  editorState: TutorialEditorState = noEditorState,
 ): TutorialRun {
   return {
     ...run, index,
@@ -175,8 +190,18 @@ export function positionTutorial(
     orbitRadiiBefore: JSON.stringify(workspace.layout.orbitRadii[run.target.orbitId ?? '']),
     objectPositionBefore: objectPosition(workspace, run.target.hostId),
     zonePositionBefore: JSON.stringify(workspace.layout.systemPositions[run.startingZoneId]),
-    selectionBefore: editorState.selectedObjectCount,
+    editorBefore: editorState,
+    visibilityBefore: visibilitySnapshot(workspace),
+    engaged: false,
   }
+}
+
+function visibilitySnapshot(workspace: LocalWorkspace): string {
+  const { systems, routeContents } = workspace.cluster
+  return JSON.stringify([
+    ...systems.flatMap(zone => [[zone.id, zone.publication], ...zone.objects.map(object => [object.id, object.publication])]),
+    ...Object.values(routeContents).flatMap(contents => contents.objects.map(object => [object.id, object.publication])),
+  ])
 }
 
 function objectPosition(workspace: LocalWorkspace, objectId?: string): string {
@@ -201,7 +226,7 @@ function tutorialEntityIds(cluster: LocalWorkspace['cluster']): Set<string> {
 export function advanceTutorial(
   run: TutorialRun,
   workspace: LocalWorkspace,
-  editorState: TutorialEditorState = { selectedObjectCount: 0 },
+  editorState: TutorialEditorState = noEditorState,
 ): TutorialRun {
   const { target } = run
   const { systems, routes } = workspace.cluster
@@ -212,8 +237,24 @@ export function advanceTutorial(
     positionTutorial({ ...run, completed: step, target: nextTarget, addedZoneId }, workspace, run.index + 1, editorState)
 
   if (step === 'select-group') {
-    return editorState.selectedObjectCount > 1 && run.selectionBefore < 2 ? advance() : run
+    return editorState.selectedObjectCount > 1 && run.editorBefore.selectedObjectCount < 2 ? advance() : run
   }
+  // Share steps complete from the Warden's own action: an edit closed, a selection, a visibility change,
+  // a backup, a closed preview, a generated link or a started presentation.
+  const afterOpening = (open: boolean | undefined) => open ? run.engaged ? run : { ...run, engaged: true }
+    : run.engaged ? advance() : run
+  if (step === 'inspect-object') return afterOpening(editorState.objectEditing)
+  if (step === 'player-preview') return afterOpening(editorState.playerPreviewOpen)
+  if (step === 'hierarchy') {
+    return editorState.hierarchyOpen && editorState.selectedObjectId
+      && editorState.selectedObjectId !== run.editorBefore.selectedObjectId ? advance() : run
+  }
+  if (step === 'object-visibility' || step === 'hierarchy-visibility') {
+    return visibilitySnapshot(workspace) !== run.visibilityBefore ? advance() : run
+  }
+  if (step === 'backup') return (editorState.backups ?? 0) > (run.editorBefore.backups ?? 0) ? advance() : run
+  if (step === 'player-link') return (editorState.playerLinks ?? 0) > (run.editorBefore.playerLinks ?? 0) ? advance() : run
+  if (step === 'presentation') return editorState.presentationActive && !run.editorBefore.presentationActive ? advance() : run
   if (step === 'move-zone') {
     return JSON.stringify(workspace.layout.systemPositions[run.startingZoneId]) !== run.zonePositionBefore ? advance() : run
   }
@@ -498,20 +539,17 @@ function baseInstruction(run: TutorialRun, tool: TutorialTool, routeDraft: Tutor
         description: 'Select the rectangle and open Inspect to edit it or choose Private or Shared. Use Add annotation to try other shapes or place text.',
         targets: ['[aria-label="Annotation details"]', '[data-tutorial="annotation-add"]'],
       }
-    case 'route-complete':
-      return {
-        title: 'Your Zones are connected',
-        description: 'The Jump Route links both Zones. Next, place an object on it, such as a vessel in transit.',
-        targets: [route, add, dock],
-      }
-    case 'route-object':
+    case 'route-object': {
+      // Arriving from the route step, the guide first confirms the connection it just made.
+      const connected = run.completed === 'route' ? 'Your Zones are connected. ' : ''
       return {
         title: tutorialChapters['route-object'],
         description: placesObject(tool)
-          ? `${click} the highlighted Jump Route to place the object along it. It keeps its place on the route until you move or detach it.`
-          : 'Open Add, choose Vessels → Vessel, then place it on the Jump Route.',
+          ? `${connected}${click} the highlighted Jump Route to place the object along it. It keeps its place on the route until you move or detach it.`
+          : `${connected}Place a vessel in transit on the Jump Route: open Add, then choose Vessels → Vessel.`,
         targets: placesObject(tool) ? [route, placement, finishAdd] : paletteTargets('vessel', 'Vessel'),
       }
+    }
     default:
       return {
         title: 'Chapter complete',

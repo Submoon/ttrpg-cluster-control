@@ -2982,7 +2982,15 @@ async function downloadPlayerImage(
   })
 }
 
-function generatePlayerLink(): ReturnType<typeof playerFileExports.generatePlayerLink> {
+/** Grows with each generated player link, so the sharing guide follows the Warden's action. */
+const playerLinksGenerated = ref(0)
+async function generatePlayerLink(): ReturnType<typeof playerFileExports.generatePlayerLink> {
+  const result = await generatePlayerLinkFor()
+  if (result.status === 'ready') playerLinksGenerated.value += 1
+  return result
+}
+
+function generatePlayerLinkFor(): ReturnType<typeof playerFileExports.generatePlayerLink> {
   const baseUrl = new URL(runtimeConfig.app.baseURL, window.location.origin)
   if (!baseUrl.pathname.endsWith('/')) baseUrl.pathname += '/'
   baseUrl.search = ''
@@ -3346,6 +3354,7 @@ function cancelCloudRestore(): void {
 
 const {
   exportError,
+  backupsDownloaded,
   importError,
   downloadClusterJson,
   downloadSystemJson,
@@ -3620,7 +3629,19 @@ const tutorials = useWorkspaceTutorials({
   },
   objectEditing: () => inspectorPanelVisible.value && Boolean(entitySession.value?.kind === 'object' || routeObjectSession.value),
   objectSelected: () => inspectedTarget.value?.kind === 'object' || inspectedTarget.value?.kind === 'route-object',
-  selectedObjectCount: () => editorUi.selectedObjectIds.length,
+  editorState: () => {
+    const target = inspectedTarget.value
+    return {
+      selectedObjectCount: editorUi.selectedObjectIds.length,
+      selectedObjectId: target?.kind === 'object' || target?.kind === 'route-object' ? target.objectId : undefined,
+      hierarchyOpen: hierarchyPanelVisible.value,
+      objectEditing: inspectorPanelVisible.value && Boolean(entitySession.value?.kind === 'object' || routeObjectSession.value),
+      playerPreviewOpen: playerPreviewOpen.value,
+      presentationActive: playerPresentationActive.value,
+      backups: backupsDownloaded.value,
+      playerLinks: playerLinksGenerated.value,
+    }
+  },
   pointer: () => tutorialPointer.value,
   frameTarget: target => clusterMapRef.value?.frameTutorialTarget?.(target) ?? false,
   focusFallback: () => workspaceMain.value,

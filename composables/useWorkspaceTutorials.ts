@@ -2,7 +2,7 @@ import { onScopeDispose, shallowRef, watch, type Ref } from 'vue'
 import type { LocalWorkspace } from '../domain/workspace'
 import {
   advanceTutorial, beginTutorial, positionTutorial, tutorialInstruction,
-  type TutorialGuide, type TutorialPointer, type TutorialRouteDraft, type TutorialTarget, type TutorialTool,
+  type TutorialEditorState, type TutorialGuide, type TutorialPointer, type TutorialRouteDraft, type TutorialTarget, type TutorialTool,
 } from '../utils/editor-tutorial'
 import { tutorialAddTarget, useTutorialPopover, type TutorialPrompt } from './useTutorialPopover'
 import { contextualTutorials } from '../utils/editor-feature-tutorial'
@@ -78,14 +78,14 @@ export interface TutorialInvitation {
 }
 
 /** Coordinates transient guides against committed editor state and browser-local invitations. */
-export function useWorkspaceTutorials({ workspace, tool, routeDraft, objectEditing, objectSelected, selectedObjectCount, pointer, frameTarget, focusFallback, editorOwnsEscape, openHelp }: {
+export function useWorkspaceTutorials({ workspace, tool, routeDraft, objectEditing, objectSelected, editorState, pointer, frameTarget, focusFallback, editorOwnsEscape, openHelp }: {
   workspace: Readonly<Ref<LocalWorkspace | null>>
   tool: () => TutorialTool
   routeDraft: () => TutorialRouteDraft | null
   objectEditing: () => boolean
   objectSelected: () => boolean
-  /** Objects in the current map selection; a group selection completes its chapter without changing saved data. */
-  selectedObjectCount: () => number
+  /** Selection, open dialogs and Warden actions that complete steps without changing saved map data. */
+  editorState: () => TutorialEditorState
   /** The primary pointer, so instructions say tap or click like the tool guide. */
   pointer: () => TutorialPointer
   frameTarget: (target: InspectedMapTarget) => boolean
@@ -93,7 +93,6 @@ export function useWorkspaceTutorials({ workspace, tool, routeDraft, objectEditi
   editorOwnsEscape: () => boolean
   openHelp: () => void
 }) {
-  const editorState = () => ({ selectedObjectCount: selectedObjectCount() })
   const seen = new Set<TutorialTip>()
   const invitation = shallowRef<TutorialInvitation>()
   const stepsVisited = new Map<number, TutorialRun>()
@@ -355,7 +354,7 @@ export function useWorkspaceTutorials({ workspace, tool, routeDraft, objectEditi
   }
 
   watch([() => workspace.value?.id, () => workspace.value?.cluster.id], () => dismiss(false))
-  watch([workspace, tool, routeDraft, objectSelected, selectedObjectCount], ([current]) => {
+  watch([workspace, tool, routeDraft, objectSelected, () => JSON.stringify(editorState())], ([current]) => {
     if (!run || !current) return
     const next = advanceTutorial(run, current, editorState())
     if (next !== run) {
