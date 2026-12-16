@@ -90,9 +90,11 @@ export interface TutorialInvitation {
 }
 
 /** Coordinates transient guides against committed editor state and browser-local invitations. */
-export function useWorkspaceTutorials({ workspace, tool, routeDraft, objectEditing, objectSelected, editorState, tipState, pointer, frameTarget, focusFallback, editorOwnsEscape, openHelp }: {
+export function useWorkspaceTutorials({ workspace, tool, selectActive, routeDraft, objectEditing, objectSelected, editorState, tipState, pointer, frameTarget, focusFallback, editorOwnsEscape, openHelp }: {
   workspace: Readonly<Ref<LocalWorkspace | null>>
   tool: () => TutorialTool
+  /** Whether the dock's Select tool is active, so a click on the map selects objects. */
+  selectActive: () => boolean
   routeDraft: () => TutorialRouteDraft | null
   objectEditing: () => boolean
   objectSelected: () => boolean
@@ -199,7 +201,7 @@ export function useWorkspaceTutorials({ workspace, tool, routeDraft, objectEditi
       description: noObjects ? 'Your map has no objects yet. Open Help and choose Place a Star, then return to this guide.'
         : 'Choose an existing target or start its creation chapter from Help.',
       targets: [tutorialAddTarget],
-    } : tutorialInstruction(run, tool(), routeDraft(), zone?.name ?? '', objectSelected(), pointer())
+    } : tutorialInstruction(run, tool(), routeDraft(), zone?.name ?? '', objectSelected(), pointer(), selectActive())
     const practice = run.steps[run.index] === 'practice'
     if (practice && practiceHint) {
       instruction.description = 'Choose Add → Celestial bodies → Planet, then click an Orbit around a Star. If you skipped construction, the Star and Orbit chapters in Help can create the prerequisites.'
@@ -382,7 +384,7 @@ export function useWorkspaceTutorials({ workspace, tool, routeDraft, objectEditi
   }
 
   watch([() => workspace.value?.id, () => workspace.value?.cluster.id], () => dismiss(false))
-  watch([workspace, tool, routeDraft, objectSelected, () => JSON.stringify(editorState())], ([current]) => {
+  watch([workspace, tool, selectActive, routeDraft, objectSelected, () => JSON.stringify(editorState())], ([current]) => {
     if (!run || !current) return
     const next = advanceTutorial(run, current, editorState())
     if (next !== run) {

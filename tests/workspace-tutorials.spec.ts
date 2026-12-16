@@ -419,6 +419,41 @@ test('editor basics follow the selected object, menus and player dialogs', async
   await expect(tutorial).toBeHidden()
 })
 
+for (const start of ['Move', 'Annotations'] as const) {
+  test(`the Share chapter leads from ${start} back to Select before asking for an object`, async ({ page }) => {
+    await importCampaignWorkspace(page, undefined, { width: 1440, height: 900 })
+    const hierarchy = await openWorkspaceHierarchy(page)
+    await hierarchy.getByRole('treeitem', { name: 'Vesper Prime', exact: true }).click()
+    await hierarchy.getByRole('treeitem', { name: /Select Iria in Vesper Prime/ }).click()
+    await centerWorkspaceSelection(page)
+    const objectId = await page.locator('.continuous-warden-object[aria-pressed="true"]').first().getAttribute('data-object-id')
+    // Clear the selection on empty map space so the chapter starts by asking for an object.
+    const dock = page.getByRole('toolbar', { name: 'Workspace navigation', exact: true })
+    const dockBox = (await dock.boundingBox())!
+    await page.mouse.click(dockBox.x + dockBox.width / 2, dockBox.y - 120)
+    await expect(page.locator('.continuous-warden-object[aria-pressed="true"]')).toHaveCount(0)
+    if (start === 'Move') await setWorkspaceMapMode(page, 'Move')
+    else await dock.getByRole('button', { name: 'Annotations', exact: true }).click()
+
+    await page.getByRole('button', { name: 'Help', exact: true }).click()
+    await page.getByRole('button', { name: 'Inspect, save and share', exact: true }).click()
+    const description = page.locator('.editor-tutorial-popover .driver-popover-description')
+    const control = dock.getByRole('button', { name: start === 'Move' ? 'Select' : 'Objects', exact: true })
+    await expect(description).toHaveText(start === 'Move'
+      ? 'Choose Select in the dock, then select an object on the map or in Hierarchy to continue.'
+      : 'Choose Objects in the dock to leave annotations, then select an object on the map or in Hierarchy to continue.')
+    await expect(control).toHaveAttribute('data-tutorial-cue', '')
+    await control.click()
+
+    await expect(description).toHaveText('Select an object to continue. Its details and visibility will appear in Inspect.')
+    await expect(page.locator('.continuous-warden-object.driver-active-element')).toHaveCount(1)
+    const object = page.locator(`.continuous-warden-object[data-object-id="${objectId}"]`)
+    const point = (await exposedContinuousObjectHitPoint(object))!
+    await page.mouse.click(point.x, point.y)
+    await expect(description).toHaveText('Choose Edit to change the selected object.')
+  })
+}
+
 test('encounter guidance continues from creating, saving and recording an encounter', async ({ page }) => {
   await createSingleSystemWorkspace(page, { viewport: { width: 1440, height: 900 } })
   await page.getByRole('button', { name: 'Inspect', exact: true }).click()

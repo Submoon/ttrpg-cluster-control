@@ -3636,6 +3636,7 @@ const tutorials = useWorkspaceTutorials({
     if (creation?.kind === 'orbit') return orbitDragPreview.value || creationSession.value?.preview?.orbitDrag ? 'orbit-size' : 'orbit'
     return creation?.subtype ?? null
   },
+  selectActive: () => mapMode.value === 'select',
   routeDraft: () => {
     const session = routeSession.value
     if (!session || session.routeId !== null) return null

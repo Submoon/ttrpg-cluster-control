@@ -63,6 +63,7 @@ export function tutorialActionCues(run: TutorialRun, tool: TutorialTool, pointer
   const cues: TutorialCue[] = [
     cue('[aria-label="Done, return to Select"]', 'You are still placing elements. Choose Done to finish placement.', 'click'),
     cue('[aria-label="Select"]', 'Choose Select to select and edit map elements.', 'click'),
+    cue('[aria-label="Objects"]', 'Switch the dock back to map objects to select and edit them.', 'click'),
     cue('[data-tutorial="add"]', 'Open Add to choose what to place.', 'click'),
     cue('[data-tutorial-family]', 'Open this category to find the object type.', 'click'),
     cue('[data-tutorial-add]', 'Choose this tool to begin placement.', 'click'),

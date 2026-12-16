@@ -347,6 +347,8 @@ const add = '[data-tutorial="add"]'
 const dock = '[aria-label="Workspace navigation"]'
 const placement = '[aria-label="Placement instructions"]'
 const finishAdd = '[aria-label="Done, return to Select"]'
+const selectTool = `${dock} [aria-label="Select"]`
+const objectsTool = `${dock} [aria-label="Objects"]`
 const hierarchyTab = '.workspace-panel-tab[aria-label="Hierarchy"]'
 const inspect = '[aria-label="Inspect"]'
 const routeSubmit = '#route-session-form button[type="submit"]'
@@ -362,14 +364,19 @@ export function tutorialInstruction(
   zoneName: string,
   objectSelected = true,
   pointer: TutorialPointer = 'mouse',
+  selectActive = true,
 ): TutorialInstruction {
-  const instruction = { ...baseInstruction(run, tool, routeDraft, zoneName, pointer), cues: tutorialActionCues(run, tool, pointer) }
+  const instruction = { ...baseInstruction(run, tool, routeDraft, zoneName, pointer, selectActive), cues: tutorialActionCues(run, tool, pointer) }
   if (!objectSelected && ['inspect-object', 'hierarchy', 'object-visibility', 'hierarchy-visibility'].includes(run.steps[run.index]!)) {
+    const detour = selectDetour(tool, selectActive)
+    const then = 'select an object on the map or in Hierarchy to continue.'
     return { ...instruction,
-      description: 'Select an object on the map or in Hierarchy to continue. Expand a Zone in the tree if needed.',
-      targets: ['.continuous-warden-object', '.warden-route-object', '#workspace-hierarchy-panel [role="treeitem"][data-object-id]',
+      description: detour ? detour.then(then) : 'Select an object on the map or in Hierarchy to continue. Expand a Zone in the tree if needed.',
+      targets: [...detour ? [detour.control] : [],
+        '.continuous-warden-object', '.warden-route-object', '#workspace-hierarchy-panel [role="treeitem"][data-object-id]',
         '#workspace-hierarchy-panel [role="treeitem"][aria-expanded="false"]', hierarchyTab],
       cues: [
+        ...detour ? [{ selector: detour.control, description: detour.then(then), gesture: 'click' as const }] : [],
         { selector: '.continuous-warden-object, .warden-route-object, [role="treeitem"][data-object-id]', description: 'Select an object to continue. Its details and visibility will appear in Inspect.', gesture: 'click' },
         { selector: '[role="treeitem"]', description: 'Expand this Zone, then select one of its objects.', gesture: 'click' },
         { selector: '[aria-label="Hierarchy"]', description: 'Open Hierarchy to select an object.', gesture: 'click' },
@@ -379,10 +386,21 @@ export function tutorialInstruction(
   return instruction
 }
 
+/**
+ * The dock control that brings the Warden back to Select before a selection step: Done while Add places
+ * something, Objects while the dock shows annotation tools, and Select from Move. Move still selects an
+ * object on click, but only Select offers Shift-click and the selection rectangle, so guides teach Select.
+ */
+function selectDetour(tool: TutorialTool, selectActive: boolean): { control: string, then: (text: string) => string } | undefined {
+  if (tool?.startsWith('annotation')) return { control: objectsTool, then: text => `Choose Objects in the dock to leave annotations, then ${text}` }
+  if (tool) return { control: finishAdd, then: text => `Choose Done to leave Add, then ${text}` }
+  if (!selectActive) return { control: selectTool, then: text => `Choose Select in the dock, then ${text}` }
+}
+
 /** Instructions say what to do; the dock's tool guide owns the full list of gestures for the active tool. */
 const toolGuideHint = 'The tool guide (?) lists every gesture.'
 
-function baseInstruction(run: TutorialRun, tool: TutorialTool, routeDraft: TutorialRouteDraft | null, zoneName: string, pointer: TutorialPointer): TutorialInstruction {
+function baseInstruction(run: TutorialRun, tool: TutorialTool, routeDraft: TutorialRouteDraft | null, zoneName: string, pointer: TutorialPointer, selectActive: boolean): TutorialInstruction {
   const { target } = run
   const step = run.steps[run.index]
   if (step && step in editorFeatureSteps) return editorFeatureSteps[step as EditorFeatureStep]
@@ -391,7 +409,8 @@ function baseInstruction(run: TutorialRun, tool: TutorialTool, routeDraft: Tutor
   const orbit = `.continuous-warden-orbit-target[data-orbit-id="${CSS.escape(target.orbitId ?? '')}"]`
   const route = `.cluster-route[data-route-id="${CSS.escape(run.createdRouteId ?? '')}"]`
   const click = pointer === 'touch' ? 'Tap' : 'Click'
-  const leaveAdd = (then: string) => `Choose Done to leave Add, then ${then}`
+  // Drag steps accept Move as well as Select, so they only leave Add or the annotation tools first.
+  const leaving = selectDetour(tool, true)
 
   switch (step) {
     case 'practice':
@@ -401,35 +420,38 @@ function baseInstruction(run: TutorialRun, tool: TutorialTool, routeDraft: Tutor
     case 'resize-orbit':
       return {
         title: tutorialChapters['resize-orbit'],
-        description: tool ? leaveAdd('select the highlighted Orbit to show its handles.')
+        description: leaving ? leaving.then('select the highlighted Orbit to show its handles.')
           : `Select the highlighted Orbit, then drag one of its radius handles. Zoom in if the path is hidden. ${toolGuideHint}`,
-        targets: tool ? [finishAdd, '[aria-label="Select"]', orbit] : [
+        targets: leaving ? [leaving.control, orbit] : [
           `[data-orbit-id="${CSS.escape(target.orbitId ?? '')}"][data-orbit-edit-kind="resize"]`,
-          orbit, zone, '[aria-label="Select"]',
+          orbit, zone, selectTool,
         ],
       }
     case 'move-object':
       return {
         title: tutorialChapters['move-object'],
-        description: tool ? leaveAdd('select the highlighted object.')
+        description: leaving ? leaving.then('select the highlighted object.')
           : `Select the highlighted object, then drag it. On an Orbit, it moves along the path. Undo reverses the move. ${toolGuideHint}`,
-        targets: tool ? [finishAdd, '[aria-label="Select"]', object] : [object, zone, '[aria-label="Move"]'],
+        targets: leaving ? [leaving.control, object] : [object, zone, '[aria-label="Move"]'],
       }
-    case 'select-group':
+    case 'select-group': {
+      // Shift-click and the selection rectangle exist only in Select, so Move also detours to it.
+      const detour = selectDetour(tool, selectActive)
       return {
         title: tutorialChapters['select-group'],
-        description: tool ? leaveAdd('select an object in the Zone.')
+        description: detour ? detour.then('select an object in the Zone.')
           : pointer === 'touch'
             ? 'In Select, long-press two objects to add them to the selection. Then drag one of them to move the whole group.'
             : 'In Select, Shift-click a second object, or drag a rectangle across empty space. Then drag one of the selected objects to move the whole group.',
-        targets: tool ? [finishAdd, '[aria-label="Select"]', object] : [object, zone, '[aria-label="Select"]'],
+        targets: detour ? [detour.control, object] : [object, zone, selectTool],
       }
+    }
     case 'move-zone':
       return {
         title: tutorialChapters['move-zone'],
-        description: tool ? leaveAdd('select the Zone by its name.')
+        description: leaving ? leaving.then('select the Zone by its name.')
           : 'Select the Zone by its name, then drag the name to move the Zone. Its objects, Orbits and Jump Routes follow it.',
-        targets: tool ? [finishAdd, '[aria-label="Select"]', zone] : [zone, '[aria-label="Select"]'],
+        targets: leaving ? [leaving.control, zone] : [zone, selectTool],
       }
     case 'star':
       return {
@@ -469,10 +491,10 @@ function baseInstruction(run: TutorialRun, tool: TutorialTool, routeDraft: Tutor
     case 'resize-zone':
       return {
         title: tutorialChapters['resize-zone'],
-        description: tool ? leaveAdd('select the Zone by its name to show its resize handles.')
+        description: leaving ? leaving.then('select the Zone by its name to show its resize handles.')
           : `Select the Zone by its name, then drag one of its corner handles. ${toolGuideHint}`,
-        targets: tool ? [finishAdd, '[aria-label="Select"]', zone] : [
-          `[data-system-id="${CSS.escape(run.startingZoneId)}"][data-system-resize-handle]`, zone, '[aria-label="Select"]',
+        targets: leaving ? [leaving.control, zone] : [
+          `[data-system-id="${CSS.escape(run.startingZoneId)}"][data-system-resize-handle]`, zone, selectTool,
         ],
       }
     case 'jump-point':
