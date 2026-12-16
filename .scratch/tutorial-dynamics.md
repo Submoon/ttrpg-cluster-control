@@ -76,3 +76,15 @@ Feedback on 2026-12-16: the Share steps only advanced with Next, Apply or Discar
 - Feature tips (Inspect, Orbit, Visibility, playback, Encounters, Fields, Discoveries, Search, Filters) remain short explanations with Next or Done.
 
 Verification: lint, typecheck, 842 pure tests; tutorial, panel and player-presentation browser files (20) pass.
+
+## Feature tips continue from Warden actions
+
+Decision on 2026-12-16 (baseline origin/main a3a6f5c5): feature tips also advance from actions; Next and Done only skip.
+
+- Each tip step names a `TipSignal` (`utils/editor-feature-tutorial.ts`); `BaselinePage` reports its current value and the tip continues, or closes on its last step, once the value differs from when the step appeared.
+- Inspect: Edit → change a visibility. Orbit: resize or rotate (layout radii and rotations) → Undo. Visibility: change a level or route sharing. Playback: change the speed (pausing still closes it).
+- Encounters: Create or Edit table → Save table → choose or draw an encounter. Fields: select a field → New custom field or Edit definition → Add custom field or Apply field changes.
+- Discoveries: open a discovery or save a change → apply (or discard) it, measured by the pending count because a discovery may change no visibility. The dialog reports its view through a `view` event.
+- Search: type a name → change a Search filter. Filters: choose any criterion.
+- Replaying Search, Filters or Prepared discoveries from Help now opens the dialog they explain, like Fields and Encounters.
+- Search step 2 targets the whole filters row, so its popover opens beside the dialog instead of over the results.

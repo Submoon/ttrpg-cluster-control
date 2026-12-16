@@ -960,6 +960,7 @@
       :fallback-focus-target="workspaceMain"
       :suspended="chartNamesDialogOpen || historyCapacityRequest !== null"
       @close="preparedDiscoveriesEntry = null"
+      @view="preparedDiscoveriesView = $event"
     />
 
     <PlayerViewPreviewDialog
@@ -1055,6 +1056,7 @@ import WorkspaceToolGuide from './WorkspaceToolGuide.vue'
 import { resolveMapToolGuide, type MapHelpSection } from '../utils/map-tool-guides'
 import WorkspaceTutorialMenu from './WorkspaceTutorialMenu.vue'
 import { useWorkspaceTutorials, type TutorialRequest, type VisibilityTipContext } from '../composables/useWorkspaceTutorials'
+import { visibilitySnapshot } from '../utils/editor-tutorial'
 import AnnotationHierarchy from './AnnotationHierarchy.vue'
 import AnnotationInspector from './inspector/AnnotationInspector.vue'
 import AnnotationContextMenu from './AnnotationContextMenu.vue'
@@ -1190,6 +1192,17 @@ async function startQueuedTutorial(): Promise<void> {
       if (!target.id) return
       await encounters.open({ kind: 'table', target: { ...target, id: target.id } }, null)
       if (encounterDialog.value?.kind !== 'table') return
+    } else if (request.tip === 'discoveries') {
+      if (!workspaceOverlayAvailable.value) return
+      preparedDiscoveriesOpener.value = null
+      preparedDiscoveriesEntry.value = { kind: 'list' }
+      await nextTick()
+    } else if (request.tip === 'search' || request.tip === 'filters') {
+      // Each tip explains its own dialog, so replaying it from Help opens that dialog first.
+      const open = request.tip === 'search' ? searchOpen : mapTypeFiltersOpen
+      open.value = true
+      await nextTick()
+      if (!open.value) return
     }
   }
   if (request) tutorials.start(request)
@@ -1205,6 +1218,8 @@ async function showVisibilityHelpFromMenu(): Promise<void> {
 }
 const playerPreviewOpen = ref(false)
 const preparedDiscoveriesEntry = shallowRef<PreparedDiscoveriesEntry | null>(null)
+/** The open discovery screen, so the Discoveries tip continues when the Warden opens one. */
+const preparedDiscoveriesView = ref('list')
 const preparedDiscoveriesOpener = shallowRef<HTMLElement | SVGElement | null>(null)
 const playerClusterDocument = computed(() => workspace.value ? projectPlayerCluster(workspace.value) : null)
 const history = useWorkspaceHistory({
@@ -3640,6 +3655,31 @@ const tutorials = useWorkspaceTutorials({
       presentationActive: playerPresentationActive.value,
       backups: backupsDownloaded.value,
       playerLinks: playerLinksGenerated.value,
+    }
+  },
+  tipState: (signal): string => {
+    const current = workspace.value
+    if (!current) return ''
+    const { cluster } = current
+    switch (signal) {
+      case 'editing': return String(inspectorPanelVisible.value && Boolean(entitySession.value?.kind === 'object' || routeObjectSession.value))
+      case 'visibility': return visibilitySnapshot(current)
+      case 'orbits': return JSON.stringify([
+        current.layout.orbitRadii, current.layout.orbitRotations,
+        cluster.systems.map(zone => zone.orbits), Object.values(cluster.routeContents).map(contents => contents.orbits),
+      ])
+      case 'playback': return String(wardenOrbitalSpeed.value)
+      case 'encounter-choice': return JSON.stringify([encounters.savedTable.value?.id, encounters.draft.value !== null])
+      case 'encounter-tables': return JSON.stringify(encounters.tables.value)
+      case 'encounter-records': return String(encounters.records.value.length)
+      case 'discoveries': return JSON.stringify([preparedDiscoveriesView.value, cluster.preparedDiscoveries])
+      case 'discovery-count': return String(cluster.preparedDiscoveries.length)
+      case 'search-query': return String(searchQuery.value.trim() !== '')
+      case 'search-filters': return JSON.stringify(filterCriteria.search.criteria.value)
+      case 'map-filters': return JSON.stringify(filterCriteria.map.criteria.value)
+      case 'field-selection': return String(fieldDefinitionsSession.selectedId)
+      case 'field-screen': return fieldDefinitionsSession.screen
+      case 'field-definitions': return JSON.stringify(current.objectFieldSettings)
     }
   },
   pointer: () => tutorialPointer.value,

@@ -5,24 +5,24 @@ import {
   type TutorialEditorState, type TutorialGuide, type TutorialPointer, type TutorialRouteDraft, type TutorialTarget, type TutorialTool,
 } from '../utils/editor-tutorial'
 import { tutorialAddTarget, useTutorialPopover, type TutorialPrompt } from './useTutorialPopover'
-import { contextualTutorials } from '../utils/editor-feature-tutorial'
+import { contextualTutorials, type TipSignal, type TipStep } from '../utils/editor-feature-tutorial'
 import { tutorialCameraTarget, tutorialProgress } from '../utils/tutorial-guidance'
 import type { InspectedMapTarget } from '../stores/editor-ui'
 
 const tipContent = {
   inspect: {
     title: 'Inspect and edit an object',
-    description: 'Select an object on the map or in Hierarchy and open Inspect. Choose Edit to change it, then Apply changes or Discard changes.',
+    description: 'Inspect shows the selected object. Choose Edit to continue: you can change its name, details or Fields, then Apply changes or Discard changes.',
     targets: ['[aria-label="Edit map object"]', '[aria-label="Inspect"]', '[aria-label="Object inspector"]'],
   },
   move: {
     title: 'Adjust an Orbit',
-    description: 'Select an Orbit to see the handles. The horizontal and vertical handles change its radius. The separate rotation handle turns the path around its center.',
+    description: 'Drag a handle of the selected Orbit to continue. The horizontal and vertical handles change its radius; the separate rotation handle turns the path around its center.',
     targets: ['[data-orbit-edit-kind="resize"]', '[aria-label="Move"]'],
   },
   playback: {
     title: 'Preview orbital motion',
-    description: 'Adjust the playback speed or pause. In an object’s Inspector, Static holds its position on the Orbit. Playback previews motion and keeps the saved layout.',
+    description: 'Change the playback speed to finish, or pause to stop the preview. Playback keeps the saved layout. In an object’s Inspector, Static holds its position on the Orbit.',
     targets: ['[aria-label="Orbital animation"]'],
   },
   visibility: {
@@ -49,6 +49,11 @@ const contextLabels: Record<ContextTip, string> = {
 }
 const isContextTip = (tip: TutorialTip | undefined): tip is ContextTip => tip !== undefined && tip in contextLabels
 
+/** Single-step tips and the steps of Inspect and Orbit tips, by the Warden action that continues them. */
+const tipSignals = {
+  inspect: 'editing', 'inspect-visibility': 'visibility', move: 'orbits', undo: 'orbits', playback: 'playback', visibility: 'visibility',
+} as const satisfies Record<string, TipSignal>
+
 export type TutorialTip = keyof typeof tipContent
 export const tutorialTips = (Object.keys(tipContent) as TutorialTip[]).map(id => ({
   id, label: tipContent[id].title,
@@ -62,8 +67,15 @@ export type VisibilityTipContext = 'object-edit' | 'zone-edit' | 'route-edit' | 
 const visibilityNotes: Record<VisibilityTipContext, string> = {
   'object-edit': 'Player visibility applies immediately, without Apply changes. Revealed objects can show Player text. GM notes stay private.',
   'zone-edit': 'Visibility changes take effect after Apply changes. A Zone must be Revealed before its objects can appear in the player chart.',
-  'route-edit': 'Shared routes appear when at least one endpoint Zone is present. Private withholds the route. Apply the edit, then check Preview player view.',
-  route: 'Shared routes appear when at least one endpoint Zone is present. Private withholds the route. Check Preview player view to see the applied result.',
+  'route-edit': 'Shared routes appear when at least one endpoint Zone is present. Private withholds the route. Change the sharing and apply the edit to finish.',
+  route: 'Shared routes appear when at least one endpoint Zone is present. Private withholds the route. Change the sharing to finish, then check Preview player view.',
+}
+const visibilityAction: Record<VisibilityTipContext | 'default', string> = {
+  default: 'Choose another level to finish.',
+  'object-edit': 'Choose another level to finish.',
+  'zone-edit': 'Choose another level and apply the edit to finish.',
+  'route-edit': '',
+  route: '',
 }
 
 const seenKey = 'ttrpg-cluster-control:tutorial-tips'
@@ -78,7 +90,7 @@ export interface TutorialInvitation {
 }
 
 /** Coordinates transient guides against committed editor state and browser-local invitations. */
-export function useWorkspaceTutorials({ workspace, tool, routeDraft, objectEditing, objectSelected, editorState, pointer, frameTarget, focusFallback, editorOwnsEscape, openHelp }: {
+export function useWorkspaceTutorials({ workspace, tool, routeDraft, objectEditing, objectSelected, editorState, tipState, pointer, frameTarget, focusFallback, editorOwnsEscape, openHelp }: {
   workspace: Readonly<Ref<LocalWorkspace | null>>
   tool: () => TutorialTool
   routeDraft: () => TutorialRouteDraft | null
@@ -86,6 +98,8 @@ export function useWorkspaceTutorials({ workspace, tool, routeDraft, objectEditi
   objectSelected: () => boolean
   /** Selection, open dialogs and Warden actions that complete steps without changing saved map data. */
   editorState: () => TutorialEditorState
+  /** The current value of an editor signal a tip step waits on; any change means the Warden did the step. */
+  tipState: (signal: TipSignal) => string
   /** The primary pointer, so instructions say tap or click like the tool guide. */
   pointer: () => TutorialPointer
   frameTarget: (target: InspectedMapTarget) => boolean
@@ -105,6 +119,14 @@ export function useWorkspaceTutorials({ workspace, tool, routeDraft, objectEditi
   let framedStep = ''
   let cameraFrame = 0
   let practiceHint = false
+  /** The tip step on screen waits for its signal to move away from the value it had when shown. */
+  const tipStep = shallowRef<{ signal: TipSignal; baseline: string; continue: () => void }>()
+  function continueOn(signal: TipSignal, next: () => void) {
+    tipStep.value = { signal, baseline: tipState(signal), continue: next }
+  }
+  function finishTip() {
+    dismiss(false)
+  }
   function cancelCamera() {
     if (cameraFrame) window.cancelAnimationFrame(cameraFrame)
     cameraFrame = 0
@@ -138,6 +160,7 @@ export function useWorkspaceTutorials({ workspace, tool, routeDraft, objectEditi
     run = undefined
     stepsVisited.clear()
     showingTip = undefined
+    tipStep.value = undefined
     lastPrompt = ''
   })
 
@@ -218,7 +241,7 @@ export function useWorkspaceTutorials({ workspace, tool, routeDraft, objectEditi
     return {
       ...tip,
       description: visibility === 'route' || visibility === 'route-edit' ? note
-        : [tip.description, note].filter(Boolean).join(' '),
+        : [tip.description, note, visibilityAction[visibility ?? 'default']].filter(Boolean).join(' '),
       targets: [...tip.targets, tutorialAddTarget],
     }
   }
@@ -229,6 +252,8 @@ export function useWorkspaceTutorials({ workspace, tool, routeDraft, objectEditi
       paintInspect()
     }
     if (inspectVisibility) markOffered('visibility')
+    if (inspectVisibility) continueOn(tipSignals['inspect-visibility'], finishTip)
+    else continueOn(tipSignals.inspect, () => showVisibility(true))
     void popover.show(inspectVisibility ? {
       ...visibilityPrompt(objectEditing() ? 'object-edit' : undefined),
       back: () => showVisibility(false),
@@ -240,9 +265,10 @@ export function useWorkspaceTutorials({ workspace, tool, routeDraft, objectEditi
   }
 
   function paintMove(undo: boolean) {
+    continueOn(undo ? tipSignals.undo : tipSignals.move, undo ? finishTip : () => paintMove(true))
     void popover.show(undo ? {
       title: 'Find Undo in the map toolbar',
-      description: 'Use Undo in the Edit history group to reverse the applied Orbit edit. Tools → History lists recent edits so you can step back several at once.',
+      description: 'Choose Undo in the Edit history group to finish: it reverses the Orbit edit. Tools → History lists recent edits so you can step back several at once.',
       targets: ['[aria-label="Edit history"]', tutorialAddTarget],
       back: () => paintMove(false),
       action: { label: 'Done', run: () => dismiss() },
@@ -254,18 +280,19 @@ export function useWorkspaceTutorials({ workspace, tool, routeDraft, objectEditi
 
   function paintContext() {
     if (!isContextTip(showingTip)) return
-    const steps: readonly TutorialPrompt[] = contextualTutorials[showingTip]
+    const steps: readonly TipStep[] = contextualTutorials[showingTip]
     const move = (offset: number) => {
       contextIndex += offset
       paintContext()
     }
+    const last = contextIndex === steps.length - 1
+    continueOn(steps[contextIndex]!.continuesOn, last ? finishTip : () => move(1))
     void popover.show({
       ...steps[contextIndex]!,
       progress: { label: contextLabels[showingTip], step: contextIndex + 1, total: steps.length },
       revealTarget: true,
       back: contextIndex ? () => move(-1) : undefined,
-      action: contextIndex < steps.length - 1
-        ? { label: 'Next', run: () => move(1) } : { label: 'Done', run: () => dismiss() },
+      action: last ? { label: 'Done', run: () => dismiss() } : { label: 'Next', run: () => move(1) },
     })
   }
 
@@ -292,6 +319,7 @@ export function useWorkspaceTutorials({ workspace, tool, routeDraft, objectEditi
       } else if (request.tip === 'move') {
         paintMove(false)
       } else {
+        continueOn(tipSignals[request.tip], finishTip)
         void popover.show({
           ...(request.tip === 'visibility' ? visibilityPrompt(request.visibility) : tipContent.playback),
           action: { label: 'Done', run: () => dismiss() },
@@ -366,10 +394,15 @@ export function useWorkspaceTutorials({ workspace, tool, routeDraft, objectEditi
     }
     paintRun()
   }, { flush: 'post' })
-  watch(objectEditing, editing => {
-    if (showingTip !== 'inspect') return
-    if (editing) inspectVisibility = true
-    if (inspectVisibility) paintInspect()
+  watch(() => tipStep.value && tipState(tipStep.value.signal), value => {
+    const step = tipStep.value
+    if (!step || value === undefined || value === step.baseline) return
+    tipStep.value = undefined
+    step.continue()
+  }, { flush: 'post' })
+  // The visibility note depends on whether Inspect is editing; repaint it without moving the tip.
+  watch(objectEditing, () => {
+    if (showingTip === 'inspect' && inspectVisibility) paintInspect()
   }, { flush: 'post' })
   onScopeDispose(removeInvitation)
   return {

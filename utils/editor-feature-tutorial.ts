@@ -60,26 +60,40 @@ export const editorFeatureSteps = {
 export type EditorFeatureStep = keyof typeof editorFeatureSteps
 export const editorBasics = Object.keys(editorFeatureSteps) as EditorFeatureStep[]
 
+/** Editor values a tip watches: when the one named by a step changes, the Warden did that step. */
+export type TipSignal =
+  | 'editing' | 'visibility' | 'orbits' | 'playback'
+  | 'encounter-choice' | 'encounter-tables' | 'encounter-records' | 'discoveries' | 'discovery-count'
+  | 'search-query' | 'search-filters' | 'map-filters'
+  | 'field-selection' | 'field-screen' | 'field-definitions'
+
+export interface TipStep extends TutorialInstruction {
+  /** The Warden action that continues the tip, or closes it on its last step. */
+  continuesOn: TipSignal
+}
+
 export const contextualTutorials = {
+  // Inside the dialog, Encounters targets span its width, so the guide opens beside it and leaves its controls clear.
   encounters: [
-    { title: 'Encounter tables', description: 'Tables belong to the selected map element. Create a table, or choose an existing one. Edit table lets you name it and manage its entries.', targets: ['[data-tutorial="encounter-edit"]', '[data-tutorial="encounter-create"]', '[data-tutorial="encounter-table"]'] },
-    { title: 'Entries and random draws', description: 'Each entry has a title and optional notes. Add d100 ranges to enable Draw at random, or use Choose to pick an entry yourself. Save table applies your edits.', targets: ['[data-tutorial="encounter-entries"]', '[data-tutorial="encounter-draw"]', '[data-tutorial="encounter-edit"]', '[data-tutorial="encounter-create"]'] },
-    { title: 'Keep a record of encounters', description: 'Choosing or drawing an encounter records its result in the session journal. Show table journal displays this table’s results. The Encounter journal button on the map shows results across tables.', targets: ['[aria-label="Table journal"]', '[data-tutorial="encounter-journal"]', '[data-tutorial="encounter-save"]', '[data-tutorial="encounter-create"]'] },
+    { title: 'Encounter tables', description: 'Tables belong to the selected map element. Create a table or choose Edit table to continue. If there are several, you can also choose another one.', targets: ['[data-tutorial="encounter-edit"]', '[data-tutorial="encounter-create"]', '[data-tutorial="encounter-table"]'], continuesOn: 'encounter-choice' },
+    { title: 'Entries and random draws', description: 'Each entry has a title and optional notes. Add d100 ranges to enable Draw at random; Choose picks an entry yourself. Choose Save table to continue.', targets: ['[data-tutorial="encounter-entries"]', '[data-tutorial="encounter-table"]', '[data-tutorial="encounter-edit"]', '[data-tutorial="encounter-create"]'], continuesOn: 'encounter-tables' },
+    { title: 'Keep a record of encounters', description: 'Choose or draw an encounter to finish: its result is recorded in the session journal. Show table journal displays this table’s results; the Encounter journal button on the map shows results across tables.', targets: ['[data-tutorial="encounter-table"]', '[aria-label="Table journal"]', '[data-tutorial="encounter-create"]'], continuesOn: 'encounter-records' },
   ],
   discoveries: [
-    { title: 'Prepare discoveries', description: 'A discovery groups visibility changes to reveal together during play, such as a planet and its station. Add a change from Inspect or an item menu with Add to discovery.', targets: ['[data-tutorial="discovery-list"]', '[aria-label="Planned visibility changes"]', '[data-tutorial="discovery-stage"]'] },
-    { title: 'Review, then reveal', description: 'Open a discovery to rename it, adjust each planned visibility or remove a change. Review player result shows what players will see; Apply discovery reveals every change at once, and Undo reverses it.', targets: ['[data-tutorial="discovery-apply"]', '[data-tutorial="discovery-review"]', '[data-tutorial="discovery-list"]'] },
+    { title: 'Prepare discoveries', description: 'A discovery groups visibility changes to reveal together during play, such as a planet and its station. Open a discovery, or save a change, to continue. Add changes from Inspect or an item menu with Add to discovery.', targets: ['[data-tutorial="discovery-stage"]', '[data-tutorial="discovery-list"]', '[aria-label="Planned visibility changes"]'], continuesOn: 'discoveries' },
+    { title: 'Review, then reveal', description: 'In a discovery you can rename it, adjust each planned visibility or remove a change. Review player result shows what players will see; choose Apply discovery to finish. Undo reverses it.', targets: ['[data-tutorial="discovery-apply"]', '[data-tutorial="discovery-review"]', '[data-tutorial="discovery-list"]'], continuesOn: 'discovery-count' },
   ],
+  // Search targets span the dialog, so the guide opens beside it and never covers the results.
   search: [
-    { title: 'Find anything by name', description: 'Type part of a name to find the Jump Cluster, a Zone or any object, even in another Zone. Choose a result to select it and bring it into view.', targets: ['input[aria-label="Search workspace"]'] },
-    { title: 'Narrow the results', description: 'Search filters keep only some types, visibilities or Field values. They are separate from Filters on the map toolbar, which dim what does not match on the map.', targets: ['[aria-label^="Search filters"]', 'input[aria-label="Search workspace"]'] },
+    { title: 'Find anything by name', description: 'Type part of a name to continue. Search finds the Jump Cluster, a Zone or any object, even in another Zone. Choose a result to select it and bring it into view.', targets: ['input[aria-label="Search workspace"]'], continuesOn: 'search-query' },
+    { title: 'Narrow the results', description: 'Change a Search filter to finish: keep only some types, visibilities or Field values. They are separate from Filters on the map toolbar, which dim what does not match on the map.', targets: ['.workspace-search-filters', '[aria-label^="Search filters"]', 'input[aria-label="Search workspace"]'], continuesOn: 'search-filters' },
   ],
   filters: [
-    { title: 'Filter the map', description: 'Choose types, player visibility or Field values to dim everything else on the map. Nothing is hidden or changed. Clear all restores the full map; Search keeps its own filters.', targets: ['.map-type-filter-panel', '[aria-label^="Filters"]'] },
+    { title: 'Filter the map', description: 'Choose a type, player visibility or Field value to finish: everything else on the map is dimmed. Nothing is hidden or changed. Clear all restores the full map; Search keeps its own filters.', targets: ['.map-type-filter-panel', '[aria-label^="Filters"]'], continuesOn: 'map-filters' },
   ],
   fields: [
-    { title: 'Configure Fields', description: 'Fields add structured information to objects. Select a native or custom field to inspect its definition and saved values.', targets: ['[aria-label="Field definitions"]', '[aria-label="Field definition editor"]'] },
-    { title: 'Create or edit a Field', description: 'Choose New custom field to set a label and value type. Select a field and choose Edit definition to change its options, applicability or player sharing. Objects receive their values through Inspect.', targets: ['[data-tutorial="field-create"]', '[data-tutorial="new-field"]', '[aria-label="Edit field definition"]', '[aria-label="Field definition editor"]'] },
-    { title: 'Apply and review Field changes', description: 'Use Add custom field or Apply field changes to save. Changes that affect existing values show a review before confirmation. Share with players controls whether the field can appear on published objects.', targets: ['[aria-label="Field change review"]', '[data-tutorial="field-apply"]', '[aria-label="Field actions"]', '[aria-label="Field definition editor"]'] },
+    { title: 'Configure Fields', description: 'Fields add structured information to objects. Select a native or custom field to continue: it shows its definition and saved values.', targets: ['[aria-label="Field definitions"]', '[aria-label="Field definition editor"]'], continuesOn: 'field-selection' },
+    { title: 'Create or edit a Field', description: 'Choose New custom field, or Edit definition on the selected field, to continue. A field has a label, a value type, options, applicability and player sharing. Objects receive their values through Inspect.', targets: ['[data-tutorial="field-create"]', '[data-tutorial="new-field"]', '[aria-label="Edit field definition"]', '[aria-label="Field definition editor"]'], continuesOn: 'field-screen' },
+    { title: 'Apply and review Field changes', description: 'Choose Add custom field or Apply field changes to finish. Changes that affect existing values show a review before confirmation. Share with players controls whether the field can appear on published objects.', targets: ['[aria-label="Field change review"]', '[data-tutorial="field-apply"]', '[aria-label="Field actions"]', '[aria-label="Field definition editor"]'], continuesOn: 'field-definitions' },
   ],
-} as const satisfies Record<string, readonly TutorialInstruction[]>
+} as const satisfies Record<string, readonly TipStep[]>

@@ -150,11 +150,12 @@ const props = defineProps<{
   commands: ReturnType<typeof usePreparedDiscoveryWorkflows>
   suspended: boolean
 }>()
-const emit = defineEmits<{ close: [] }>()
+const emit = defineEmits<{ close: []; view: [view: View] }>()
 const toast = useToast()
 
 const { discoveries, busy } = props.commands
 const view = ref<View>('list')
+watch(view, current => emit('view', current), { immediate: true })
 const viewStart = useTemplateRef<HTMLElement>('viewStart')
 const selectedId = ref<string | null>(null)
 const destinationId = ref('new')

@@ -196,11 +196,13 @@ export function positionTutorial(
   }
 }
 
-function visibilitySnapshot(workspace: LocalWorkspace): string {
-  const { systems, routeContents } = workspace.cluster
+/** What players may see: Zone and object visibility, plus which Jump Routes are shared. */
+export function visibilitySnapshot(workspace: LocalWorkspace): string {
+  const { systems, routes, routeContents } = workspace.cluster
   return JSON.stringify([
     ...systems.flatMap(zone => [[zone.id, zone.publication], ...zone.objects.map(object => [object.id, object.publication])]),
     ...Object.values(routeContents).flatMap(contents => contents.objects.map(object => [object.id, object.publication])),
+    ...routes.map(route => [route.id, route.playerShared]),
   ])
 }
 
